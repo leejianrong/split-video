@@ -39,14 +39,20 @@ def _text(lines, colour="0xd4d4d4", y0=60):
 def _segment(path, background, vf, seconds):
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={background}:s=1280x720:r=10:d={seconds}"]
     cmd += ["-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "20", str(path)]
-    assert subprocess.run(cmd, capture_output=True, check=False).returncode == 0
+    _run(cmd)
+
+
+def _run(cmd):
+    """Run ffmpeg and fail with its stderr, so a CI-only failure says why."""
+    done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, f"{' '.join(cmd)}\n{done.stderr}"
 
 
 def _concat(path, parts):
     listing = path.with_suffix(".txt")
     listing.write_text("".join(f"file '{p}'\n" for p in parts))
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(path)]
-    assert subprocess.run(cmd, capture_output=True, check=False).returncode == 0
+    _run(cmd)
 
 
 @pytest.fixture(scope="module")
