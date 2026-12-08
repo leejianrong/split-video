@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import webbrowser
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -189,7 +189,7 @@ def split(
                 "silence_padding": silence_padding,
                 "precise": precise,
             },
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(UTC),
         )
         manifest_path = write_manifest(manifest_data, resolved_output_dir)
         console.print(f"Wrote manifest to '{manifest_path}'")
