@@ -29,9 +29,14 @@ CURSOR = "drawbox=x=60:y=640:w=14:h=30:color=gray:t=fill:enable='lt(mod(t,1),0.5
 TYPED = "result = detect_screen_changes(frames, threshold)"
 
 
+def _escaped(line):
+    """A `:` inside a quoted drawtext value ends the option on ffmpeg 8 and later (6.x accepted it)."""
+    return line.replace("\\", "\\\\").replace(":", "\\:")
+
+
 def _text(lines, colour="0xd4d4d4", y0=60):
     return ",".join(
-        f"drawtext=fontfile={mono_font()}:text='{line}':fontcolor={colour}:fontsize=30:x=60:y={y0 + 48 * i}"
+        f"drawtext=fontfile={mono_font()}:text='{_escaped(line)}':fontcolor={colour}:fontsize=30:x=60:y={y0 + 48 * i}"
         for i, line in enumerate(lines)
     )
 
