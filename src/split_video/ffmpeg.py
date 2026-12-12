@@ -251,12 +251,43 @@ def probe_duration(path: Path) -> float:
 
 
 @dataclass(frozen=True)
+class AudioTrack:
+    """One audio stream of a file, as the asset info lists it. `index` counts the audio streams from 1 (the number a
+    clip's `audio_tracks` uses), not ffmpeg's stream number."""
+
+    index: int
+    codec: str | None = None
+    channels: int | None = None
+    language: str | None = None  # the stream's `language` tag, e.g. "eng"
+    title: str | None = None  # the stream's `title` tag, e.g. OBS's "Mic"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "index": self.index,
+            "codec": self.codec,
+            "channels": self.channels,
+            "language": self.language,
+            "title": self.title,
+        }
+
+
+def audio_track_from_dict(row: dict[str, Any]) -> AudioTrack:
+    def opt(key: str, kind: type) -> Any:
+        return None if row.get(key) is None else kind(row[key])
+
+    return AudioTrack(
+        int(row["index"]), opt("codec", str), opt("channels", int), opt("language", str), opt("title", str)
+    )
+
+
+@dataclass(frozen=True)
 class MediaInfo:
     duration: float
     width: int | None  # None when the file has no video stream
     height: int | None
     has_audio: bool
     fps: float | None = None  # the first video stream's average frame rate; None without video or when unknown
+    audio_tracks: tuple[AudioTrack, ...] = ()  # every audio stream, in file order (empty without audio)
 
 
 def probe_media(path: Path) -> MediaInfo:
@@ -268,7 +299,7 @@ def probe_media(path: Path) -> MediaInfo:
             "-v",
             "error",
             "-show_entries",
-            "format=duration:stream=codec_type,width,height,avg_frame_rate",
+            "format=duration:stream=codec_type,codec_name,channels,width,height,avg_frame_rate:stream_tags=language,title",
             "-of",
             "json",
             str(path),
@@ -284,12 +315,23 @@ def probe_media(path: Path) -> MediaInfo:
         raise ProbeError(f"could not read a duration from '{path}'") from None
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video" and s.get("width")), None)
+    audio = [s for s in streams if s.get("codec_type") == "audio"]
     return MediaInfo(
         duration=duration,
         width=video["width"] if video else None,
         height=video["height"] if video else None,
         has_audio=any(s.get("codec_type") == "audio" for s in streams),
         fps=_parse_rate(video.get("avg_frame_rate")) if video else None,
+        audio_tracks=tuple(
+            AudioTrack(
+                n,
+                s.get("codec_name"),
+                s.get("channels"),
+                (s.get("tags") or {}).get("language"),
+                (s.get("tags") or {}).get("title"),
+            )
+            for n, s in enumerate(audio, 1)
+        ),
     )
 
 

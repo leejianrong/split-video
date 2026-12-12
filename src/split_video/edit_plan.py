@@ -188,6 +188,14 @@ CLIP_FIELDS: tuple[Field, ...] = (
         **_range("fade_out"),
     ),
     Field(
+        "denoise",
+        "number",
+        "Noise reduction strength, 0 (off, the default) to 1: removes steady background noise (fan, hiss, hum) from the "
+        "clip's sound when rendered, with a noise floor measured from the recording. Media clips only.",
+        default=0.0,
+        **_range("denoise"),
+    ),
+    Field(
         "duck",
         "number",
         "Ducking: dB the clip's sound is lowered by while the main track's sound is loud (speech), for music on an "
@@ -195,6 +203,14 @@ CLIP_FIELDS: tuple[Field, ...] = (
         "no effect on the main track.",
         default=0.0,
         **_range("duck"),
+    ),
+    Field(
+        "audio_tracks",
+        "array",
+        "Which audio streams of the source the clip plays, mixed together: 1-based stream numbers, as listed in the "
+        "asset's `audio_tracks` (e.g. `[2]` for the microphone of an OBS recording, `[1, 3]` for game and music). "
+        "Absent: all of them. Media clips only.",
+        nullable=True,
     ),
     Field("gain", "number", "Volume multiplier.", default=1.0, **_range("gain")),
     Field("muted", "boolean", "Silence the clip's audio.", default=False),
@@ -1010,6 +1026,25 @@ def _compile_clip(
                 }.get(exc.reason, "")
                 report.error(path + where, code, str(exc), hint)
 
+    denoise, audio_tracks = float(spec.get("denoise", 0.0)), spec.get("audio_tracks")
+    if is_text and (denoise or audio_tracks):
+        report.error(
+            path + ("/denoise" if denoise else "/audio_tracks"),
+            "plan.clip.field_not_applicable",
+            "a title is silent: no sound to clean or choose tracks of",
+            "drop it",
+        )
+        audio_tracks = None
+    chosen_tracks: tuple[int, ...] = ()
+    if audio_tracks is not None:
+        known = None if is_text or asset_row is None or not asset_row.audio_tracks else len(asset_row.audio_tracks)
+        try:
+            chosen_tracks = timeline_ops.check_audio_tracks(audio_tracks, known)
+        except timeline_ops.RuleViolation as exc:
+            code = {"audio_tracks_invalid": "plan.clip.audio_tracks_invalid"}.get(
+                exc.reason, "plan.clip.audio_track_unknown"
+            )
+            report.error(path + "/audio_tracks", code, str(exc), "list the numbers of the asset's `audio_tracks`")
     duck = float(spec.get("duck", 0.0))
     if duck and is_text:
         report.error(
@@ -1093,6 +1128,8 @@ def _compile_clip(
             transition=transition if magnetic else "cut",
             transition_duration=fade if magnetic and transition == "crossfade" else 0.0,
             fade_in=fade_in,
+            denoise=denoise,
+            audio_tracks=chosen_tracks,
             duck=duck,
             fade_out=fade_out,
             x=float(spec.get("x", 0.5)),

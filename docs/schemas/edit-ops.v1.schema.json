@@ -728,7 +728,17 @@
             },
             {
               "required": [
+                "denoise"
+              ]
+            },
+            {
+              "required": [
                 "duck"
+              ]
+            },
+            {
+              "required": [
+                "audio_tracks"
               ]
             },
             {
@@ -746,6 +756,13 @@
       ],
       "description": "Change gain, mute, ducking, placement, colour, fades, crop or canvas fit of a clip (`timeline_service.set_clip_properties`).",
       "properties": {
+        "audio_tracks": {
+          "description": "Which audio streams of the source the clip plays, mixed together: 1-based stream numbers, as listed in the asset's `audio_tracks` (e.g. `[2]` for the microphone of an OBS recording, `[1, 3]` for game and music). Absent: all of them. Media clips only. `null` goes back to all of them.",
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "brightness": {
           "description": "Brightness adjustment (ffmpeg `eq`).",
           "maximum": 1.0,
@@ -793,6 +810,12 @@
             "object",
             "null"
           ]
+        },
+        "denoise": {
+          "description": "Noise reduction strength, 0 (off, the default) to 1: removes steady background noise (fan, hiss, hum) from the clip's sound when rendered, with a noise floor measured from the recording. Media clips only.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
         },
         "duck": {
           "description": "Ducking: dB the clip's sound is lowered by while the main track's sound is loud (speech), for music on an overlay or audio track. 0 = off. Approximate: the depth follows how loud the speech is. Media clips only; no effect on the main track.",

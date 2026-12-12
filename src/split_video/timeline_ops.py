@@ -48,6 +48,7 @@ class RuleViolation(TimelineError):
     `move_on_free`, `crossfade_free_track`, `text_target`, `not_text_clip`, `last_video_track`,
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
     `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`,
+    `sound_not_applicable`, `audio_tracks_invalid`, `audio_track_unknown`,
     `duck_not_applicable`, `loudness_range`."""
 
     def __init__(self, reason: str, message: str) -> None:
@@ -366,8 +367,12 @@ CLIP_PROPERTY_RANGES: dict[str, tuple[float, float]] = {
     "saturation": (0.0, 3.0),
     "fade_in": (0.0, 10.0),
     "fade_out": (0.0, 10.0),
+    "denoise": (0.0, 1.0),
     "duck": (0.0, 18.0),
 }
+
+# Most audio streams a clip can name: a recording with more than this is not something a person mixes by hand.
+MAX_AUDIO_TRACKS = 16
 
 # The integrated loudness (LUFS) a project may be normalised to: from very quiet to the loudest anyone masters to.
 LOUDNESS_RANGE = (-40.0, -5.0)
@@ -495,8 +500,34 @@ def check_fades(clip: Clip, fade_in: float, fade_out: float) -> None:
         )
 
 
+def check_audio_tracks(tracks: object, available: int | None = None) -> tuple[int, ...]:
+    """`tracks` (a list of 1-based audio stream numbers, or None for all of them) as a tuple, sorted. Raises
+    `RuleViolation`: `audio_tracks_invalid` unless they are distinct whole numbers from 1, and `audio_track_unknown` when
+    `available` (how many audio streams the source has, if known) is lower than one of them."""
+    if tracks is None:
+        return ()
+    ok = isinstance(tracks, (list, tuple)) and 0 < len(tracks) <= MAX_AUDIO_TRACKS
+    ok = ok and all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in tracks)  # type: ignore[union-attr]
+    if not ok or len(set(tracks)) != len(tracks):  # type: ignore[arg-type]
+        raise RuleViolation(
+            "audio_tracks_invalid",
+            f"audio_tracks must be 1 to {MAX_AUDIO_TRACKS} distinct whole numbers from 1 (the audio stream numbers), or null for all",
+        )
+    chosen = tuple(sorted(tracks))  # type: ignore[arg-type]
+    if available is not None and chosen[-1] > available:
+        raise RuleViolation(
+            "audio_track_unknown",
+            f"the source has {available} audio stream{'s' if available != 1 else ''}, so there is no audio track {chosen[-1]}",
+        )
+    return chosen
+
+
 def set_clip_properties(
-    project: Project, clip_id: str, **properties: float | bool | dict[str, float] | None
+    project: Project,
+    clip_id: str,
+    *,
+    audio_streams: int | None = None,
+    **properties: float | bool | dict[str, float] | list[int] | None,
 ) -> Project:
     """Change a clip's gain/mute, overlay placement, colour adjustment, fades, crop or canvas `fit` (one of
     `CLIP_FITS`). `fade_in` and `fade_out` (seconds, 0 to 10) ramp the picture and the sound at the clip's ends; together
@@ -517,19 +548,23 @@ def set_clip_properties(
             changes.update(_crop_changes(track, track.clips[i], value))
         elif name == "fit":
             changes.update(_fit_changes(track, track.clips[i], value))
+        elif name == "audio_tracks":
+            changes[name] = check_audio_tracks(value, audio_streams)  # type: ignore[assignment]
         elif name in CLIP_PROPERTY_RANGES:
             low, high = CLIP_PROPERTY_RANGES[name]
             if isinstance(value, bool) or not low <= value <= high:
                 raise TimelineError(f"{name} must be between {low:g} and {high:g}")
             changes[name] = float(value)
         else:
-            valid = ", ".join(["muted", "crop", "fit", *CLIP_PROPERTY_RANGES])
+            valid = ", ".join(["muted", "crop", "fit", "audio_tracks", *CLIP_PROPERTY_RANGES])
             raise TimelineError(f"unknown clip property {name!r}; choose from {valid}")
     if "fade_in" in changes or "fade_out" in changes:
         clip = track.clips[i]
         fade_in, fade_out = changes.get("fade_in", clip.fade_in), changes.get("fade_out", clip.fade_out)
         if fade_in or fade_out:  # clearing the fades of a title (a "reset") is not an error
             check_fades(clip, fade_in, fade_out)
+    if (changes.get("denoise") or changes.get("audio_tracks")) and track.clips[i].kind != "media":
+        raise RuleViolation("sound_not_applicable", "only a media clip has sound to clean or choose tracks of")
     if changes.get("duck") and track.clips[i].kind != "media":
         raise RuleViolation("duck_not_applicable", "only a media clip has sound to duck; a title is silent")
     clips = list(track.clips)

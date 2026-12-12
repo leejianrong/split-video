@@ -230,7 +230,10 @@ def render_range(
     kind = "original"
     if plan.source_mode == "auto":
         windowed, kind = preview.use_proxies(media, windowed, infos)
-    graph = render.build_plan(windowed, infos, plan.width, plan.height, prepared.font, plan.fps, plan.settings.fit)
+    graph = render.build_plan(
+        windowed, infos, plan.width, plan.height, prepared.font, plan.fps, plan.settings.fit,
+        noise_floors=prepared.noise_floors,
+    )  # fmt: skip
     encoder = presets.ExportPreset(
         "preview-range", "Preview range", "Low-resolution chunk for judging motion.", plan.width, plan.height,
         plan.fps, "libx264", "ultrafast", CRF, "yuv420p", "aac", "64k", 48000, "mp4", True,

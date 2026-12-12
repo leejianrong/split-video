@@ -41,6 +41,13 @@
           "description": "Asset id (`a_` + 16 hex digits, see list_assets). Preferred over `source`.",
           "type": "string"
         },
+        "audio_tracks": {
+          "description": "Which audio streams of the source the clip plays, mixed together: 1-based stream numbers, as listed in the asset's `audio_tracks` (e.g. `[2]` for the microphone of an OBS recording, `[1, 3]` for game and music). Absent: all of them. Media clips only.",
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "brightness": {
           "default": 0.0,
           "description": "Brightness adjustment (ffmpeg `eq`).",
@@ -89,6 +96,13 @@
             "h"
           ],
           "type": "object"
+        },
+        "denoise": {
+          "default": 0.0,
+          "description": "Noise reduction strength, 0 (off, the default) to 1: removes steady background noise (fan, hiss, hum) from the clip's sound when rendered, with a noise floor measured from the recording. Media clips only.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
         },
         "duck": {
           "default": 0.0,

@@ -1869,7 +1869,10 @@ def create_server(
         fit: str | None = None,
         fade_in: float | None = None,
         fade_out: float | None = None,
+        denoise: float | None = None,
         duck: float | None = None,
+        audio_tracks: list[int] | None = None,
+        all_audio_tracks: bool = False,
         base_revision: int | None = None,
     ) -> dict[str, Any]:
         """Set properties of clip number `clip` on `track` (default the main video track): volume
@@ -1879,14 +1882,17 @@ def create_server(
         (-1..1), `contrast` and `saturation` (0..3, 1 = unchanged); `fit` (`letterbox`, `crop` to fill, or
         `default` for the export's fit); `fade_in` and `fade_out` (seconds, 0..10, together at most the clip's length:
         the picture ramps up from black and the sound from silence over `fade_in` at the clip's start, and down over
-        `fade_out` at its end; media clips only); `duck` (dB, 0..18, 0 = off: lowers this clip's sound by about that much
-        while the main track's sound is loud, for music under speech; no effect on the main track). Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
+        `fade_out` at its end; media clips only); `denoise` (0..1, 0 = off: noise reduction of the clip's sound, strength 0..1); `duck` (dB, 0..18, 0 = off: lowers this clip's sound by about that much while the main track's sound is loud, for music under speech; no effect on the main track); `audio_tracks` (1-based audio stream numbers of the source, as listed by list_assets, to play mixed, e.g. [2] for the microphone of an OBS recording) or `all_audio_tracks` true to go back to every stream. Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
         values = {
             "gain": gain, "muted": muted, "x": x, "y": y, "scale": scale, "opacity": opacity,
             "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-            "fade_in": fade_in, "fade_out": fade_out, "duck": duck,
+            "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise, "duck": duck,
         }  # fmt: skip
-        changes = {k: v for k, v in values.items() if v is not None}
+        changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
+        if audio_tracks is not None:
+            changes["audio_tracks"] = audio_tracks
+        elif all_audio_tracks:
+            changes["audio_tracks"] = None
         if not changes:
             raise ToolError("pass at least one property to change")
         project_ = await run(

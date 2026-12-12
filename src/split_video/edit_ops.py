@@ -127,9 +127,17 @@ _PROPERTY_FIELDS = tuple(
         "saturation",
         "fade_in",
         "fade_out",
+        "denoise",
         "duck",
     )
 ) + (
+    # `null` goes back to playing every audio stream.
+    _clip_field(
+        "audio_tracks",
+        default=None,
+        description=next(f for f in CLIP_FIELDS if f.name == "audio_tracks").description
+        + " `null` goes back to all of them.",
+    ),
     # An absent `crop` leaves the crop alone; `null` removes it.
     _clip_field(
         "crop",
@@ -827,6 +835,21 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "fade_in",
         "only media clips fade: a title has no picture or sound to ramp",
     ),
+    "sound_not_applicable": (
+        "plan.clip.field_not_applicable",
+        "denoise",
+        "only media clips have sound: a title is silent",
+    ),
+    "audio_tracks_invalid": (
+        "ops.clip.audio_tracks_invalid",
+        "audio_tracks",
+        "give distinct audio stream numbers from 1, as listed in the asset's audio_tracks, or null for all",
+    ),
+    "audio_track_unknown": (
+        "ops.clip.audio_track_unknown",
+        "audio_tracks",
+        "the asset has fewer audio streams: see its audio_tracks in list_assets",
+    ),
     "duck_not_applicable": (
         "plan.clip.field_not_applicable",
         "duck",
@@ -1135,11 +1158,23 @@ def _op_set_transition(run: _Run, project: Project, op: _Op) -> tuple[Project, s
     return new, f"set clip {op.raw['clip']} to {label}", {"clip": op.raw["clip"], "track": track.id}
 
 
+def _audio_streams(run: _Run, project: Project, op: _Op) -> int | None:
+    """How many audio streams the source of the clip `op` names has, when the asset table knows (None: not known)."""
+    if "audio_tracks" not in op.raw:
+        return None
+    track, i = _clip(project, op)
+    clip = track.clips[i]
+    row = run.book.get(clip.asset) if clip.kind == "media" and clip.asset else None
+    return len(row.audio_tracks) or None if row is not None and row.audio_tracks else None
+
+
 def _op_set_clip_properties(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     track, _ = _clip(project, op)
     changes = {f.name: op.raw[f.name] for f in _PROPERTY_FIELDS if f.name in op.raw}
     try:
-        new = timeline_ops.set_clip_properties(project, op.raw["clip"], **changes)
+        new = timeline_ops.set_clip_properties(
+            project, op.raw["clip"], audio_streams=_audio_streams(run, project, op), **changes
+        )
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return new, f"set {', '.join(changes)} on clip {op.raw['clip']}", {"clip": op.raw["clip"], "track": track.id}

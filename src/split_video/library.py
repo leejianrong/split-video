@@ -120,7 +120,10 @@ def skip_entry(path: str, exc: BaseException) -> dict[str, str]:
 def _scan_one(media: MediaStore, book: assets.AssetBook, path: str, report: ScanReport) -> None:
     try:
         stat = media.stat(path)
-        if book.unchanged(path, stat) is not None:
+        known = book.unchanged(path, stat)
+        if known is not None:
+            if known.has_audio and known.audio_tracks is None:
+                book.refresh_tracks(known)  # a row from before audio tracks were listed
             report.unchanged += 1
             return
         before = len(book)

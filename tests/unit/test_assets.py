@@ -83,7 +83,7 @@ def test_registering_records_stream_info_and_persists_the_table(media):
     assert (record.path, record.size, record.duration, record.has_audio) == ("a.mp4", 7, 12.0, True)
     assert (record.width, record.height, record.fps) == (320, 240, 25.0)
     saved = media.load_asset_table()
-    assert saved["version"] == 1 and saved["assets"][record.id]["path"] == "a.mp4"
+    assert saved["version"] == assets.TABLE_VERSION and saved["assets"][record.id]["path"] == "a.mp4"
     assert [a.id for a in assets.list_assets(media)] == [record.id]
     assert json.loads(json.dumps(saved)) == saved
 

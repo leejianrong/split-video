@@ -79,6 +79,8 @@ class ClipOut(BaseModel):
     transition_duration: float
     fade_in: float = 0.0  # seconds the picture and sound ramp up from the clip's start
     fade_out: float = 0.0  # seconds they ramp down to its end
+    denoise: float = 0.0  # noise reduction strength 0..1 (0 = off)
+    audio_tracks: list[int] = []  # 1-based audio stream numbers of the source the clip plays; [] = all of them
     duck: float = 0.0  # dB the clip's sound is lowered by while the main track is loud (speech); 0 = off
     x: float
     y: float
@@ -191,6 +193,14 @@ class CreateProjectRequest(BaseModel):
     name: str
 
 
+class AudioTrackOut(BaseModel):
+    index: int  # 1-based among the file's audio streams, the number a clip's `audio_tracks` uses
+    codec: str | None = None
+    channels: int | None = None
+    language: str | None = None
+    title: str | None = None
+
+
 class AssetOut(BaseModel):
     id: str
     path: str  # the file's current location, relative to the browse root
@@ -198,6 +208,7 @@ class AssetOut(BaseModel):
     mtime: float
     duration: float
     has_audio: bool
+    audio_tracks: list[AudioTrackOut] | None = None  # null: not read yet (a file scanned before tracks were listed)
     has_video: bool
     width: int | None
     height: int | None
@@ -256,6 +267,10 @@ class PropertiesRequest(BaseModel):
     saturation: float | None = None
     fade_in: float | None = None  # seconds, 0..10; fade_in + fade_out at most the clip's length
     fade_out: float | None = None
+    denoise: float | None = None  # noise reduction strength 0..1; 0 = off
+    # Audio streams of the source to play, mixed (1-based, see the asset's `audio_tracks`); `null` = all of them. Absent =
+    # unchanged.
+    audio_tracks: list[int] | None = None
     duck: float | None = None  # dB, 0..18; 0 turns ducking off
     # The part of the source frame to show; `null` removes the crop. Absent = unchanged.
     crop: CropBox | None = None
@@ -636,6 +651,8 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         changes = request.model_dump(exclude_none=True, exclude={"crop"})
         if "crop" in request.model_fields_set:  # an explicit null removes the crop
             changes["crop"] = None if request.crop is None else request.crop.model_dump()
+        if "audio_tracks" in request.model_fields_set:  # an explicit null goes back to every audio stream
+            changes["audio_tracks"] = request.audio_tracks
         return respond(
             ctx,
             name,

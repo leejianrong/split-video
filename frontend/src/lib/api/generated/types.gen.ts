@@ -193,6 +193,10 @@ export type AssetListOut = {
  */
 export type AssetOut = {
     /**
+     * Audio Tracks
+     */
+    audio_tracks?: Array<AudioTrackOut> | null;
+    /**
      * Copies
      */
     copies: Array<string>;
@@ -334,6 +338,32 @@ export type AtOut = {
     version: number;
     visual: VisualOut;
     window: SpanOut;
+};
+
+/**
+ * AudioTrackOut
+ */
+export type AudioTrackOut = {
+    /**
+     * Channels
+     */
+    channels?: number | null;
+    /**
+     * Codec
+     */
+    codec?: string | null;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Language
+     */
+    language?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
 };
 
 /**
@@ -2783,6 +2813,10 @@ export type ProjectSegmentIn = {
  */
 export type PropertiesRequest = {
     /**
+     * Audio Tracks
+     */
+    audio_tracks?: Array<number> | null;
+    /**
      * Brightness
      */
     brightness?: number | null;
@@ -2791,6 +2825,10 @@ export type PropertiesRequest = {
      */
     contrast?: number | null;
     crop?: CropBox | null;
+    /**
+     * Denoise
+     */
+    denoise?: number | null;
     /**
      * Duck
      */
@@ -5120,6 +5158,10 @@ export type SplitVideoEditorComposeClipOut = {
      */
     asset: string;
     /**
+     * Audio Tracks
+     */
+    audio_tracks?: Array<number>;
+    /**
      * Brightness
      */
     brightness: number;
@@ -5132,6 +5174,10 @@ export type SplitVideoEditorComposeClipOut = {
      */
     contrast: number;
     crop?: CropBox | null;
+    /**
+     * Denoise
+     */
+    denoise?: number;
     /**
      * Duck
      */
