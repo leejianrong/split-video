@@ -64,7 +64,7 @@ from split_video.render_queue import MAX_BATCH, _info_of, batch_status
 from split_video.segments import Segment
 from split_video.split_model import main_track_index
 from split_video.store import ProjectStore
-from split_video.timeline import Clip, OutputExistsError, Project, TimelineError, Track
+from split_video.timeline import Clip, OutputExistsError, Project, Redaction, TimelineError, Track
 
 MODES = ("segments", "timeline", "highlights", "clips")
 MAX_NAME_CHARS = 60
@@ -168,11 +168,14 @@ def _label_names(chosen: list[Any]) -> list[str | None]:
     return names
 
 
-def _single_clip(clip: Clip, canvas: str | None = None) -> Project:
+def _single_clip(clip: Clip, canvas: str | None = None, redactions: tuple[Redaction, ...] = ()) -> Project:
     """A timeline of just `clip` (crop, gain and colour kept), for rendering one segment on its own, with the
-    project's `canvas` so the render follows it when no preset is given."""
+    project's `canvas` so the render follows it when no preset is given, and its redactions (they are anchored to the
+    recording, so they hide the same content in the single clip)."""
     plain = replace(clip, start=0.0, transition="cut", transition_duration=0.0)
-    return Project(tracks=(Track(id="main", kind="video", clips=(plain,), magnetic=True),), canvas=canvas)
+    return Project(
+        tracks=(Track(id="main", kind="video", clips=(plain,), magnetic=True),), canvas=canvas, redactions=redactions
+    )
 
 
 def _render_item(
@@ -276,7 +279,7 @@ def _segments_items(
             clip = clips[number - 1]
             items.append(
                 _render_item(
-                    filename, _single_clip(clip, canvas), media, out_id, filename, options, options.captions, overwrite,
+                    filename, _single_clip(clip, canvas, timeline.redactions), media, out_id, filename, options, options.captions, overwrite,
                     claimed, {video},
                 )
             )  # fmt: skip
@@ -489,7 +492,7 @@ def _clip_items(
         )
         items.append(
             _render_item(
-                filename, _single_clip(one), media, media.join(folder, filename), filename, shorts, caption_value,
+                filename, _single_clip(one, redactions=timeline.redactions), media, media.join(folder, filename), filename, shorts, caption_value,
                 overwrite, claimed, {video, template.source},
             )
         )  # fmt: skip

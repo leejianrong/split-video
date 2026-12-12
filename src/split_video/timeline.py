@@ -61,11 +61,19 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # the clip's start and end. Version 5 files have none, so `_v5_to_v6` only stamps the version. A build that only
 # knows version 5 ignores the fades and drops them when it saves.
 #
-# Version 7 (loudness and ducking, SPL-90): the project's optional `loudness` (the integrated loudness in LUFS the
+# Version 7 (redactions, SPL-175, SPL-176): the project's optional `redactions`, `{id, asset, start, end, kind, region?}`
+# each, written only when there are some. A redaction hides a span of a recording in the render: a `blur` or `box` over
+# a `region` of the picture, or a `mute` or `bleep` of the sound. Like a chapter it is anchored to the recording
+# (`asset`, `start` and `end` seconds into it), not to the timeline, so it follows its content through every cut, move
+# and trim (see `redactions.py`). Version 6 files have none, so `_v6_to_v7` only stamps the version. A build that only
+# knows version 6 ignores `redactions` and drops them when it saves, which UN-HIDES the content: do not open a project
+# with redactions in an older build.
+#
+# Version 8 (loudness and ducking, SPL-90): the project's optional `loudness` (the integrated loudness in LUFS the
 # export is normalised to), and a media clip's optional `duck` (dB the clip's sound is lowered by while the main
-# track speaks), each written only when set. Version 6 files have neither, so `_v6_to_v7` only stamps the version. A
-# build that only knows version 6 ignores both and drops them when it saves.
-FORMAT_VERSION = 7
+# track speaks), each written only when set. Version 7 files have neither, so `_v7_to_v8` only stamps the version. A
+# build that only knows version 7 ignores both and drops them when it saves.
+FORMAT_VERSION = 8
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -74,6 +82,7 @@ DEFAULT_CANVAS = "16:9"
 CLIP_FITS = ("default", "letterbox", "crop")  # "default": follow the export's fit
 TRACK_KINDS = ("video", "audio")
 TRANSITIONS = ("cut", "crossfade")
+REDACTION_KINDS = ("blur", "box", "mute", "bleep")
 
 
 class TimelineError(ValueError):
@@ -201,6 +210,20 @@ class Chapter:
 
 
 @dataclass(frozen=True)
+class Redaction:
+    """A span of a recording hidden in the render: `start` to `end` seconds into `asset`. `kind` is one of
+    `REDACTION_KINDS`; `blur` and `box` carry a `region` (x, y, w, h: fractions of the source frame with the origin
+    at its top-left, like a clip's crop), `mute` and `bleep` have none."""
+
+    id: str
+    asset: str
+    start: float
+    end: float
+    kind: str
+    region: tuple[float, float, float, float] | None = None
+
+
+@dataclass(frozen=True)
 class Project:
     tracks: tuple[Track, ...] = field(default_factory=tuple)
     # The stored revision this value was loaded at or saved as (0 for a project never saved). Stamped
@@ -211,6 +234,7 @@ class Project:
     # without an explicit preset or size use its preset; with None they keep the first clip's size.
     canvas: str | None = None
     chapters: tuple[Chapter, ...] = ()
+    redactions: tuple[Redaction, ...] = ()
     # The integrated loudness (LUFS) the render normalises the whole mix to; None leaves the levels as mixed.
     loudness: float | None = None
 
@@ -270,6 +294,32 @@ def shown_crop(crop: dict[str, float] | None) -> dict[str, float] | None:
     return None if crop is None else {k: round(v, 6) + 0.0 for k, v in crop.items()}
 
 
+def _redaction_to_dict(r: Redaction) -> dict[str, Any]:
+    return {
+        "id": r.id,
+        "asset": r.asset,
+        "start": r.start,
+        "end": r.end,
+        "kind": r.kind,
+        **({"region": dict(zip("xywh", r.region, strict=True))} if r.region else {}),
+    }
+
+
+def _redaction_from_dict(raw: dict[str, Any]) -> Redaction:
+    region = raw.get("region")
+    kind = str(raw["kind"])
+    if kind not in REDACTION_KINDS:
+        raise ValueError(f"unknown redaction kind {kind!r}")
+    return Redaction(
+        id=str(raw["id"]),
+        asset=str(raw["asset"]),
+        start=float(raw["start"]),
+        end=float(raw["end"]),
+        kind=kind,
+        region=None if region is None else tuple(float(region[k]) for k in "xywh"),  # type: ignore[arg-type]
+    )
+
+
 def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
@@ -280,6 +330,7 @@ def to_dict(project: Project) -> dict[str, Any]:
             if project.chapters
             else {}
         ),
+        **({"redactions": [_redaction_to_dict(r) for r in project.redactions]} if project.redactions else {}),
         "tracks": [
             {
                 "id": t.id,
@@ -372,6 +423,7 @@ MIGRATIONS = {
     4: lambda data: dict(data),
     5: lambda data: dict(data),
     6: lambda data: dict(data),
+    7: lambda data: dict(data),
 }
 
 
@@ -448,8 +500,13 @@ def from_dict(data: dict[str, Any]) -> Project:
         for c in data.get("chapters", [])
     )
     loudness = data.get("loudness")
+    redactions = tuple(_redaction_from_dict(r) for r in data.get("redactions", []))
     return Project(
-        tracks=tuple(tracks), canvas=canvas, chapters=chapters, loudness=None if loudness is None else float(loudness)
+        tracks=tuple(tracks),
+        canvas=canvas,
+        chapters=chapters,
+        redactions=redactions,
+        loudness=None if loudness is None else float(loudness),
     )
 
 

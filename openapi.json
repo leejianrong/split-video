@@ -4367,6 +4367,14 @@
             "title": "Name",
             "type": "string"
           },
+          "redactions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RedactionOut"
+            },
+            "title": "Redactions",
+            "type": "array"
+          },
           "revision": {
             "default": 0,
             "title": "Revision",
@@ -4848,6 +4856,50 @@
         "title": "RangeWordOut",
         "type": "object"
       },
+      "RedactionOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "start",
+          "end",
+          "kind",
+          "region"
+        ],
+        "title": "RedactionOut",
+        "type": "object"
+      },
       "RegionBox": {
         "properties": {
           "h": {
@@ -4903,6 +4955,34 @@
           "analysis_size"
         ],
         "title": "RegionEvidence",
+        "type": "object"
+      },
+      "RegionOut": {
+        "properties": {
+          "h": {
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "RegionOut",
         "type": "object"
       },
       "RegisterAssetRequest": {

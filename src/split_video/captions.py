@@ -48,7 +48,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
-from split_video import transcribe
+from split_video import redactions, transcribe
 from split_video.timeline import Clip, Project, TimelineError, Track
 
 PAUSE_BREAK = 0.6  # a longer gap between two words starts a new line
@@ -292,6 +292,7 @@ def collect(
     """The words to caption, as one list per clip in timeline order, and the report
     `{"clips_with_transcript", "clips_without", "words"}`. `load(asset_id)` returns an asset's transcript or None."""
     groups: list[tuple[float, list[Word]]] = []
+    silent = redactions.silent_spans(project)  # words spoken over a mute or bleep are not captioned
     seen: dict[str, dict[str, Any] | None] = {}
     with_transcript, without = 0, []
     for track in caption_tracks(project, req):
@@ -308,6 +309,8 @@ def collect(
             with_transcript += 1
             following = clips[n + 1].start if track.magnetic and n + 1 < len(clips) else float("inf")
             words = clip_words(clip, transcript, following, req.range)
+            if silent:
+                words = [w for w in words if not any(w.start < b and a < w.end for a, b in silent)]
             if words:
                 groups.append((clip.start, words))
     groups.sort(key=lambda g: g[0])
