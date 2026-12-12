@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, timeline, timeline_ops, transcript_cut
+from split_video import assets, captions, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -481,6 +481,32 @@ def cut_words(
         return new
 
     project = edit(store, name, change, media, base_revision=base_revision, label="Cut words")
+    return project, done[-1]
+
+
+def cut_silences(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    *,
+    asset: str | None = None,
+    track_id: str | None = None,
+    min_silence: float = silence_cut.DEFAULT_MIN_SILENCE,
+    keep: float = silence_cut.DEFAULT_KEEP,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the stored silences of `min_silence` seconds or more out of the main track, keeping `keep` seconds on each
+    side (`silence_cut.cut_silences`): one edit, one revision, one undo step. Returns the project and the report."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        new, report = silence_cut.cut_silences(
+            media, project, asset=asset, track_id=track_id, min_silence=min_silence, keep=keep
+        )
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut silences")
     return project, done[-1]
 
 

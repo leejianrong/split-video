@@ -172,6 +172,6 @@ The full list is in `docs/errors.md`.
 ## Also available
 
 `propose_splits()` (silence-based song splitting for `list_videos()` paths; apply true REPLACES saved splits),
-`apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
+`apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `cut_silences` to remove stored silences inside the clips (keeps a gap each side), `find_cleanup_candidates()` (fillers, repeats, false starts in the transcript, for you to review) and `apply_cleanup()` (the kept candidates plus silences as ONE edit, one undo, `dry_run` reports seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
 CLI: `split-video agent-guide` prints this guide; the MCP server serves it as the resource `guide://agent` and as
 prompts `highlights_workflow`, `vertical_short`, `recover_from_error`.

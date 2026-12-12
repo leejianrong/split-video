@@ -555,6 +555,196 @@ export type ClassificationResponse = {
 };
 
 /**
+ * CleanupCandidateOut
+ */
+export type CleanupCandidateOut = {
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Context After
+     */
+    context_after: string;
+    /**
+     * Context Before
+     */
+    context_before: string;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * First Word
+     */
+    first_word: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Last Word
+     */
+    last_word: number;
+    /**
+     * Pause After
+     */
+    pause_after: number | null;
+    /**
+     * Pause Before
+     */
+    pause_before: number | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * CleanupCandidatesOut
+ */
+export type CleanupCandidatesOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Candidates
+     */
+    candidates: Array<CleanupCandidateOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Settings
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * CleanupRequest
+ */
+export type CleanupRequest = {
+    /**
+     * Asset
+     */
+    asset?: string | null;
+    /**
+     * Pad
+     */
+    pad?: number | null;
+    /**
+     * Selection
+     *
+     * The candidates to remove, as returned by cleanup-candidates (first_word and last_word are used) or plain {start, end} source-second spans.
+     */
+    selection?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Also cut silences (settings as for the cut_silences op; {} takes the defaults).
+     */
+    silences?: SilenceSettings | null;
+    /**
+     * Track
+     */
+    track?: string | null;
+};
+
+/**
+ * CleanupResultOut
+ */
+export type CleanupResultOut = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Applied
+     */
+    applied: number;
+    /**
+     * Cleanup
+     */
+    cleanup: {
+        [key: string]: unknown;
+    };
+    /**
+     * Clips
+     */
+    clips: number;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Meta
+     */
+    meta?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Ops
+     */
+    ops: number;
+    /**
+     * Ops Hash
+     */
+    ops_hash: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Results
+     */
+    results: Array<OpResultOut>;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Timeline
+     */
+    timeline?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Tracks
+     */
+    tracks: Array<PlanTrackOut>;
+    /**
+     * Warnings
+     */
+    warnings: Array<PlanIssueOut>;
+};
+
+/**
  * ClipOut
  */
 export type ClipOut = {
@@ -3135,6 +3325,20 @@ export type SilenceOut = {
 };
 
 /**
+ * SilenceSettings
+ */
+export type SilenceSettings = {
+    /**
+     * Keep
+     */
+    keep?: number | null;
+    /**
+     * Min Silence
+     */
+    min_silence?: number | null;
+};
+
+/**
  * SpanOut
  */
 export type SpanOut = {
@@ -5527,6 +5731,91 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
 
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Fillers
+         *
+         * Replace the default hesitation list (repeat the key).
+         */
+        fillers?: Array<string> | null;
+        /**
+         * Contextual
+         *
+         * Replace the contextual fillers (you know, like).
+         */
+        contextual?: Array<string> | null;
+        /**
+         * Min Probability
+         */
+        min_probability?: number;
+        /**
+         * Min Confidence
+         */
+        min_confidence?: number;
+        /**
+         * Pause
+         */
+        pause?: number;
+        /**
+         * Restart Pause
+         */
+        restart_pause?: number;
+        /**
+         * Kinds
+         *
+         * Only these kinds: filler, repeat, false_start.
+         */
+        kinds?: Array<string> | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/cleanup-candidates';
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetError = CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors[keyof CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors];
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CleanupCandidatesOut;
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponse = CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses[keyof CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses];
+
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;
     path: {
@@ -5997,6 +6286,65 @@ export type GetProjectApiV1ComposeProjectsNameGetResponses = {
 };
 
 export type GetProjectApiV1ComposeProjectsNameGetResponse = GetProjectApiV1ComposeProjectsNameGetResponses[keyof GetProjectApiV1ComposeProjectsNameGetResponses];
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostData = {
+    body: CleanupRequest;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Dry Run
+         */
+        dry_run?: boolean;
+    };
+    url: '/api/v1/compose/projects/{name}/cleanup';
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * The batch has problems; they are in `errors`. Nothing was written.
+     */
+    422: OpsInvalidOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostError = ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors[keyof ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors];
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CleanupResultOut;
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponse = ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses[keyof ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses];
 
 export type AddClipApiV1ComposeProjectsNameClipsPostData = {
     body: AddClipRequest;

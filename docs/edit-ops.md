@@ -121,6 +121,7 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `move_track` | `track`, `to_index` | Reorder tracks (later draws on top). |
 | `place_clip` | `clip`, `start`, `track` | Put a clip at `start` on a free track, optionally moving it to another free track of the same kind. |
 | `cut_words` | `asset`, `track`, `spans`, `start_time` + `end_time` (one of `spans` / `start_time` required), `pad` | Delete spoken words by transcript: see [Cutting by transcript](#cutting-by-transcript). |
+| `cut_silences` | `asset`, `track`, `min_silence`, `keep` | Remove silences inside the main track's clips, keeping a breathing gap: see [Cutting silences](#cutting-silences). |
 | `set_canvas` | `ratio` (`16:9`, `9:16` or `1:1`) | The project's output ratio, saved in the project file. Clips are kept. A render, preview frame or preview range that names no preset or size uses the canvas's preset (`youtube-1080p`, `vertical-1080`, `square-1080`); a project that never chose one keeps the first clip's size. The timeline view (`canvas`: `ratio`, `preset`, `needs_reframe`) lists the main-track clips whose picture, after their crop, is not the canvas's shape: they get letterboxed or cropped by the export's `fit`. |
 | `set_track_flags` | `track`, `locked`, `hidden`, `muted` (at least one) | The timeline's lane toggles. A **locked** track refuses every edit of its clips (`ops.track.locked`) until unlocked; a **hidden** video track is left out of the preview and the export (not the main track, not audio tracks); a **muted** track is silent. Only the flags you give change. The flags are saved with the track and are not part of an edit plan. |
 
@@ -160,6 +161,30 @@ timeline (`--video`).
 Refusals (`ops.cut_words.*`, below): spans outside the transcript, spans that hold no word, no transcript, an asset the
 track does not use, a free track, a track that is locked.
 
+
+### Cutting silences
+
+`cut_silences` removes dead air from the clips of the main (magnetic) track, using the **stored silence scan** of each
+asset (`split-video report --prepare` or `propose` makes it; it is never scanned here). Without a scan it is refused
+(`ops.cut_silences.no_scan`).
+
+```json
+{"op": "cut_silences", "min_silence": 1.0, "keep": 0.25}
+```
+
+- A silence of `min_silence` seconds or more (default 1.0, at least 0.5) is cut, but `keep` seconds (default 0.25, at
+  most 2) stay on **each** side so the speech does not run together: a 3 s silence loses 2.5 s.
+- Where a stored transcript has a word inside a silence interval (the scan and the words can differ by a few tenths at
+  an onset) the cut goes around the word, with the same `keep` on both sides (warning
+  `ops.cut_silences.words_in_silence`).
+- `asset` limits it to one asset (default: every asset the track plays that has a scan; one without is skipped with
+  `ops.cut_silences.no_scan`). The cuts are taken out like `cut_words`: clips split, the track closes the gap (no hole,
+  captions made from the clips follow), overlay and audio tracks are not cut. One undo step.
+- `results[].detail`: `cuts` (`asset`, `source_start`, `source_end`, `source_seconds`, `silence`), `removed_silences`,
+  `source_seconds`, `output_seconds_saved`, `duration_before`, `duration_after`, `warnings`. Run it with `dry_run` to read
+  the saving before anything is saved. `timeline_service.cut_silences(...)` is the single-edit form.
+
+See [cleaning up speech](cleanup.md) to combine this with filler and false-start cuts in one call.
 
 ### Response
 
@@ -288,6 +313,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.cut_words.outside_transcript` / `ops.cut_words.no_words` | A span wholly outside the transcript (or word indexes past its end); a time span that contains the middle of no word. |
 | `ops.cut_words.no_transcript` / `ops.cut_words.asset_required` / `ops.cut_words.asset_not_on_track` | The asset has no stored transcript; `asset` omitted while the track uses several; no clip of the track plays that asset. |
 | `ops.cut_words.track_not_magnetic` / `ops.cut_words.pad_invalid` / `ops.cut_words.not_on_timeline` | `track` is a free track; `pad` outside 0..0.25; none of the words is in the part of the source the track plays. |
+| `ops.cut_silences.no_scan` / `ops.cut_silences.setting_invalid` / `ops.cut_silences.no_media` | `cut_silences` where no asset has a stored silence scan; `min_silence` or `keep` out of range; the track has no media. A free track is `ops.cut_words.track_not_magnetic`. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
 | `ops.track.main_hidden` / `ops.track.hidden_audio` | `hidden` on the main video track / on an audio track (mute those instead). |
@@ -304,7 +330,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `plan.clip.transition_duration` / `plan.clip.transition_too_long` | Crossfade with no duration / longer than the room the neighbours leave. |
 | `plan.clip.text_required` / `plan.clip.text_on_main_track` / `plan.clip.text_on_audio_track` | Blank text; titles belong on a non-magnetic video track. |
 
-Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`). `cut_words` warns with `ops.cut_words.partly_outside` (a span reaches past the transcript), `ops.cut_words.long_pause` (the cut contains a pause over 2 s), `ops.cut_words.partly_on_timeline`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`.
+Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`). `cut_words` warns with `ops.cut_words.partly_outside` (a span reaches past the transcript), `ops.cut_words.long_pause` (the cut contains a pause over 2 s), `ops.cut_words.partly_on_timeline`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`. `cut_silences` warns with `ops.cut_silences.no_scan` (an asset skipped), `ops.cut_silences.words_in_silence`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`.
 
 ## Examples
 

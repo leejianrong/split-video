@@ -30,6 +30,7 @@ from split_video.editor.auth import (
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
 from split_video.editor.classify import ClassificationRegion
+from split_video.editor.cleanup import make_router as make_cleanup_router
 from split_video.editor.compose import make_media_router as make_compose_media_router
 from split_video.editor.compose import make_router as make_compose_router
 from split_video.editor.contact_sheet import make_router as make_contact_sheet_router
@@ -555,6 +556,7 @@ def create_app(
     app.include_router(make_contact_sheet_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_ops_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_cleanup_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_presets_router(), prefix=API_PREFIX, **guard)
     app.include_router(make_caption_styles_router(), prefix=API_PREFIX, **guard)
     default_openapi = app.openapi

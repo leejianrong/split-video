@@ -32,6 +32,7 @@ GUARDED = [
     "contact_sheet_cli.py",
     "plan_cli.py",
     "ops_cli.py",
+    "cleanup_cli.py",
     "edit_plan.py",
     "edit_ops.py",
     "presets.py",
@@ -49,6 +50,7 @@ GUARDED = [
     "editor/video_timeline.py",
     "editor/proxies.py",
     "editor/transcripts.py",
+    "editor/cleanup.py",
     "editor/scenes.py",
     "editor/ocr.py",
     "editor/search.py",
@@ -95,6 +97,8 @@ ENGINE = [
     "transcribe.py",
     "transcript_search.py",
     "transcript_cut.py",
+    "silence_cut.py",
+    "speech_cleanup.py",
     "scenes.py",
     "ocr.py",
     "search.py",
@@ -135,6 +139,7 @@ ADAPTERS = [
     "editor/video_timeline.py",
     "editor/proxies.py",
     "editor/transcripts.py",
+    "editor/cleanup.py",
     "editor/scenes.py",
     "editor/ocr.py",
     "editor/search.py",
@@ -166,6 +171,7 @@ ADAPTERS = [
     "presets_cli.py",
     "captions_cli.py",
     "ops_cli.py",
+    "cleanup_cli.py",
 ]
 MEDIA_FORBIDDEN = re.compile(
     r"\.split-video-cache|CACHE_DIR_NAME|cache_store|resolve_within_root|resolve_source|relative_source"
