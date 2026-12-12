@@ -525,7 +525,10 @@ def load_stamped(media: MediaStore, asset_id: str) -> tuple[dict[str, Any], str]
     payload = media.load_cache(asset.path, CACHE_NAME)
     if not _valid(payload, asset):
         return None
-    return {k: v for k, v in payload.items() if k != "stamp"}, str(payload.get("stamp", ""))
+    document = {k: v for k, v in payload.items() if k != "stamp"}
+    if "vocabulary" not in document:  # a transcript made before hints existed reads as one made without
+        document["vocabulary"] = []
+    return document, str(payload.get("stamp", ""))
 
 
 def load(media: MediaStore, asset_id: str) -> dict[str, Any] | None:
