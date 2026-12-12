@@ -17,8 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, silence_cut, timeline, timeline_ops, transcript_cut
-from split_video import assets, captions, chapters, timeline, timeline_ops, transcript_cut
+from split_video import assets, captions, chapters, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState

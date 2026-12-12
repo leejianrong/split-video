@@ -36,8 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, silence_cut, timeline, timeline_ops, timeline_service, transcript_cut
-from split_video import assets, chapters, reframe, timeline, timeline_ops, timeline_service, transcript_cut
+from split_video import assets, chapters, reframe, silence_cut, timeline, timeline_ops, timeline_service, transcript_cut
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
