@@ -10,6 +10,7 @@ import pytest
 
 from split_video import (
     captions,
+    condensed_plan,
     edit_ops,
     edit_plan,
     error_catalogue,
@@ -17,6 +18,7 @@ from split_video import (
     presets,
     preview_range,
     project,
+    reframe,
     split_model,
     timeline_service,
 )
@@ -147,6 +149,7 @@ def _samples() -> dict[str, BaseException]:
         "render.no_clips": TimelineError("the timeline has no clips to render"),
         "render.request_invalid": RenderRequestError("each render request needs a project"),
         "export.invalid": ExportError("unknown export mode 'x'"),
+        "region.invalid": reframe.RegionError("samples must be between 2 and 12"),
         "render.size_invalid": TimelineError("size must look like 1080x1920, not '5'"),
         "ffmpeg.missing": FfmpegNotFoundError("'ffmpeg' not found on PATH; please install ffmpeg."),
         "ffmpeg.failed": ExtractError("ffmpeg failed rendering 'x.mp4'"),
@@ -159,6 +162,7 @@ def _samples() -> dict[str, BaseException]:
         "job.unknown": UnknownJobError("unknown render job 'x'"),
         "job.failed": JobFailedError("boom"),
         "preview.range_too_long": preview_range.RangeTooLongError(45.0),
+        "plan.empty": condensed_plan.EmptyPlanError("nothing is left to keep"),
         "plan.invalid": _plan_invalid(),
         "ops.invalid": _ops_invalid(),
         "request.invalid": SearchQueryError("cursor is not one returned by this tool"),

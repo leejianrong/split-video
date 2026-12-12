@@ -108,6 +108,13 @@ _register(
     status=400,
 )
 
+_register(
+    "plan.empty",
+    "A condensed plan has nothing left to keep: every span was outside the asset, cut away as dead time or too short.",
+    "Give at least one span of 0.1 s or more inside the asset that is not entirely dead time, or call with "
+    '`dead_mode` "keep" (CLI `--dead keep`) to leave the dead stretches in.',
+)
+
 # --- split projects: segments and splits --------------------------------------------------------------------------
 
 _register(
@@ -339,6 +346,12 @@ _register(
     "highlights (with `timelines`, the names of the accepted highlights' timelines).",
 )
 _register(
+    "region.invalid",
+    "A region request is unusable: the time range or sample count of find_overlay_region is out of range, or a "
+    "stacked layout's top_share is.",
+    "Use `start` < `end` inside the asset's duration, `samples` from 2 to 12, and `top_share` from 0.2 to 0.8.",
+)
+_register(
     "render.size_invalid",
     "The output size is not usable.",
     "Give both width and height (or a preset), as even whole numbers within limits, e.g. `1080x1920`.",
@@ -538,6 +551,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         return _cached
     from split_video import (
         captions,
+        dead_stretches,
         edit_ops,
         edit_plan,
         highlights,
@@ -546,6 +560,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         presets,
         render_queue,
         search,
+        sections,
         timeline,
         transcribe,
         transcript_search,
@@ -576,7 +591,12 @@ def _roles() -> dict[str, tuple[type, ...]]:
             "output_exists": (timeline.OutputExistsError, project_module.ExportConflictError),
             "transcript_missing": (transcript_search.TranscriptNotFoundError,),
             "ocr_data_missing": (ocr.OcrNotFoundError,),
-            "analysis_missing": (search.SearchNotFoundError, highlights.NoSignalsError),
+            "analysis_missing": (
+                search.SearchNotFoundError,
+                highlights.NoSignalsError,
+                dead_stretches.NoSignalsError,
+                sections.NoSignalsError,
+            ),
             "unknown_job": (jobs.UnknownJobError, render_queue.UnknownBatchError),
             "job_failed": (jobs.JobFailedError,),
             "render_request": (render_queue.RenderQueueError, render_queue.RenderRequestError),

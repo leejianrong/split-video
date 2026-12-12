@@ -19,6 +19,7 @@ from starlette.responses import Response
 from split_video import (
     assets,
     captions,
+    chapters,
     export_modes,
     ocr,
     proxy,
@@ -111,6 +112,38 @@ class CanvasOut(BaseModel):
     needs_reframe: list[str]  # ids of main-track clips whose picture is not this shape (fit or crop them)
 
 
+class ChapterOut(BaseModel):
+    id: str
+    title: str
+    asset: str  # the recording the chapter is anchored to
+    at: float  # seconds into that recording
+    start: float | None  # seconds into the finished video; null when its moment was cut
+    status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
+
+
+class ChapterLineOut(BaseModel):
+    id: str | None  # null for the chapter `intro_title` added
+    start: float
+    timestamp: str  # as pasted: m:ss, or h:mm:ss for a video of an hour or more
+    title: str
+    duration: float  # until the next chapter, or the end of the video
+
+
+class ChapterProblemOut(BaseModel):
+    code: str  # chapters.first_not_zero, chapters.too_few, chapters.too_short or chapters.same_second
+    message: str
+    chapter: str | None
+
+
+class ChapterExportOut(BaseModel):
+    ok: bool  # false while YouTube would ignore the list; `problems` says why
+    text: str  # one "timestamp title" line per chapter, ready to paste into a description
+    duration: float
+    chapters: list[ChapterLineOut]
+    problems: list[ChapterProblemOut]
+    dropped: list[str]  # ids of chapters left out because their moment was cut
+
+
 class HistoryOut(BaseModel):
     can_undo: bool
     can_redo: bool
@@ -124,6 +157,7 @@ class ProjectOut(BaseModel):
     revision: int = 0
     duration: float
     canvas: CanvasOut
+    chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
     tracks: list[TrackOut]
 
@@ -342,6 +376,8 @@ class RenderStatusOut(BaseModel):
     # Caption report once finished (null when no captions were asked for): style, clips_with_transcript,
     # clips_without (clip ids), words, lines, events.
     captions: dict[str, Any] | None = None
+    # Warnings of a finished render (absent when none): `{code, message, ...}`, e.g. `preset.over_length`.
+    warnings: list[dict[str, Any]] | None = None
 
 
 def project_out(media: MediaStore, name: str, project: Project, history: HistoryState | None = None) -> ProjectOut:
@@ -458,6 +494,14 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
     @router.get("/compose/projects/{name}", response_model=ProjectOut)
     def get_project(name: str, ctx: RequestContext = ctx_dep) -> ProjectOut:
         return respond(ctx, name, lambda: timeline_service.load_existing(ctx.store, name, ctx.media))
+
+    @router.get("/compose/projects/{name}/chapters/export", response_model=ChapterExportOut)
+    def export_chapters(name: str, intro_title: str | None = None, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """The chapters as a paste-ready YouTube list, checked against YouTube's rules (see `chapters.export`)."""
+        try:
+            return chapters.export(timeline_service.load_existing(ctx.store, name, ctx.media), intro_title)
+        except TimelineError as exc:
+            raise _http(exc) from None
 
     @router.post("/compose/projects/{name}/clips", response_model=ProjectOut, responses=WRITE_RESPONSES)
     def add_clip(
@@ -822,6 +866,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             height=summary.get("height"),
             fps=summary.get("fps"),
             captions=summary.get("captions"),
+            warnings=summary.get("warnings"),
             error="cancelled" if job.state == "cancelled" else job.error,
         )
 

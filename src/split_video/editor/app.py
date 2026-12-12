@@ -30,10 +30,13 @@ from split_video.editor.auth import (
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
 from split_video.editor.classify import ClassificationRegion
+from split_video.editor.cleanup import make_router as make_cleanup_router
 from split_video.editor.compose import make_media_router as make_compose_media_router
 from split_video.editor.compose import make_router as make_compose_router
+from split_video.editor.condensed_plan import make_router as make_condensed_plan_router
 from split_video.editor.contact_sheet import make_router as make_contact_sheet_router
 from split_video.editor.context import RequestContext, make_context_dependency
+from split_video.editor.dead_stretches import make_router as make_dead_stretches_router
 from split_video.editor.errors import (
     ERROR_RESPONSE,
     ApiError,
@@ -58,6 +61,7 @@ from split_video.editor.presets import make_router as make_presets_router
 from split_video.editor.preview import make_router as make_preview_router
 from split_video.editor.preview_range import make_router as make_preview_range_router
 from split_video.editor.proxies import make_router as make_proxies_router
+from split_video.editor.reframe import make_router as make_reframe_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
 from split_video.editor.scenes import make_router as make_scenes_router
 from split_video.editor.schemas import (
@@ -84,6 +88,7 @@ from split_video.editor.schemas import (
     WhoAmIOut,
 )
 from split_video.editor.search import make_router as make_search_router
+from split_video.editor.sections import make_router as make_sections_router
 from split_video.editor.splits import make_router as make_splits_router
 from split_video.editor.time_index import make_router as make_time_index_router
 from split_video.editor.transcripts import make_router as make_transcripts_router
@@ -553,6 +558,9 @@ def create_app(
     app.include_router(make_time_index_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_media_report_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_highlights_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_range_router(provider, jobs), prefix=API_PREFIX, **guard)
@@ -560,7 +568,9 @@ def create_app(
     app.include_router(make_contact_sheet_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_ops_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_cleanup_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_presets_router(), prefix=API_PREFIX, **guard)
+    app.include_router(make_reframe_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_caption_styles_router(), prefix=API_PREFIX, **guard)
     default_openapi = app.openapi
 

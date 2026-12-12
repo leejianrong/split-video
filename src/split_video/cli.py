@@ -14,9 +14,12 @@ from typer.core import TyperGroup
 
 from split_video import (
     captions_cli,
+    cleanup_cli,
     cli_errors,
     compose_cli,
+    condensed_plan_cli,
     contact_sheet_cli,
+    dead_stretches_cli,
     frames_cli,
     highlight_review_cli,
     highlights_cli,
@@ -27,8 +30,10 @@ from split_video import (
     plan_cli,
     presets_cli,
     project_cli,
+    reframe_cli,
     scenes_cli,
     search_cli,
+    sections_cli,
     time_index_cli,
     transcribe_cli,
 )
@@ -318,8 +323,13 @@ search_cli.register(app)
 time_index_cli.register(app)
 media_report_cli.register(app)
 highlights_cli.register(app)
+dead_stretches_cli.register(app)
+sections_cli.register(app)
+condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
+cleanup_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
+app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)
