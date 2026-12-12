@@ -162,6 +162,12 @@ _REGION_FIELDS = tuple(
         ("h", "Height", "height"),
     )
 )
+_RIPPLE = Field(
+    "ripple",
+    "boolean",
+    "Close the gap: the clips after the deleted time shift left. Default: the main (magnetic) track always closes "
+    "it and `false` is refused; a free track leaves a hole unless `true`.",
+)
 _TEXT_FIELDS = (
     Field("text", "string", "The title's words (not blank).", max_length=MAX_TEXT_LENGTH),
     _clip_field("font_size", default=None),
@@ -250,7 +256,22 @@ OPS: dict[str, OpSpec] = {
             _ref("clip"),
             _TO_INDEX,
         ),
-        _spec("remove_clip", "Remove a clip (`timeline_service.remove_clip`).", _ref("clip")),
+        _spec(
+            "remove_clip",
+            "Remove a clip, closing the gap or not (`timeline_service.remove_clip`).",
+            _ref("clip"),
+            _RIPPLE,
+        ),
+        _spec(
+            "delete_range",
+            "Delete a span of the timeline from one track, cutting clips at its edges (`timeline_service.delete_range`).",
+            _ref("track", required=False, extra="; default: the main video track"),
+            Field("start", "number", "Start of the span, seconds on the timeline.", required=True, minimum=0.0),
+            Field(
+                "end", "number", "End of the span, seconds on the timeline; after `start`.", required=True, minimum=0.0
+            ),
+            _RIPPLE,
+        ),
         _spec(
             "set_transition",
             "Set how a clip joins the one before it (`timeline_service.set_transition`).",
@@ -896,6 +917,13 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "track",
         "the main track keeps clips back to back; use move_clip or add_clip",
     ),
+    "ripple_required": (
+        "ops.delete.ripple_required",
+        "ripple",
+        "the main track keeps clips back to back, so a delete always closes the gap; drop `ripple: false`",
+    ),
+    "range_invalid": ("ops.delete.range_invalid", "end", "give 0 <= start < end, seconds on the timeline"),
+    "range_empty": ("ops.delete.range_empty", "start", "no clip of the track plays in that span: see show_timeline"),
     "cut_needs_magnetic": ("ops.cut_words.track_not_magnetic", "track", "cut on the main track"),
     "track_locked": ("ops.track.locked", None, "unlock the track first: set_track_flags with locked false"),
     "main_track_hidden": ("ops.track.main_hidden", "hidden", "the main video track is always drawn; mute it instead"),
@@ -1166,7 +1194,7 @@ def _op_move_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
 def _op_remove_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     track, _ = _clip(project, op)
     try:
-        new = timeline_ops.remove_clip(project, op.raw["clip"])
+        new = timeline_ops.remove_clip(project, op.raw["clip"], op.raw.get("ripple"))
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return (
@@ -1177,6 +1205,19 @@ def _op_remove_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str,
             "track": track.id,
         },
     )
+
+
+def _op_delete_range(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    raw = op.raw
+    track = _track(run, project, op) if "track" in raw else None
+    try:
+        new = timeline_ops.delete_range(
+            project, float(raw["start"]), float(raw["end"]), track.id if track else None, raw.get("ripple")
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    track_id = track.id if track else timeline_ops.main_track_id(new)
+    return new, f"deleted {float(raw['start']):g}s..{float(raw['end']):g}s of track {track_id}", {"track": track_id}
 
 
 def _op_set_transition(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
@@ -1582,6 +1623,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "split_clip": _op_split_clip,
     "move_clip": _op_move_clip,
     "remove_clip": _op_remove_clip,
+    "delete_range": _op_delete_range,
     "set_transition": _op_set_transition,
     "set_clip_properties": _op_set_clip_properties,
     "add_text_clip": _op_add_text_clip,

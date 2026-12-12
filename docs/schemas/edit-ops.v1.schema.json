@@ -460,6 +460,41 @@
       ],
       "type": "object"
     },
+    "delete_range": {
+      "additionalProperties": false,
+      "description": "Delete a span of the timeline from one track, cutting clips at its edges (`timeline_service.delete_range`).",
+      "properties": {
+        "end": {
+          "description": "End of the span, seconds on the timeline; after `start`.",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "op": {
+          "const": "delete_range",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "ripple": {
+          "description": "Close the gap: the clips after the deleted time shift left. Default: the main (magnetic) track always closes it and `false` is refused; a free track leaves a hole unless `true`.",
+          "type": "boolean"
+        },
+        "start": {
+          "description": "Start of the span, seconds on the timeline.",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch); default: the main video track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
     "move_clip": {
       "additionalProperties": false,
       "description": "Move a clip within its magnetic track (`timeline_service.move_clip`).",
@@ -563,7 +598,7 @@
     },
     "remove_clip": {
       "additionalProperties": false,
-      "description": "Remove a clip (`timeline_service.remove_clip`).",
+      "description": "Remove a clip, closing the gap or not (`timeline_service.remove_clip`).",
       "properties": {
         "clip": {
           "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
@@ -573,6 +608,10 @@
           "const": "remove_clip",
           "description": "The operation.",
           "type": "string"
+        },
+        "ripple": {
+          "description": "Close the gap: the clips after the deleted time shift left. Default: the main (magnetic) track always closes it and `false` is refused; a free track leaves a hole unless `true`.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1398,6 +1437,9 @@
           },
           {
             "$ref": "#/$defs/remove_clip"
+          },
+          {
+            "$ref": "#/$defs/delete_range"
           },
           {
             "$ref": "#/$defs/set_transition"

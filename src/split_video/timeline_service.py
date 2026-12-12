@@ -658,15 +658,43 @@ def move_clip(
 
 
 def remove_clip(
-    store: ProjectStore, name: str, clip_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
+    store: ProjectStore,
+    name: str,
+    clip_id: str,
+    media: MediaStore | None = None,
+    *,
+    ripple: bool | None = None,
+    base_revision: int | None = None,
 ) -> Project:
     return edit(
         store,
         name,
-        lambda p: timeline_ops.remove_clip(p, clip_id),
+        lambda p: timeline_ops.remove_clip(p, clip_id, ripple),
         media,
         base_revision=base_revision,
         label="Remove clip",
+    )
+
+
+def delete_range(
+    store: ProjectStore,
+    name: str,
+    start: float,
+    end: float,
+    media: MediaStore | None = None,
+    *,
+    track_id: str | None = None,
+    ripple: bool | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Delete a timeline span from a track (`timeline_ops.delete_range`): one edit, one revision."""
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.delete_range(p, start, end, track_id, ripple),
+        media,
+        base_revision=base_revision,
+        label="Delete range",
     )
 
 
