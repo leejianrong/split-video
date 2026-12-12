@@ -7,7 +7,7 @@ license = "Apache-2.0"
 authors = [
     { name = "leejianrong", email = "leejianrong2@gmail.com" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "ai-edge-litert>=1.2.0",
     "fastapi>=0.141.1",

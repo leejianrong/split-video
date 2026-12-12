@@ -24,8 +24,14 @@ equivalents) say how to install it: the CLI exits with code 4, `POST
 the MCP tool returns a tool error.
 
 `transcribe` takes a file under `--root` or an asset id, and `--model` (default
-`base.en`; `small.en` is slower and a little more careful, `base` or `small`
-handle other languages) and `--language`. The model downloads on first use into
+`small.en`, about 6x real time on a 16-core CPU, so an hour takes about ten
+minutes; `base.en` is about 30x real time but misses more technical words;
+`base` or `small` handle other languages) and `--language`. Name the words the
+speaker uses with `--vocab Kokoro --vocab OpenRouter` (or `--vocab-from
+README.md` to take suggestions from a text file): the model is told about them in
+every window and the list is stored in the transcript. Asking for a different
+list redoes the transcript. With no `--model`, a transcript that already exists
+is reused whichever model made it, so changing the default does not redo old ones. The model downloads on first use into
 `.split-video-models/` in the folder you mounted, not into the image or
 `~/.cache`, so it is fetched once per folder, and with the model there it works
 offline. The transcript is stored next to the video (`.split-video-cache/`) and
@@ -49,6 +55,39 @@ Over HTTP the same pages come from `GET /api/v1/assets/{id}/transcript?limit=&cu
 MCP has `transcript_range` and `transcript_search`. All three return the same JSON.
 A page holds at most 500 items (searches 200); a segment overlapping the start of
 the range is included whole. Searching three hours of speech takes milliseconds.
+### Skim a whole transcript (`transcript-digest`)
+
+An hour of speech is about 10 000 words, too much to read to find where to look. `transcript-digest` cuts the recording
+into fixed windows (`--chunk-seconds`, default 60, 10 to 3600) and returns one small entry per window, so a 2 hour
+recording is two pages (a 120 s window makes it one). It reads only stored signals, and it does not summarise or pick
+highlights: you decide, then read the chunk you care about.
+
+```bash
+split-video transcript-digest <target> [--start 0 --end 3600] [--chunk-seconds 60] [--limit 60] [--text-chars 160] [--cursor ...] [--json]
+split-video transcript <target> --start 1380 --end 1440      # read the chunk you picked
+```
+
+Over HTTP: `GET /api/v1/assets/{id}/transcript/digest?start=&end=&chunk_seconds=&limit=&cursor=&text_chars=`; MCP has
+`transcript_digest`. All three return the same JSON:
+
+```json
+{"asset": "a_...", "duration": 7200.0, "chunk_seconds": 60.0, "range": {"start": 0.0, "end": null},
+ "total_chunks": 120, "total_words": 18000, "signals": {"silence": true, "activity": false},
+ "count": 60, "next_cursor": "...", "notices": ["activity is null: ..."],
+ "chunks": [{"index": 23, "start": 1380.0, "end": 1440.0, "words": 171, "words_per_minute": 171,
+             "silence_share": 0.03, "activity": null, "text": "so the build fails when...",
+             "key_terms": ["build", "cache", "docker"]}]}
+```
+
+Chunks lie on a fixed grid (chunk `k` covers `[k * chunk_seconds, (k + 1) * chunk_seconds)`) and a word belongs to the
+chunk it starts in, so the `words` add up to `total_words`. `silence_share` is the fraction of the chunk inside a stored
+silence of 0.5 s or more and `activity` the mean screen activity (0 to 1); each is `null` when its signal was never
+computed (`signals` and `notices` say how to make it), and the digest still works. `text` is the first `--text-chars`
+characters (default 160, at most 500) and `key_terms` the most frequent words of 3 letters or more that are not
+stopwords. A page holds at most `limit` chunks (default 60, at most 200) and about 28 KB, always at least one chunk;
+pass `next_cursor` back with the same arguments until it is null. A cursor is tied to the chunk size, so changing
+`chunk_seconds` mid-way is `request.invalid`. Without a transcript it is a 404 / tool error naming how to make one.
+
 Speaker labels and translation are not included. The numbers behind the
 defaults are in [`docs/decisions/transcription.md`](decisions/transcription.md).
 
@@ -205,3 +244,58 @@ Over HTTP: `GET /api/v1/assets/{id}/highlights?preset=&count=&keywords=&weights=
 the `highlight-reviews` and `/project/highlights` routes: see [docs/highlights.md](highlights.md#review-and-make-a-short-spl-64).
 All three return the same JSON; the method, the preset weight table and a worked example are in
 [docs/highlights.md](highlights.md).
+
+## Find dead stretches (`dead-stretches`)
+
+`dead-stretches` lists the spans of a recording where speech is sparse AND screen activity is low for longer than a
+threshold: a long build, an install bar, idle typing, a speaker who walked away. Each span comes with the signals it was
+judged on, so you (or an agent) can accept, trim or reject it. It only reads what other commands stored (a transcript
+from `transcribe`, activity from `scenes`, optionally the silence scan from `propose` or `report --prepare`), decodes
+nothing and **does not cut or speed anything up**: the spans are the input for a condensed plan.
+
+```bash
+docker run --rm -v "$PWD":/data split-video:ocr dead-stretches stream.mp4 --root /data                      # a list
+docker run --rm -v "$PWD":/data split-video:ocr dead-stretches stream.mp4 --root /data --preset stream --json
+```
+
+Over HTTP: `GET /api/v1/assets/{id}/dead-stretches?preset=&min_seconds=&max_words_per_minute=&max_activity=&start=&end=`;
+MCP has `find_dead_stretches`. All three return the same JSON:
+
+```json
+{"version": 1, "asset": "a_...", "preset": "default",
+ "params": {"min_seconds": 30.0, "max_words_per_minute": 20.0, "max_activity": 0.15, "start": 0.0, "end": 600.0,
+            "smooth_seconds": 10.0},
+ "signals": {"available": {"speech": true, "scenes": true, "...": false}, "missing": [], "used": ["speech", "scenes"]},
+ "spans": [{"start": 260.0, "end": 330.0, "duration": 70.0,
+            "reason": "sparse speech (1.7 words/min) and little on screen (activity 0.1) for 70 s",
+            "signals": {"words_per_minute": 1.7, "word_count": 2, "activity_mean": 0.1, "activity_max": 0.1,
+                        "silence_share": 1.0}}],
+ "total_seconds": 70.0, "notes": []}
+```
+
+`spans` is a list of `{start, end, reason, signals}` in seconds on the asset's timeline, so it can be mapped straight
+into a condensed plan (speed these up or cut them). A signal that was not judged is `null`.
+
+| Parameter (CLI flag) | Default | Meaning |
+| --- | --- | --- |
+| `preset` (`--preset`) | `default` | `default`, `stream` or `lecture`: the defaults of the three thresholds below |
+| `min_seconds` (`--min-seconds`) | 30 | A span must be at least this long (`stream` 20, `lecture` 45) |
+| `max_words_per_minute` (`--max-wpm`) | 20 | Most words started per minute inside a span (`stream` 15, `lecture` 30) |
+| `max_activity` (`--max-activity`) | 0.15 | Highest mean screen activity, 0 to 1 (`stream` 0.20, `lecture` 0.10) |
+| `start`, `end` (`--start`, `--end`) | whole recording | Only look in this range |
+
+Activity is the 0 to 1 curve of `scenes`: about 0 for a still picture, 0.05 to 0.2 for typing in an otherwise still
+editor, 0.2 to 0.5 for something moving. An explicit threshold beats the preset's.
+
+How it decides: each second is quiet when the 10 s around it has at most `max_words_per_minute` words per minute and a
+mean activity of at most `max_activity`; a second whose own activity is a spike (above 3 times `max_activity` and at
+least 0.4: a cut, a window switch, a scroll) is never quiet, so one event ends a wait. Runs of quiet seconds are trimmed
+to the last word or busy second on each side and kept when they last `min_seconds`. Edges are accurate to about a
+second; the signals are measured on the final span. `silence_share` (0 to 1, from the stored silence scan) is
+information only: it never decides a span.
+
+Missing signals degrade, they do not fail: without a transcript only the screen is judged and `notes` says a span may
+contain talking; without `scenes` only speech is judged and a span may have things moving on screen; `signals.missing`
+says which command makes each. Only when neither is stored the call fails (409 over HTTP, exit 1 on the CLI) and the
+message names `transcribe` and `scenes`. The spans do not overlap and are at least `min_seconds` long, so a recording
+has at most `duration / min_seconds` of them.

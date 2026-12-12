@@ -178,9 +178,9 @@
       </Button>
       <span class="small">
         {#if card.state === 'accepted'}
-          <span class="state ok" data-testid="accepted"
-            ><Icon name="check" size={14} /> Accepted</span
-          >
+          <span class="state ok" data-testid="accepted">
+            <Icon name="check" size={14} /> Accepted
+          </span>
         {:else}
           <Button size="sm" variant="ghost" data-testid="accept" onclick={accept}>Accept</Button>
         {/if}
@@ -218,8 +218,9 @@
         </label>
       </div>
       <div class="here">
-        <Button size="sm" variant="ghost" onclick={() => useHere('start')}>Start at playhead</Button
-        >
+        <Button size="sm" variant="ghost" onclick={() => useHere('start')}>
+          Start at playhead
+        </Button>
         <Button size="sm" variant="ghost" onclick={() => useHere('end')}>End at playhead</Button>
       </div>
       {#if adjustError}<p class="error" role="alert" data-testid="adjust-error">

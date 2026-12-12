@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from split_video.naming import build_manifest, resolve_export_filename, segment_filename
 from split_video.segments import Segment
@@ -41,7 +41,7 @@ def test_build_manifest_shape():
         segments=segments,
         filenames=filenames,
         parameters={"silence_threshold": "-35dB"},
-        generated_at=datetime(2026, 8, 22, 18, 30, tzinfo=timezone.utc),
+        generated_at=datetime(2026, 8, 22, 18, 30, tzinfo=UTC),
     )
 
     assert manifest["source_file"] == "show.mp4"

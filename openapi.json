@@ -788,6 +788,51 @@
         "title": "CaptionStylesOut",
         "type": "object"
       },
+      "ChapterOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "asset",
+          "at",
+          "start",
+          "status"
+        ],
+        "title": "ChapterOut",
+        "type": "object"
+      },
       "ClassificationRegionOut": {
         "properties": {
           "bucket": {
@@ -1112,6 +1157,163 @@
         "title": "CropBox",
         "type": "object"
       },
+      "DeadSignalsOut": {
+        "properties": {
+          "activity_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Max"
+          },
+          "activity_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Mean"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "word_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Count"
+          },
+          "words_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Per Minute"
+          }
+        },
+        "required": [
+          "words_per_minute",
+          "word_count",
+          "activity_mean",
+          "activity_max",
+          "silence_share"
+        ],
+        "title": "DeadSignalsOut",
+        "type": "object"
+      },
+      "DeadSpanOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/DeadSignalsOut"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "duration",
+          "reason",
+          "signals"
+        ],
+        "title": "DeadSpanOut",
+        "type": "object"
+      },
+      "DeadStretchesOut": {
+        "description": "`dead_stretches.find_dead_stretches` (version 1); documented in docs/analysis.md.",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/DeadSpanOut"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "preset",
+          "params",
+          "signals",
+          "spans",
+          "total_seconds",
+          "notes"
+        ],
+        "title": "DeadStretchesOut",
+        "type": "object"
+      },
       "DetectRequest": {
         "properties": {
           "silence_threshold": {
@@ -1139,6 +1341,94 @@
           "silences"
         ],
         "title": "DetectResponse",
+        "type": "object"
+      },
+      "DigestChunkOut": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "key_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          },
+          "words_per_minute": {
+            "title": "Words Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "words",
+          "words_per_minute",
+          "silence_share",
+          "activity",
+          "text",
+          "key_terms"
+        ],
+        "title": "DigestChunkOut",
+        "type": "object"
+      },
+      "DigestSignalsOut": {
+        "properties": {
+          "activity": {
+            "title": "Activity",
+            "type": "boolean"
+          },
+          "silence": {
+            "title": "Silence",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "silence",
+          "activity"
+        ],
+        "title": "DigestSignalsOut",
         "type": "object"
       },
       "EvidenceOut": {
@@ -3277,6 +3567,14 @@
         "properties": {
           "canvas": {
             "$ref": "#/components/schemas/CanvasOut"
+          },
+          "chapters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
           },
           "duration": {
             "title": "Duration",
@@ -5586,9 +5884,29 @@
             "title": "Language"
           },
           "model": {
-            "default": "base.en",
-            "title": "Model",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary"
           }
         },
         "title": "TranscribeRequest",
@@ -5605,6 +5923,81 @@
           "job_id"
         ],
         "title": "TranscribeStartResponse",
+        "type": "object"
+      },
+      "TranscriptDigestOut": {
+        "description": "One page of the transcript digest (`transcript_digest.transcript_digest`).",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "chunk_seconds": {
+            "title": "Chunk Seconds",
+            "type": "number"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/DigestChunkOut"
+            },
+            "title": "Chunks",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeBoundsOut"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/DigestSignalsOut"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          },
+          "total_words": {
+            "title": "Total Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset",
+          "duration",
+          "chunk_seconds",
+          "range",
+          "total_chunks",
+          "total_words",
+          "signals",
+          "count",
+          "chunks",
+          "next_cursor",
+          "notices"
+        ],
+        "title": "TranscriptDigestOut",
         "type": "object"
       },
       "TranscriptOut": {
@@ -5644,6 +6037,14 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "vocabulary": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Vocabulary",
+            "type": "array"
           }
         },
         "required": [
@@ -7117,6 +7518,166 @@
           }
         },
         "summary": "Get Contact Sheet Info"
+      }
+    },
+    "/api/v1/assets/{asset_id}/dead-stretches": {
+      "get": {
+        "description": "Spans where speech is sparse (at most `max_words_per_minute`) and screen activity is low (mean at most\n`max_activity`, 0 to 1) for at least `min_seconds`, each with the signals it was judged on. `preset` is default,\nstream or lecture and sets the three thresholds unless given. Without a transcript only the screen is judged\nand without scene data only speech (see `notes`). Reads stored signals only. 404 for an unknown asset; 422 for\nbad parameters; 409 when neither signal is stored.",
+        "operationId": "get_dead_stretches_api_v1_assets__asset_id__dead_stretches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_words_per_minute",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Words Per Minute"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_activity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Activity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeadStretchesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Dead Stretches"
       }
     },
     "/api/v1/assets/{asset_id}/frame": {
@@ -9628,6 +10189,172 @@
           }
         },
         "summary": "Get Transcript"
+      }
+    },
+    "/api/v1/assets/{asset_id}/transcript/digest": {
+      "get": {
+        "description": "A bounded digest of the whole transcript: fixed windows (`chunk_seconds`, default 60, 10 to 3600) each\nwith `start`, `end`, `words`, `words_per_minute`, `silence_share` and `activity` (null when that signal was\nnever computed), the first `text_chars` characters said (default 160) and `key_terms`. At most `limit`\nchunks per page (default 60, at most 200, and about 28 KB) and a `next_cursor` to pass back until it is null;\nread a chunk in full with `GET /assets/{id}/transcript?start=&end=&limit=`. 404 without a transcript; 422 for\na bad span, chunk size, limit or cursor.",
+        "operationId": "digest_transcript_api_v1_assets__asset_id__transcript_digest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chunk_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chunk Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "text_chars",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text Chars"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptDigestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Digest Transcript"
       }
     },
     "/api/v1/assets/{asset_id}/transcript/search": {
