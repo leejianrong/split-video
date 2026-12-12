@@ -108,6 +108,13 @@ _register(
     status=400,
 )
 
+_register(
+    "plan.empty",
+    "A condensed plan has nothing left to keep: every span was outside the asset, cut away as dead time or too short.",
+    "Give at least one span of 0.1 s or more inside the asset that is not entirely dead time, or call with "
+    '`dead_mode` "keep" (CLI `--dead keep`) to leave the dead stretches in.',
+)
+
 # --- split projects: segments and splits --------------------------------------------------------------------------
 
 _register(

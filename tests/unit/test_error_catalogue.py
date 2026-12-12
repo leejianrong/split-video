@@ -10,6 +10,7 @@ import pytest
 
 from split_video import (
     captions,
+    condensed_plan,
     edit_ops,
     edit_plan,
     error_catalogue,
@@ -161,6 +162,7 @@ def _samples() -> dict[str, BaseException]:
         "job.unknown": UnknownJobError("unknown render job 'x'"),
         "job.failed": JobFailedError("boom"),
         "preview.range_too_long": preview_range.RangeTooLongError(45.0),
+        "plan.empty": condensed_plan.EmptyPlanError("nothing is left to keep"),
         "plan.invalid": _plan_invalid(),
         "ops.invalid": _ops_invalid(),
         "request.invalid": SearchQueryError("cursor is not one returned by this tool"),
