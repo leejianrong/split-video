@@ -620,6 +620,16 @@
             },
             {
               "required": [
+                "fade_in"
+              ]
+            },
+            {
+              "required": [
+                "fade_out"
+              ]
+            },
+            {
+              "required": [
                 "crop"
               ]
             },
@@ -680,6 +690,18 @@
             "object",
             "null"
           ]
+        },
+        "fade_in": {
+          "description": "Seconds over which the clip's picture fades up from black (an overlay from transparent) and its sound ramps up, from its start. Media clips only; `fade_in` + `fade_out` at most the clip's length.",
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "fade_out": {
+          "description": "Seconds of fade to black and silence at the clip's end; see `fade_in`.",
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
         },
         "fit": {
           "description": "How the picture fills the frame when its shape differs: `letterbox` (bars), `crop` (cover, cut the overflow) or `default` (the export's fit).",

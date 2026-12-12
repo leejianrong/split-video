@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from typer.testing import CliRunner
 
+from split_video import timeline
 from split_video.cli import app
 from split_video.editor.app import create_app
 from split_video.editor.schemas import StateParams
@@ -99,7 +100,7 @@ def test_a_version_1_project_loads_gains_assets_and_is_not_rewritten_by_reading(
 def test_the_first_edit_saves_the_project_as_version_4(legacy):
     _cli(legacy, "remove", "legacy", 3)  # drop the clip whose file doesn't exist
     saved = _timeline_file(legacy, "legacy")
-    assert saved["version"] == 5
+    assert saved["version"] == timeline.FORMAT_VERSION
     media_clips = [c for t in saved["tracks"] for c in t["clips"] if c["kind"] == "media"]
     assert media_clips and all(c["asset"].startswith("a_") and c["source"] for c in media_clips)
     assert not any("asset" in c for t in saved["tracks"] for c in t["clips"] if c["kind"] == "text")
@@ -129,7 +130,7 @@ def test_migrate_command_rewrites_the_file_now(legacy):
     assert _timeline_file(legacy, "legacy")["version"] == 1
     _cli(legacy, "migrate", "legacy")
     saved = _timeline_file(legacy, "legacy")
-    assert saved["version"] == 5
+    assert saved["version"] == timeline.FORMAT_VERSION
     assert all(c["asset"] for t in saved["tracks"] for c in t["clips"] if c["kind"] == "media")
 
 
@@ -285,7 +286,9 @@ def test_api_loads_a_version_1_project_and_the_first_edit_saves_version_4(legacy
 
     client.patch("/api/v1/compose/projects/legacy/clips/c1/properties", json={"gain": 0.5})
     saved = json.loads(path.read_text())
-    assert saved["version"] == 5 and saved["tracks"][0]["clips"][0]["asset"] == clips["c1"]["asset"]
+    assert (
+        saved["version"] == timeline.FORMAT_VERSION and saved["tracks"][0]["clips"][0]["asset"] == clips["c1"]["asset"]
+    )
 
 
 def test_api_render_finds_a_renamed_source(client, root):

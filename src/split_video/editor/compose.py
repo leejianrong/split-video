@@ -77,6 +77,8 @@ class ClipOut(BaseModel):
     muted: bool
     transition: str
     transition_duration: float
+    fade_in: float = 0.0  # seconds the picture and sound ramp up from the clip's start
+    fade_out: float = 0.0  # seconds they ramp down to its end
     x: float
     y: float
     scale: float
@@ -233,6 +235,8 @@ class PropertiesRequest(BaseModel):
     brightness: float | None = None
     contrast: float | None = None
     saturation: float | None = None
+    fade_in: float | None = None  # seconds, 0..10; fade_in + fade_out at most the clip's length
+    fade_out: float | None = None
     # The part of the source frame to show; `null` removes the crop. Absent = unchanged.
     crop: CropBox | None = None
     fit: str | None = None  # letterbox, crop or default (the export's fit)

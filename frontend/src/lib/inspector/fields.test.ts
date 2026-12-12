@@ -84,5 +84,6 @@ describe('propertyOps', () => {
   });
   it('defaults reset every property', () => {
     expect(Object.keys(CLIP_DEFAULTS)).toContain('crop');
+    expect(Object.keys(CLIP_DEFAULTS)).toEqual(expect.arrayContaining(['fade_in', 'fade_out']));
   });
 });

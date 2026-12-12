@@ -494,14 +494,17 @@ def set_cmd(
     contrast: float | None = typer.Option(None, "--contrast", help="0..3 (1 = unchanged)."),
     saturation: float | None = typer.Option(None, "--saturation", help="0..3 (1 = unchanged, 0 = greyscale)."),
     fit: str | None = typer.Option(None, "--fit", help="letterbox, crop, or default (the export's fit)."),
+    fade_in: float | None = typer.Option(None, "--fade-in", help="Seconds to fade in from black and silence, 0..10."),
+    fade_out: float | None = typer.Option(None, "--fade-out", help="Seconds to fade out to black and silence, 0..10."),
     base_revision: int | None = _BaseRevision,
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
-    """Set a clip's volume, placement, colour adjustment or canvas fit."""
+    """Set a clip's volume, placement, colour adjustment, fades or canvas fit."""
     values = {
         "gain": gain, "muted": mute, "x": x, "y": y, "scale": scale, "opacity": opacity,
         "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
+        "fade_in": fade_in, "fade_out": fade_out,
     }  # fmt: skip
     changes = {k: v for k, v in values.items() if v is not None}
     if not changes:

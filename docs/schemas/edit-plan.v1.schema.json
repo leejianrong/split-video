@@ -90,6 +90,20 @@
           ],
           "type": "object"
         },
+        "fade_in": {
+          "default": 0.0,
+          "description": "Seconds over which the clip's picture fades up from black (an overlay from transparent) and its sound ramps up, from its start. Media clips only; `fade_in` + `fade_out` at most the clip's length.",
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "fade_out": {
+          "default": 0.0,
+          "description": "Seconds of fade to black and silence at the clip's end; see `fade_in`.",
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "font_size": {
           "default": 0.08,
           "description": "Text height as a fraction of the frame height (text clips only).",

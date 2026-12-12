@@ -144,6 +144,8 @@ export const CLIP_DEFAULTS = {
   brightness: 0,
   contrast: 1,
   saturation: 1,
+  fade_in: 0,
+  fade_out: 0,
   crop: null,
   fit: 'default',
 } as const;
@@ -158,6 +160,8 @@ export type ClipProperties = Partial<{
   brightness: number;
   contrast: number;
   saturation: number;
+  fade_in: number;
+  fade_out: number;
   crop: Crop | null;
   fit: string;
 }>;

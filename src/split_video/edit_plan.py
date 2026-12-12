@@ -172,6 +172,21 @@ CLIP_FIELDS: tuple[Field, ...] = (
         minimum=0.0,
         default=0.0,
     ),
+    Field(
+        "fade_in",
+        "number",
+        "Seconds over which the clip's picture fades up from black (an overlay from transparent) and its sound ramps "
+        "up, from its start. Media clips only; `fade_in` + `fade_out` at most the clip's length.",
+        default=0.0,
+        **_range("fade_in"),
+    ),
+    Field(
+        "fade_out",
+        "number",
+        "Seconds of fade to black and silence at the clip's end; see `fade_in`.",
+        default=0.0,
+        **_range("fade_out"),
+    ),
     Field("gain", "number", "Volume multiplier.", default=1.0, **_range("gain")),
     Field("muted", "boolean", "Silence the clip's audio.", default=False),
     Field("x", "number", "Overlay centre, as a fraction of the frame width.", default=0.5, **_range("x")),
@@ -986,6 +1001,22 @@ def _compile_clip(
                 }.get(exc.reason, "")
                 report.error(path + where, code, str(exc), hint)
 
+    fade_in, fade_out = float(spec.get("fade_in", 0.0)), float(spec.get("fade_out", 0.0))
+    if (fade_in or fade_out) and is_text:
+        report.error(
+            path + "/fade_in",
+            "plan.clip.field_not_applicable",
+            "a title has no picture or sound to fade",
+            "drop the fade",
+        )
+    elif item.duration is not None and fade_in + fade_out > item.duration + _EPS:
+        report.error(
+            path + "/fade_out",
+            "plan.clip.fade_too_long",
+            f"fade in {fade_in:g}s and fade out {fade_out:g}s do not fit in a clip {item.duration:g}s long",
+            "keep fade_in + fade_out within the clip's length",
+        )
+
     crop: dict[str, float] = {}
     if "crop" in spec and not is_text:
         if track_kind == "audio":
@@ -1047,6 +1078,8 @@ def _compile_clip(
             muted=bool(spec.get("muted", False)),
             transition=transition if magnetic else "cut",
             transition_duration=fade if magnetic and transition == "crossfade" else 0.0,
+            fade_in=fade_in,
+            fade_out=fade_out,
             x=float(spec.get("x", 0.5)),
             y=float(spec.get("y", 0.85 if is_text else 0.5)),
             scale=float(spec.get("scale", 1.0)),

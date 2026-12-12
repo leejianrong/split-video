@@ -43,6 +43,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
    (over or under is a warning, not an error), `totals` (`sped_up` is always 0, speed is not built yet), every kept
    span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline.
+   Joins are hard cuts by default; `transition` "crossfade" (with `transition_duration`) softens every one and `joins`
+   `[{at, transition}]` changes single joins by the span index of the dry run (a crossfade makes the output shorter by its
+   length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip.
 5. **Plan.** Write one edit plan and call `apply_plan()` with `dry_run` true, read `warnings` and the returned
    `timeline`, then call it again with `dry_run` false. The schema is `get_edit_plan_schema()`; unknown fields are errors.
 6. **Vertical.** For a short, make a timeline with the one clip, then `set_clip_crop()` with `aspect` "9:16" (it does the

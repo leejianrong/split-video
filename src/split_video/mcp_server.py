@@ -1434,6 +1434,9 @@ def create_server(
         base_revision: int | None = None,
         replace_unconditionally: bool = False,
         apply: bool = False,
+        transition: str = "cut",
+        transition_duration: float = 0.5,
+        joins: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Build a condensed edit plan for the library asset `asset` from the spans YOU chose to keep (`keep`:
         `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
@@ -1449,7 +1452,12 @@ def create_server(
         leave them in) come from find_dead_stretches with `dead_preset`, or from `dead_stretches` (`[{start,
         end}]`) if you give them; without a transcript or scenes they are skipped with a warning. A tool error for
         bad arguments, an unknown asset, an invalid plan (plan_invalid with every problem), a stale revision, or
-        nothing left to keep (code plan.empty)."""
+        nothing left to keep (code plan.empty). Every join between two spans (a jump cut) is a plain cut unless
+        `transition` is "crossfade" (a fade of `transition_duration` seconds, default 0.5, at every join); `joins`
+        `[{at, transition, duration}]` overrides the join before span number `at` of the report (from 1) with
+        "cut" or "crossfade". A crossfade overlaps the spans, so the output is shorter by its length (`spans[]`
+        report each join's `transition` and `transition_duration`); one too long for its neighbours is shortened
+        (warning condensed.transition_shortened)."""
 
         def build() -> dict[str, Any]:
             return condensed_engine.build_condensed_plan(
@@ -1468,6 +1476,9 @@ def create_server(
                 base_revision=base_revision,
                 replace_unconditionally=replace_unconditionally,
                 apply=apply,
+                transition=transition,
+                transition_duration=transition_duration,
+                joins=joins,
             )
 
         return await run(build)
@@ -1791,6 +1802,8 @@ def create_server(
         contrast: float | None = None,
         saturation: float | None = None,
         fit: str | None = None,
+        fade_in: float | None = None,
+        fade_out: float | None = None,
         base_revision: int | None = None,
     ) -> dict[str, Any]:
         """Set properties of clip number `clip` on `track` (default the main video track): volume
@@ -1798,10 +1811,13 @@ def create_server(
         width as a fraction of the frame, a main-track clip's size relative to its fitted picture; 0.05..4)
         and `opacity` (0..1); colour `brightness`
         (-1..1), `contrast` and `saturation` (0..3, 1 = unchanged); `fit` (`letterbox`, `crop` to fill, or
-        `default` for the export's fit). Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
+        `default` for the export's fit); `fade_in` and `fade_out` (seconds, 0..10, together at most the clip's length:
+        the picture ramps up from black and the sound from silence over `fade_in` at the clip's start, and down over
+        `fade_out` at its end; media clips only). Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
         values = {
             "gain": gain, "muted": muted, "x": x, "y": y, "scale": scale, "opacity": opacity,
             "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
+            "fade_in": fade_in, "fade_out": fade_out,
         }  # fmt: skip
         changes = {k: v for k, v in values.items() if v is not None}
         if not changes:

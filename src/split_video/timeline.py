@@ -55,7 +55,12 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # the timeline, so it follows its content through every cut, move and trim (see `chapters.py`). Version 4 files have
 # none, so `_v4_to_v5` only stamps the version. A build that only knows version 4 ignores `chapters` and drops them
 # when it saves.
-FORMAT_VERSION = 5
+#
+# Version 6 (clip fades, SPL-83): a media clip's optional `fade_in` and `fade_out` (seconds), written only when above
+# 0: the picture fades from and to black (an overlay's to and from transparent) and the sound ramps, over that long at
+# the clip's start and end. Version 5 files have none, so `_v5_to_v6` only stamps the version. A build that only
+# knows version 5 ignores the fades and drops them when it saves.
+FORMAT_VERSION = 6
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -88,6 +93,11 @@ class Clip:
     # How this clip is joined to the one before it on the same track.
     transition: str = "cut"
     transition_duration: float = 0.0
+    # Fade in and out (SPL-83): seconds over which the clip's picture and sound ramp up from its start and down to its
+    # end. Media clips only. Their sum is kept within the clip's length when they are set (`timeline_ops`); a trim that
+    # makes the clip shorter than that is handled at render time (`fades`).
+    fade_in: float = 0.0
+    fade_out: float = 0.0
     # Overlay placement for clips on upper video tracks: where the clip's
     # centre sits as a fraction of the frame, its width as a fraction of the
     # frame width (1.0 = full width), and how opaque it is. The main track's
@@ -124,6 +134,13 @@ class Clip:
     label_color: str | None = None
     included: bool = True
     export_name: str | None = None
+
+    @property
+    def fades(self) -> tuple[float, float]:
+        """The fade-in and fade-out as rendered: each at most the clip's length, together at most the clip's length."""
+        length = self.out_point - self.in_point
+        fade_in = min(self.fade_in, length)
+        return fade_in, min(self.fade_out, length - fade_in)
 
     @property
     def cropped(self) -> bool:
@@ -274,6 +291,8 @@ def to_dict(project: Project) -> dict[str, Any]:
                         "muted": c.muted,
                         "transition": c.transition,
                         "transition_duration": c.transition_duration,
+                        **({"fade_in": c.fade_in} if c.fade_in else {}),
+                        **({"fade_out": c.fade_out} if c.fade_out else {}),
                         "x": c.x,
                         "y": c.y,
                         "scale": c.scale,
@@ -335,7 +354,13 @@ def _v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
 
 # One step per version: MIGRATIONS[n] turns a version n file into a version n + 1 one. Version 1 to 2 changes no key
 # the model reads (the clips' missing `asset` is filled by `assets.link_project`), so it only stamps the version.
-MIGRATIONS = {1: lambda data: dict(data), 2: _v2_to_v3, 3: _v3_to_v4, 4: lambda data: dict(data)}
+MIGRATIONS = {
+    1: lambda data: dict(data),
+    2: _v2_to_v3,
+    3: _v3_to_v4,
+    4: lambda data: dict(data),
+    5: lambda data: dict(data),
+}
 
 
 def migrate(data: dict[str, Any]) -> dict[str, Any]:
@@ -369,6 +394,8 @@ def from_dict(data: dict[str, Any]) -> Project:
                 muted=bool(c.get("muted", False)),
                 transition=str(c.get("transition", "cut")),
                 transition_duration=float(c.get("transition_duration", 0.0)),
+                fade_in=float(c.get("fade_in", 0.0)),
+                fade_out=float(c.get("fade_out", 0.0)),
                 x=float(c.get("x", 0.5)),
                 y=float(c.get("y", 0.5)),
                 scale=float(c.get("scale", 1.0)),
