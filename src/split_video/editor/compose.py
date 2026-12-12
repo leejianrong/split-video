@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from starlette.responses import Response
 
 from split_video import (
@@ -331,14 +331,29 @@ class RenderQueueCounts(BaseModel):
     cancelled: int
 
 
+class ExportClip(BaseModel):
+    """One short of `POST /compose/export` mode `clips`: a span of the video and what names its file (`title`, else
+    the first words of `text` or `excerpt`, else `clip-N`). Other keys, such as those `find_clips` returns, are ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    start: float
+    end: float
+    title: str | None = None
+    text: str | None = None
+    excerpt: str | None = None
+
+
 class ExportRequest(RenderRequest):
     """`POST /compose/export`: one export operation with a mode. The render options are those of a single render
     (`RenderRequest`); `output` applies to mode timeline."""
 
-    mode: str  # segments | timeline | highlights
+    mode: str  # segments | timeline | highlights | clips
     video: str | None = None  # segments, and timeline of the recording's own timeline: a path in the root
     project: str | None = None  # timeline: the timeline project's name
     timelines: list[str] | None = None  # highlights: the accepted highlights' timeline names
+    # clips: spans of `video` to render as shorts; the `clips` of GET /assets/{id}/clips work as they are (extra keys ignored)
+    clips: list[ExportClip] | None = None
     only: list[int] | None = None  # segments: segment numbers to write (overrides the include flags)
     output_dir: str | None = None  # a folder in the root; default <video>_split for segments, else beside the video
     precise: bool = False  # segments without render options: re-encode for frame-accurate cuts
@@ -783,7 +798,8 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         """Export with one of three modes and return the render queue's batch (poll and cancel it with
         `/compose/render-queue/{batch_id}`): `segments` writes each included segment of `video` as its own file,
         `timeline` renders the whole timeline as one `<project>.mp4`, `highlights` renders each timeline in
-        `timelines` (the accepted highlights) as a vertical short. A file that cannot be written comes back already
+        `timelines` (the accepted highlights) as a vertical short, `clips` renders each `{start, end, title}` span of
+        `video` (for instance the `clips` of `GET /assets/{id}/clips`) as a vertical short named after its title. A file that cannot be written comes back already
         `failed` with code, message and fix and does not stop the others."""
         media = ctx.media
         try:
@@ -813,6 +829,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                     video=video,
                     project_name=request.project,
                     timelines=request.timelines,
+                    clips=None if request.clips is None else [c.model_dump(exclude_none=True) for c in request.clips],
                     only=request.only,
                     output=request.output,
                     output_dir=request.output_dir,

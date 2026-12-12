@@ -17,6 +17,7 @@ made before asset ids existed links its clips automatically; the first edit (or
 from __future__ import annotations
 
 import json
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -998,10 +999,24 @@ def _print_summary(status: dict[str, Any], as_json: bool) -> None:
         raise typer.Exit(1)
 
 
+def _clips_file(path: str) -> list[dict[str, Any]]:
+    try:
+        doc = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
+    except OSError as exc:
+        raise TimelineError(f"can't read {path}: {exc.strerror or exc}") from None
+    except json.JSONDecodeError as exc:
+        raise TimelineError(f"{path} is not valid JSON: {exc}") from None
+    if isinstance(doc, dict):
+        doc = doc.get("clips")
+    if not isinstance(doc, list):
+        raise TimelineError(f"{path} must hold a list of {{start, end, title}} clips (or an object with clips)")
+    return doc
+
+
 def export_cmd(
     mode: str = typer.Argument(
         ...,
-        help="segments (each included segment of --video as its own file), timeline (the whole timeline as one video) or highlights (each accepted highlight's timeline as a vertical short).",
+        help="segments (each included segment of --video as its own file), timeline (the whole timeline as one video), highlights (each accepted highlight's timeline as a vertical short) or clips (each span of --clips as a vertical short of --video, named after its title).",
     ),
     video: str | None = typer.Option(
         None, "--video", help="The recording (a path in the root): for segments, and for timeline its own timeline."
@@ -1009,6 +1024,12 @@ def export_cmd(
     project: str | None = typer.Option(None, "--project", help="timeline: the timeline project's name."),
     timelines: str | None = typer.Option(
         None, "--timelines", help="highlights: comma-separated names of the accepted highlights' timelines."
+    ),
+    clips: str | None = typer.Option(
+        None,
+        "--clips",
+        help="clips: JSON file (or - for stdin) with the spans to render: a list of {start, end, title}, or an object "
+        "with `clips`, so `clips --json` output works as it is.",
     ),
     only: str | None = typer.Option(
         None, "--only", help="segments: comma-separated segment numbers (overrides include/exclude)."
@@ -1075,6 +1096,7 @@ def export_cmd(
             video=video_id,
             project_name=project,
             timelines=[t.strip() for t in timelines.split(",") if t.strip()] if timelines else None,
+            clips=_clips_file(clips) if clips else None,
             only=only_numbers,
             output=output,
             output_dir=output_dir,

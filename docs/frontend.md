@@ -366,7 +366,7 @@ Captions are not clips: the `shorts` captions are burned in at [export](#export)
 
 The top bar's **Export** button (and the inspector's, and the `project.export` shortcut) opens `lib/export/ExportDialog.svelte`,
 [ux-spec.md#export](ux-spec.md#export): the settings on the left, the render queue (`RenderQueue.svelte`) on the right.
-It adds no engine capability: it is `POST /compose/export` ([export modes](render-queue.md#export-modes-segments-timeline-highlights)),
+It adds no engine capability: it is `POST /compose/export` ([export modes](render-queue.md#export-modes-segments-timeline-highlights-clips)),
 and the rows are the `render` jobs of the [job queue](render-queue.md). State is `state/exports.svelte.ts`
 (`ExportStore`), the pure part (what N is, the request, the estimate) is `export/plan.ts`.
 

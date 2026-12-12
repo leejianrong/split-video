@@ -1334,180 +1334,69 @@
         "title": "CleanupResultOut",
         "type": "object"
       },
-      "ClipOut": {
+      "ClipSentenceOut": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "kind"
+        ],
+        "title": "ClipSentenceOut",
+        "type": "object"
+      },
+      "ClipsOut": {
+        "description": "`clips.find_clips` (version 1); documented in docs/shorts.md.",
         "properties": {
           "asset": {
             "title": "Asset",
             "type": "string"
           },
-          "brightness": {
-            "title": "Brightness",
-            "type": "number"
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/split_video__editor__clips__ClipOut"
+            },
+            "title": "Clips",
+            "type": "array"
           },
-          "color": {
-            "title": "Color",
-            "type": "string"
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
           },
-          "contrast": {
-            "title": "Contrast",
-            "type": "number"
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
           },
-          "crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CropBox"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
           },
-          "duration": {
-            "title": "Duration",
-            "type": "number"
-          },
-          "end": {
-            "title": "End",
-            "type": "number"
-          },
-          "fit": {
-            "default": "default",
-            "title": "Fit",
-            "type": "string"
-          },
-          "font_size": {
-            "title": "Font Size",
-            "type": "number"
-          },
-          "gain": {
-            "title": "Gain",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "in_point": {
-            "title": "In Point",
-            "type": "number"
-          },
-          "included": {
-            "default": true,
-            "title": "Included",
-            "type": "boolean"
-          },
-          "index": {
-            "title": "Index",
+          "version": {
+            "title": "Version",
             "type": "integer"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "default": "",
-            "title": "Label",
-            "type": "string"
-          },
-          "label_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label Color"
-          },
-          "muted": {
-            "title": "Muted",
-            "type": "boolean"
-          },
-          "opacity": {
-            "title": "Opacity",
-            "type": "number"
-          },
-          "out_point": {
-            "title": "Out Point",
-            "type": "number"
-          },
-          "saturation": {
-            "title": "Saturation",
-            "type": "number"
-          },
-          "scale": {
-            "title": "Scale",
-            "type": "number"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "source_duration": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Duration"
-          },
-          "start": {
-            "title": "Start",
-            "type": "number"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "transition": {
-            "title": "Transition",
-            "type": "string"
-          },
-          "transition_duration": {
-            "title": "Transition Duration",
-            "type": "number"
-          },
-          "x": {
-            "title": "X",
-            "type": "number"
-          },
-          "y": {
-            "title": "Y",
-            "type": "number"
           }
         },
         "required": [
-          "index",
-          "id",
+          "version",
           "asset",
-          "source",
-          "in_point",
-          "out_point",
-          "start",
-          "end",
-          "duration",
-          "source_duration",
-          "gain",
-          "muted",
-          "transition",
-          "transition_duration",
-          "x",
-          "y",
-          "scale",
-          "opacity",
-          "brightness",
-          "contrast",
-          "saturation",
-          "kind",
-          "text",
-          "font_size",
-          "color"
+          "params",
+          "signals",
+          "clips",
+          "notes"
         ],
-        "title": "ClipOut",
+        "title": "ClipsOut",
         "type": "object"
       },
       "CondensedPlanIn": {
@@ -2132,6 +2021,58 @@
         "title": "EvidenceOut",
         "type": "object"
       },
+      "ExportClip": {
+        "description": "One short of `POST /compose/export` mode `clips`: a span of the video and what names its file (`title`, else\nthe first words of `text` or `excerpt`, else `clip-N`). Other keys, such as those `find_clips` returns, are ignored.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ExportClip",
+        "type": "object"
+      },
       "ExportRequest": {
         "description": "`POST /compose/export`: one export operation with a mode. The render options are those of a single render\n(`RenderRequest`); `output` applies to mode timeline.",
         "properties": {
@@ -2205,6 +2146,20 @@
               }
             ],
             "title": "Captions"
+          },
+          "clips": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExportClip"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clips"
           },
           "fit": {
             "anyOf": [
@@ -6897,7 +6852,7 @@
         "properties": {
           "clips": {
             "items": {
-              "$ref": "#/components/schemas/ClipOut"
+              "$ref": "#/components/schemas/split_video__editor__compose__ClipOut"
             },
             "title": "Clips",
             "type": "array"
@@ -7702,6 +7657,256 @@
         ],
         "title": "WordOut",
         "type": "object"
+      },
+      "split_video__editor__clips__ClipOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "ending": {
+            "$ref": "#/components/schemas/ClipSentenceOut"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "hook": {
+            "$ref": "#/components/schemas/ClipSentenceOut"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "score_parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Score Parts",
+            "type": "object"
+          },
+          "sentences": {
+            "title": "Sentences",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rank",
+          "start",
+          "end",
+          "duration",
+          "score",
+          "score_parts",
+          "title",
+          "hook",
+          "ending",
+          "excerpt",
+          "reason",
+          "sentences",
+          "words"
+        ],
+        "title": "ClipOut",
+        "type": "object"
+      },
+      "split_video__editor__compose__ClipOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "brightness": {
+            "title": "Brightness",
+            "type": "number"
+          },
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "contrast": {
+            "title": "Contrast",
+            "type": "number"
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CropBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "fit": {
+            "default": "default",
+            "title": "Fit",
+            "type": "string"
+          },
+          "font_size": {
+            "title": "Font Size",
+            "type": "number"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "in_point": {
+            "title": "In Point",
+            "type": "number"
+          },
+          "included": {
+            "default": true,
+            "title": "Included",
+            "type": "boolean"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "label_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Color"
+          },
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
+          },
+          "opacity": {
+            "title": "Opacity",
+            "type": "number"
+          },
+          "out_point": {
+            "title": "Out Point",
+            "type": "number"
+          },
+          "saturation": {
+            "title": "Saturation",
+            "type": "number"
+          },
+          "scale": {
+            "title": "Scale",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Duration"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "transition": {
+            "title": "Transition",
+            "type": "string"
+          },
+          "transition_duration": {
+            "title": "Transition Duration",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "id",
+          "asset",
+          "source",
+          "in_point",
+          "out_point",
+          "start",
+          "end",
+          "duration",
+          "source_duration",
+          "gain",
+          "muted",
+          "transition",
+          "transition_duration",
+          "x",
+          "y",
+          "scale",
+          "opacity",
+          "brightness",
+          "contrast",
+          "saturation",
+          "kind",
+          "text",
+          "font_size",
+          "color"
+        ],
+        "title": "ClipOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -8294,6 +8499,154 @@
           }
         },
         "summary": "What Is Happening"
+      }
+    },
+    "/api/v1/assets/{asset_id}/clips": {
+      "get": {
+        "description": "Non-overlapping clips of `min_seconds` to `max_seconds` that start and end on sentence boundaries of the\ntranscript, ranked, each with its hook (first sentence), ending (last sentence), an excerpt and the reason.\nReads stored signals only. 404 for an unknown asset; 422 for bad parameters; 409 without a transcript.",
+        "operationId": "get_clips_api_v1_assets__asset_id__clips_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "title": "Count",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seconds",
+            "required": false,
+            "schema": {
+              "default": 15.0,
+              "title": "Min Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_seconds",
+            "required": false,
+            "schema": {
+              "default": 60.0,
+              "title": "Max Seconds",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Clips"
       }
     },
     "/api/v1/assets/{asset_id}/condensed-plan": {
@@ -12621,7 +12974,7 @@
     },
     "/api/v1/compose/export": {
       "post": {
-        "description": "Export with one of three modes and return the render queue's batch (poll and cancel it with\n`/compose/render-queue/{batch_id}`): `segments` writes each included segment of `video` as its own file,\n`timeline` renders the whole timeline as one `<project>.mp4`, `highlights` renders each timeline in\n`timelines` (the accepted highlights) as a vertical short. A file that cannot be written comes back already\n`failed` with code, message and fix and does not stop the others.",
+        "description": "Export with one of three modes and return the render queue's batch (poll and cancel it with\n`/compose/render-queue/{batch_id}`): `segments` writes each included segment of `video` as its own file,\n`timeline` renders the whole timeline as one `<project>.mp4`, `highlights` renders each timeline in\n`timelines` (the accepted highlights) as a vertical short, `clips` renders each `{start, end, title}` span of\n`video` (for instance the `clips` of `GET /assets/{id}/clips`) as a vertical short named after its title. A file that cannot be written comes back already\n`failed` with code, message and fix and does not stop the others.",
         "operationId": "export_modes_route_api_v1_compose_export_post",
         "requestBody": {
           "content": {
