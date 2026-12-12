@@ -497,6 +497,36 @@ export type CaptionStylesOut = {
 };
 
 /**
+ * ChapterOut
+ */
+export type ChapterOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Start
+     */
+    start: number | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * ClassificationRegionOut
  */
 export type ClassificationRegionOut = {
@@ -2066,6 +2096,10 @@ export type ProjectListOut = {
  */
 export type ProjectOut = {
     canvas: CanvasOut;
+    /**
+     * Chapters
+     */
+    chapters?: Array<ChapterOut>;
     /**
      * Duration
      */

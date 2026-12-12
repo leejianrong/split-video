@@ -88,6 +88,7 @@ ENGINE = [
     "history.py",
     "timeline.py",
     "timeline_ops.py",
+    "chapters.py",
     "assets.py",
     "media_import.py",
     "library.py",
