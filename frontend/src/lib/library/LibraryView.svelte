@@ -39,8 +39,9 @@
     <div class="head">
       <h1>Your recordings</h1>
       {#if state.kind === 'ready'}
-        <span class="where" data-testid="library-path">{state.listing.cwd || 'All recordings'}</span
-        >
+        <span class="where" data-testid="library-path">
+          {state.listing.cwd || 'All recordings'}
+        </span>
         {#if state.listing.parent !== null}
           <a class="up" href={hrefTo({ view: 'library', dir: state.listing.parent })}>
             <Icon name="arrowUp" size={16} /> Up one folder
