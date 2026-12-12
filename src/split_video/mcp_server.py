@@ -57,6 +57,7 @@ from split_video import (
     preview,
     project,
     proxy,
+    publish_metadata,
     reframe,
     render_queue,
     scenes,
@@ -71,6 +72,7 @@ from split_video import (
     transcript_search,
 )
 from split_video import captions as captions_module
+from split_video import clips as clips_engine
 from split_video import condensed_plan as condensed_engine
 from split_video import preview_range as preview_range_module
 from split_video.editor.cache import ClassificationCache
@@ -1272,6 +1274,37 @@ def create_server(
         )
 
     @server.tool(annotations=_READ_ONLY)
+    async def find_clips(
+        asset: str,
+        count: int = 10,
+        min_seconds: float = 15.0,
+        max_seconds: float = 60.0,
+        target_seconds: float | None = None,
+        start: float | None = None,
+        end: float | None = None,
+    ) -> dict[str, Any]:
+        """Self-contained clips of the library asset `asset` for Shorts and Reels: each starts where a sentence starts
+        and ends where a sentence ends (never mid-sentence), lasts `min_seconds` (15) to `max_seconds` (60) and does not
+        overlap another. Each of `clips` is `{rank, start, end, duration, score, score_parts, title, hook {text, kind},
+        ending {text, kind}, excerpt, reason, sentences, words}`: the hook is the first sentence (a question or a known
+        opener scores best, a clip that opens with "and" or "but" is marked `dependent`), the ending the last, `reason`
+        says why it was picked. Needs a stored transcript (transcribe_asset); silences and screen activity are used when
+        stored. It proposes, you approve: read the `excerpt` or transcript_range, then pass the clips you keep to
+        export_project mode `clips` (they are valid as returned) to render them as vertical shorts in one batch.
+        `start` / `end` limit the span searched. A tool error for an unknown asset, a bad argument or no transcript."""
+        return await run(
+            clips_engine.find_clips,
+            media,
+            asset,
+            count=count,
+            min_seconds=min_seconds,
+            max_seconds=max_seconds,
+            target_seconds=target_seconds,
+            start=start,
+            end=end,
+        )
+
+    @server.tool(annotations=_READ_ONLY)
     async def get_highlight_reviews(asset: str) -> dict[str, Any]:
         """Which of the highlight suggestions of the library asset `asset` were accepted or dismissed (by the user in
         the editor's Highlights tab, or by you), with any edges the user adjusted. `reviews` is keyed by suggestion
@@ -1279,6 +1312,42 @@ def create_server(
         suggestion without an entry is not reviewed yet. `revision` is what review_highlight's `base_revision` takes.
         A tool error for an unknown asset."""
         return await run(highlight_review.load, media, asset)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_publish_metadata(asset: str) -> dict[str, Any]:
+        """The title, description, tags and optional chapters reference the library asset `asset` will be published
+        with, stored in a sidecar beside the video: `{version, revision, asset, metadata {title, description, tags,
+        chapters}}` (empty fields and revision 0 when nothing was saved). `chapters` is null or `{"timeline": name}`,
+        the timeline project whose chapters go with it. `revision` is what set_publish_metadata's `base_revision` takes.
+        Nothing is sent to any platform. A tool error for an unknown asset."""
+        return await run(publish_metadata.load, media, asset)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def set_publish_metadata(
+        asset: str,
+        title: str | None = None,
+        description: str | None = None,
+        tags: list[str] | None = None,
+        chapters: dict[str, str] | None = None,
+        clear_chapters: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Write publish metadata for `asset`: only the fields you give change, the others are kept. `title` (at most
+        100 characters), `description` (5000), `tags` (30, 50 characters each, 500 in all; duplicates dropped),
+        `chapters` `{"timeline": name}` to publish that timeline's chapters with it, or `clear_chapters` true to remove
+        the reference. Draft them from transcript_digest / transcript_range first. `base_revision` is the document's
+        revision from get_publish_metadata (stale: revision_conflict). Returns the new document. Nothing is sent to
+        any platform."""
+        changes: dict[str, Any] = {
+            k: v for k, v in (("title", title), ("description", description), ("tags", tags)) if v is not None
+        }
+        if chapters is not None and clear_chapters:
+            raise ToolError("give chapters or clear_chapters, not both")
+        if chapters is not None:
+            changes["chapters"] = chapters
+        elif clear_chapters:
+            changes["chapters"] = None
+        return await run(publish_metadata.set_metadata, media, asset, changes, base_revision=base_revision)
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def review_highlight(
@@ -1934,6 +2003,7 @@ def create_server(
         video: str | None = None,
         project: str | None = None,
         timelines: list[str] | None = None,
+        clips: list[dict[str, Any]] | None = None,
         only: list[int] | None = None,
         output: str | None = None,
         output_dir: str | None = None,
@@ -1952,14 +2022,17 @@ def create_server(
         caption_position: str | None = None,
         caption_tracks: list[int] | None = None,
     ) -> dict[str, Any]:
-        """One export operation with three modes; it returns at once and the files are written in the background
+        """One export operation with four modes; it returns at once and the files are written in the background
         on the render queue (a few at a time). mode `segments`: each included segment of `video` as its own file in
         '<video name>_split/' (`only` = segment numbers instead, overriding the included flags; `manifest` also writes manifest.json; a stream copy unless you pass a preset, size, fit or
         captions, or the recording's timeline has a canvas, then each is rendered at the canvas's preset; preset 'original'
         keeps the stream copy and, for mode `timeline`, skips the canvas). mode `timeline`: the whole timeline as one `<name>.mp4`, named after the
         timeline `project` (or `video`'s own timeline). mode `highlights`: each timeline in `timelines` (the highlights
         the user accepted; suggestions nobody accepted are never exported) as a vertical short (default preset
-        vertical-1080, fit crop, 'shorts' captions when there is a transcript). Render options are those of
+        vertical-1080, fit crop, 'shorts' captions when there is a transcript). mode `clips`: each `{start, end, title}` in
+        `clips` (the `clips` of find_clips work as returned) as a vertical short of `video`, in '<video name>_shorts/'
+        (or `output_dir`), same defaults as highlights, no timeline stored; a file is named after its title (else the
+        first words of `text` / `excerpt`, else clip-N), safe for a filename and unique within the call. Render options are those of
         render_timeline; `output` names the timeline file, `output_dir` a folder in the root. Returns the same
         batch as queue_renders ({mode, batch_id, concurrency, total, counts, finished, jobs: [{index, job_id, output,
         state, progress, error {code, message, fix}, result}]}); a file that cannot be written is already `failed`
@@ -1986,6 +2059,7 @@ def create_server(
                 video=video_id,
                 project_name=project,
                 timelines=timelines,
+                clips=clips,
                 only=only,
                 output=output,
                 output_dir=output_dir,

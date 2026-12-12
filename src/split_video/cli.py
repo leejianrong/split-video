@@ -16,6 +16,7 @@ from split_video import (
     captions_cli,
     cleanup_cli,
     cli_errors,
+    clips_cli,
     compose_cli,
     condensed_plan_cli,
     contact_sheet_cli,
@@ -30,6 +31,7 @@ from split_video import (
     plan_cli,
     presets_cli,
     project_cli,
+    publish_metadata_cli,
     reframe_cli,
     scenes_cli,
     search_cli,
@@ -325,8 +327,10 @@ media_report_cli.register(app)
 highlights_cli.register(app)
 dead_stretches_cli.register(app)
 sections_cli.register(app)
+clips_cli.register(app)
 condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
+publish_metadata_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
 cleanup_cli.register(app)

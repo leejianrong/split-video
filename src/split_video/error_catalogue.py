@@ -551,6 +551,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         return _cached
     from split_video import (
         captions,
+        clips,
         dead_stretches,
         edit_ops,
         edit_plan,
@@ -596,12 +597,13 @@ def _roles() -> dict[str, tuple[type, ...]]:
                 highlights.NoSignalsError,
                 dead_stretches.NoSignalsError,
                 sections.NoSignalsError,
+                clips.NoSignalsError,
             ),
             "unknown_job": (jobs.UnknownJobError, render_queue.UnknownBatchError),
             "job_failed": (jobs.JobFailedError,),
             "render_request": (render_queue.RenderQueueError, render_queue.RenderRequestError),
             "preset": (presets.PresetError,),
-            "highlights": (highlights.HighlightsError,),
+            "highlights": (highlights.HighlightsError, clips.ClipsError),
             "caption": (captions.CaptionError,),
             "audio_only": (frames_module.FrameAudioOnlyError,),
             "timeline": (timeline.TimelineError,),

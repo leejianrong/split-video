@@ -35,6 +35,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    Shorts): minutes-long `{start, end, title_hint, opening, signals, score, rank}` sections, with the dead stretches as
    their own "(quiet stretch)" sections to drop. Read the `opening` and a `transcript_range()` of the ones you consider,
    then keep the ones you choose; `target_seconds` makes them coarser or finer.
+   For a Short or Reel that stands alone, `find_clips()` returns clips cut on sentence boundaries (never mid-sentence)
+   with a `hook`, an `ending`, an `excerpt` and a `reason`; read them, keep the ones you approve and pass them as
+   `clips` to `export_project(mode="clips", video=...)` to render all of them as vertical shorts named after their titles.
    To hit a target length (a 15 minute cut of a long recording) choose the spans yourself, then call
    `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
@@ -49,6 +52,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
 8. **Render.** `queue_renders()` for several outputs (returns at once), then `render_queue_status()` and, if needed,
    `cancel_renders()`. `list_export_presets()` lists the presets (`youtube-1080p`, `vertical-1080`, `shorts`, `reels`, ...); `shorts` and `reels` keep captions inside the platform's safe area and a render over their length limit carries a warning with code preset.over_length. For a screen recording with a baked-in webcam, `find_overlay_region()` proposes the webcam box (check it with `get_frame()`), and the `stack_layout` op turns a highlight's clip into a 9:16 short with the screen above and the webcam below.
    `render_timeline()` is the blocking single render.
+   To prepare publishing, draft a title, description and tags from the transcript and store them with
+   `set_publish_metadata()` (read back with `get_publish_metadata()`; `base_revision` guards a write). Nothing is sent
+   to any platform.
 
 ## Worked example: a highlights reel plus 3 vertical shorts
 

@@ -192,8 +192,8 @@ audio are not drawn by the preview and not compared.
 
 An export with no `--preset` and no size follows the canvas too: `compose export` with mode `timeline` renders at it, and mode `segments` renders each segment at it instead of copying the stream (the top bar's canvas is on the recording's own timeline). To export at the source shape anyway, pass preset `original` (`--preset original`, MCP `preset: "original"`, API `preset`): segments stay a stream copy and a timeline renders at the first clip's size. Projects with no canvas are unchanged. `original` is not a preset in `presets`; modes other than segments and timeline do not take it.
 
-To export a recording's segments, a whole timeline or accepted highlights as shorts in one call: `split-video compose export`,
-`POST /api/v1/compose/export`, MCP `export_project` ([export modes](render-queue.md#export-modes-segments-timeline-highlights)).
+To export a recording's segments, a whole timeline, accepted highlights or a list of clips (`find_clips`) as shorts in one call: `split-video compose export`,
+`POST /api/v1/compose/export`, MCP `export_project` ([export modes](render-queue.md#export-modes-segments-timeline-highlights-clips)).
 
 **Captions** (`--captions <style>`) burn the spoken words into the picture, on top of everything else, with the word
 being spoken highlighted. They come from the transcripts of the clips' assets (run `split-video transcribe` first; a clip

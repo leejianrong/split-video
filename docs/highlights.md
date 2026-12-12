@@ -144,7 +144,7 @@ a labelled main-track clip in ONE atomic edit-ops batch (`add_clip` with `in`, `
 format as an optional field, and for a short a `set_clip_properties` crop from `crop_for_aspect` to the centre 9:16),
 based on the project's revision, and then marks those suggestions accepted. Labels are `Short: <title>`
 (`Highlight N` without a title) for a short and the title for **Add to timeline**. Captions are not a clip: the
-`shorts` captions are burned in at export ([export modes](render-queue.md#export-modes-segments-timeline-highlights)). If
+`shorts` captions are burned in at export ([export modes](render-queue.md#export-modes-segments-timeline-highlights-clips)). If
 the batch is refused nothing is written and nothing is accepted.
 
 | Surface | Review | Make |
@@ -177,3 +177,45 @@ assert under 1 s for the scoring and 2 s including the load.
 
 For a 15 to 20 minute cut of a long recording, which needs minutes-long pieces rather than these 20 to 30 second
 moments, use `sections` (docs/analysis.md).
+
+## Self-contained clips (`clips`)
+
+Highlights score fixed windows and snap the edges afterwards. When the goal is a Short or Reel that stands on its own,
+use `clips`: it cuts the stored transcript into sentences first, so a clip never opens or closes in the middle of what
+somebody is saying, and it prefers a clip that opens with a question or a hook phrase, ends where the speaker
+stopped and does not start with "and" or "but". It needs a transcript; silences and screen activity are used when stored.
+
+```bash
+split-video clips talk.mp4 --root . --count 8 --min-seconds 20 --max-seconds 45   # a table
+split-video clips talk.mp4 --root . --json                                         # the same JSON as the API and MCP
+curl 'http://localhost:8000/api/v1/assets/a_.../clips?count=8'
+```
+
+MCP: `find_clips(asset, count?, min_seconds?, max_seconds?, target_seconds?, start?, end?)`. Each clip:
+
+```json
+{"rank": 1, "start": 361.45, "end": 402.05, "duration": 40.6, "score": 0.9,
+ "score_parts": {"hook": 0.31, "ending": 0.26, "self_contained": 0.15, "density": 0.15, "length": 0.1},
+ "title": "Why does the cache miss",
+ "hook": {"text": "Why does the cache miss?", "kind": "question"},
+ "ending": {"text": "...and that is why we flush it.", "kind": "sentence"},
+ "excerpt": "up to 240 characters of what is said, cut at a word",
+ "reason": "opens with a question; ends on a full stop and a 1.4 s pause; 102 words in 40.6 s",
+ "sentences": 9, "words": 102}
+```
+
+- Edges: `start` is at most 0.15 s before the first word of a sentence, `end` at most 0.3 s after the last word of one, each
+  less than half the pause next to it, so an edge is never inside a word. `duration` is within `min_seconds` (15) and
+  `max_seconds` (60); clips do not overlap.
+- A sentence ends at `.`, `?`, `!` or an ellipsis. A transcript that has almost no punctuation is cut at pauses of
+  0.7 s instead, and `notes` says so (`params.punctuated` is false).
+- `score` (0 to 1) is a sorting aid made of the parts in `score_parts`: hook, ending, self-containedness, speech
+  density, closeness to `target_seconds` and screen activity. It does not predict how a clip will perform. The hook
+  and opener lists are English.
+- Approve, then render in one call: pass the clips you keep to `compose export clips`
+  ([export modes](render-queue.md#export-modes-segments-timeline-highlights-clips)).
+
+```bash
+split-video clips talk.mp4 --root . --json > clips.json
+split-video compose export clips --video talk.mp4 --clips clips.json --root .   # writes talk_shorts/<title>.mp4
+```
