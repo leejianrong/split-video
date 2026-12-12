@@ -70,6 +70,17 @@ def _spans_file(path: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
     return doc
 
 
+def _join(text: str) -> dict[str, Any]:
+    at, _, rest = text.partition(":")
+    style, _, seconds = rest.partition(":")
+    if not at.isdigit() or not style:
+        raise typer.BadParameter(f"{text!r} must look like SPAN:cut or SPAN:crossfade[:SECONDS], for instance 3:cut")
+    try:
+        return {"at": int(at), "transition": style, **({"duration": float(seconds)} if seconds else {})}
+    except ValueError:
+        raise typer.BadParameter(f"{text!r}: the crossfade length must be a number of seconds") from None
+
+
 def condense_cmd(
     target: str = _Target,
     root: Path = _Root,
@@ -92,6 +103,14 @@ def condense_cmd(
     base_revision: int | None = typer.Option(None, "--base-revision", min=0, help="Revision a replace is based on."),
     replace_unconditionally: bool = typer.Option(
         False, "--replace-unconditionally", help="Replace whatever is stored."
+    ),
+    transition: str = typer.Option("cut", "--transition", help="How the spans join: cut (default) or crossfade."),
+    transition_duration: float = typer.Option(0.5, "--transition-duration", help="Crossfade seconds."),
+    join: list[str] = typer.Option(
+        [],
+        "--join",
+        help="Override one join: SPAN:cut or SPAN:crossfade[:SECONDS], the join before span SPAN of the report "
+        "(from 1). Repeatable.",
     ),
     apply: bool = typer.Option(False, "--apply", help="Create the timeline. Without it nothing is written."),
     as_json: bool = _Json,
@@ -119,6 +138,9 @@ def condense_cmd(
             base_revision=base_revision,
             replace_unconditionally=replace_unconditionally,
             apply=apply,
+            transition=transition,
+            transition_duration=transition_duration,
+            joins=[_join(j) for j in join],
         )
     except edit_plan.PlanInvalidError as exc:
         raise cli_errors.fail(exc, as_json, always_json=True) from None

@@ -141,7 +141,9 @@ def test_the_file_round_trips_and_older_files_migrate():
         }
     )
     assert project.chapters == ()
-    assert "chapters" not in timeline.to_dict(project) and timeline.to_dict(project)["version"] == 5
+    assert (
+        "chapters" not in timeline.to_dict(project) and timeline.to_dict(project)["version"] == timeline.FORMAT_VERSION
+    )
     with_one = timeline.from_dict(
         {**timeline.to_dict(project), "chapters": [{"id": "c1", "title": "Hi", "asset": "a_0", "at": 3.5}]}
     )

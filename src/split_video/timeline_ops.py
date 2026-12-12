@@ -47,7 +47,7 @@ class RuleViolation(TimelineError):
     `crossfade_room`, `start_negative`, `overlap`, `magnetic_start`, `free_index`, `index_range`,
     `move_on_free`, `crossfade_free_track`, `text_target`, `not_text_clip`, `last_video_track`,
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
-    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`."""
+    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -237,10 +237,11 @@ def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip
         )
     middle = clip.in_point + (at - clip.start)
     right = replace(
-        clip, id=new_id(), in_point=middle, start=at, transition="cut", transition_duration=0.0, export_name=None
-    )
+        clip, id=new_id(), in_point=middle, start=at, transition="cut", transition_duration=0.0, fade_in=0.0,
+        export_name=None,
+    )  # fmt: skip
     clips = list(track.clips)
-    clips[i : i + 1] = [replace(clip, out_point=middle), right]
+    clips[i : i + 1] = [replace(clip, out_point=middle, fade_out=0.0), right]
     new = _with_clips(project, track, clips)
     if abs(find_track(new, track.id).end - track.end) > 1e-6:
         raise RuleViolation("split_in_fade", f"the cut at {at:g}s falls inside a crossfade; cut before or after it")
@@ -301,13 +302,15 @@ def remove_source_ranges(
                 dropped.append({"clip": clip.id, "start": a, "end": b})
         kept = [(a, b) for a, b in pieces if b - a >= MIN_CLIP - 1e-9]
         for n, (a, b) in enumerate(kept):
+            # the fade in belongs to the first piece and the fade out to the last, so a cut never ramps the middle
+            fade_out = clip.fade_out if n == len(kept) - 1 else 0.0
             if n == 0:
-                clips.append(replace(clip, in_point=a, out_point=b))
+                clips.append(replace(clip, in_point=a, out_point=b, fade_out=fade_out))
             else:
                 clips.append(
                     replace(
                         clip, id=make_id(), in_point=a, out_point=b, transition="cut", transition_duration=0.0,
-                        export_name=None,
+                        fade_in=0.0, fade_out=fade_out, export_name=None,
                     )
                 )  # fmt: skip
     return _with_clips(project, track, clips), removed, dropped
@@ -360,6 +363,8 @@ CLIP_PROPERTY_RANGES: dict[str, tuple[float, float]] = {
     "brightness": (-1.0, 1.0),
     "contrast": (0.0, 3.0),
     "saturation": (0.0, 3.0),
+    "fade_in": (0.0, 10.0),
+    "fade_out": (0.0, 10.0),
 }
 
 
@@ -474,10 +479,23 @@ def _fit_changes(track: Track, clip: Clip, fit: object) -> dict[str, str]:
     return {"fit": str(fit)}
 
 
+def check_fades(clip: Clip, fade_in: float, fade_out: float) -> None:
+    """Raise `RuleViolation` unless `clip` (a media clip) can take these fades: together at most its length."""
+    if clip.kind != "media":
+        raise RuleViolation("fade_not_applicable", "only a media clip fades; a title has no source to ramp")
+    if fade_in + fade_out > clip.duration + 1e-9:
+        raise RuleViolation(
+            "fade_too_long",
+            f"fade in {fade_in:g}s and fade out {fade_out:g}s do not fit in a clip {clip.duration:g}s long",
+        )
+
+
 def set_clip_properties(
     project: Project, clip_id: str, **properties: float | bool | dict[str, float] | None
 ) -> Project:
-    """Change a clip's gain/mute, overlay placement, colour adjustment, crop or canvas `fit` (one of `CLIP_FITS`).
+    """Change a clip's gain/mute, overlay placement, colour adjustment, fades, crop or canvas `fit` (one of
+    `CLIP_FITS`). `fade_in` and `fade_out` (seconds, 0 to 10) ramp the picture and the sound at the clip's ends; together
+    they may not be longer than the clip (`check_fades`).
 
     Only the names in `CLIP_PROPERTY_RANGES` plus `muted` and `crop` are accepted, and a
     value outside its range is an error rather than being clamped. `crop` is a dict
@@ -502,6 +520,11 @@ def set_clip_properties(
         else:
             valid = ", ".join(["muted", "crop", "fit", *CLIP_PROPERTY_RANGES])
             raise TimelineError(f"unknown clip property {name!r}; choose from {valid}")
+    if "fade_in" in changes or "fade_out" in changes:
+        clip = track.clips[i]
+        fade_in, fade_out = changes.get("fade_in", clip.fade_in), changes.get("fade_out", clip.fade_out)
+        if fade_in or fade_out:  # clearing the fades of a title (a "reset") is not an error
+            check_fades(clip, fade_in, fade_out)
     clips = list(track.clips)
     clips[i] = replace(clips[i], **changes)
     return _with_clips(project, track, clips)

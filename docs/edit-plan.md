@@ -79,6 +79,7 @@ Field names are the `Clip` model's, with `in` / `out` as the one spelling of the
 | `start` | number | Where the clip begins on the timeline. Only on non-magnetic tracks (an error on a magnetic one). Default: right after the previous clip on the track, so a track of clips without `start` is laid end to end. |
 | `transition` | `"cut"` (default) or `"crossfade"` | How the clip joins the one before it. Crossfades only on magnetic tracks and never on the first clip. |
 | `transition_duration` | number, default 0 | Crossfade seconds; required above 0 with `crossfade`. Must fit in the room the neighbouring clips leave. |
+| `fade_in`, `fade_out` | number 0..10, default 0 | Media clips: seconds over which the picture fades up from black (an overlay from transparent) and the sound ramps up from the clip's start, and down to its end. Together at most the clip's length (`plan.clip.fade_too_long`); a title cannot fade (`plan.clip.field_not_applicable`). Not a transition: a fade is on one clip, a crossfade joins two. |
 | `gain` | number 0..4, default 1 | Volume multiplier. |
 | `muted` | boolean | |
 | `x`, `y` | number 0..1, default 0.5 (text: `y` 0.85) | Overlay centre as a fraction of the frame. |
@@ -196,6 +197,7 @@ is the usual **409** / exit code **3** / `revision_conflict` tool error with `cu
 | `plan.clip.overlap` | Overlaps an earlier clip on a non-magnetic track. |
 | `plan.clip.crossfade_first` / `plan.clip.crossfade_on_free_track` | A crossfade on a first clip or on a non-magnetic track. |
 | `plan.clip.transition_duration` / `plan.clip.transition_too_long` | Crossfade with no duration / longer than the room the neighbours leave. |
+| `plan.clip.fade_too_long` | `fade_in` + `fade_out` longer than the clip. |
 | `plan.clip.text_required` / `plan.clip.text_on_main_track` / `plan.clip.text_on_audio_track` | Blank text; titles belong on a non-magnetic video track. |
 | `plan.internal` | The checks passed but the layout failed. A bug: report the plan. |
 
@@ -218,8 +220,9 @@ Picking the spans is not its job.
 Body fields: `project`, `keep` (`[{start, end}]`), `target_seconds`, and optionally `dead_mode` (`cut`, the default,
 or `keep`), `dead_stretches` (`[{start, end}]` to use instead of the lookup), `dead_preset`, `order` (`source`,
 default, or `given`), `tolerance_seconds` (default 5% of the target), `mode`, `base_revision`,
-`replace_unconditionally` and `apply`. CLI flags are `--dead cut|keep`, `--dead-file`, `--dead-preset`, `--order`,
-`--tolerance`, `--mode`, `--base-revision`, `--replace-unconditionally`, `--apply`.
+`replace_unconditionally`, `apply`, and the join style below (`transition`, `transition_duration`, `joins`). CLI flags
+are `--dead cut|keep`, `--dead-file`, `--dead-preset`, `--order`, `--tolerance`, `--mode`, `--base-revision`,
+`--replace-unconditionally`, `--apply`, `--transition`, `--transition-duration`, `--join`.
 
 **It is a dry run unless `apply` is true.** The dry run writes nothing but checks the plan the way `apply_plan` does
 (so `mode: create` on a project that exists is `plan.invalid` already here). With `apply` the same plan is applied
@@ -236,6 +239,8 @@ How the spans become clips, in order:
    mode they stay in and are only reported (`left_in_seconds`).
 4. A piece shorter than 0.1 s (the shortest clip) is dropped as `too_short` and listed in `dropped`.
 5. Nothing left is the error `plan.empty` (HTTP 422, CLI exit 1).
+6. Every join between two spans (a jump cut, including the two sides of a cut dead stretch) is a plain cut unless
+   you choose otherwise: see "Transitions at the joins" below.
 
 ```json
 {
@@ -243,7 +248,8 @@ How the spans become clips, in order:
   "target": {"seconds": 900, "tolerance": 45, "status": "over_target", "difference": 63.5},
   "totals": {"asset": 3600, "kept": 963.5, "cut": 2636.5, "cut_dead": 40, "sped_up": 0, "output": 963.5},
   "spans": [{"index": 0, "source_start": 120, "source_end": 300, "duration": 180,
-             "output_start": 0, "output_end": 180, "from": [2, 0]}],
+             "output_start": 0, "output_end": 180, "from": [2, 0],
+             "transition": "cut", "transition_duration": 0}],
   "dropped": [{"from": [3], "start": 10, "end": 10.05, "duration": 0.05, "reason": "too_short"}],
   "dead_stretches": {"mode": "cut", "source": "found", "spans": [], "cut_seconds": 40, "left_in_seconds": 0},
   "warnings": [{"code": "condensed.over_target", "message": "...", "hint": "..."}],
@@ -259,7 +265,31 @@ not in the output; `cut_dead` is the part of that removed from inside kept spans
 indexes into `keep` each span came from. `sped_up` is always 0: clip speed is not in the engine yet (SPL-121), so
 dead stretches can only be cut or left in for now, and the field is there so the shape does not change when speed
 arrives. Warning codes: `condensed.over_target`, `condensed.under_target`, `condensed.span_clipped`,
-`condensed.span_dropped`, `condensed.overlap`, `condensed.dead_unavailable`, plus the plan's own.
+`condensed.span_dropped`, `condensed.overlap`, `condensed.dead_unavailable`, `condensed.transition_shortened`, plus the
+plan's own.
+
+### Transitions at the joins
+
+A condensed edit has many joins, and a hard cut, a crossfade and a fade feel different. `transition` sets the style of
+every join (`cut`, the default, or `crossfade`), `transition_duration` the crossfade's seconds (default 0.5, above 0 and
+at most 10), and `joins` overrides single joins:
+
+```json
+{"transition": "crossfade", "transition_duration": 0.75, "joins": [{"at": 3, "transition": "cut"}, {"at": 5, "transition": "crossfade", "duration": 1.5}]}
+```
+
+`at` is the `index` of the span the join leads into, as the dry run reports it (from 1: the first span has nothing
+before it), so read the dry run, then name the joins you want different. CLI: `--transition crossfade
+--transition-duration 0.75 --join 3:cut --join 5:crossfade:1.5`. Every span in the report says how it joins the one before
+(`transition`, `transition_duration`), and the plan has `transition` / `transition_duration` on the clips that crossfade,
+so what you see in the dry run is what renders.
+
+A crossfade overlaps the end of the span before with the start of this one, so each makes the output its length
+shorter: `totals.kept` is the source time kept and `totals.output` the length of the video, and the target is compared
+with the output. A crossfade that would not fit is shortened to half of the shorter neighbouring span
+(warning `condensed.transition_shortened`). Only the existing styles exist (`cut` and `crossfade`); a join made later by
+`cut_words` or `apply_cleanup` is a cut with a 20 ms audio fade, and `set_transition` changes any single join afterwards.
+A clip can also fade in from and out to black on its own (`fade_in`, `fade_out`, see the clip table above).
 
 ## Rendering is not part of the plan
 

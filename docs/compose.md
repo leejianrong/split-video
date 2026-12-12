@@ -43,6 +43,7 @@ split-video compose add-track mix --kind audio                     # track 3
 split-video compose add-clip mix music.mp3 --track 3 --start 0
 split-video compose set mix 1 --track 3 --gain 0.4
 split-video compose set mix 1 --brightness 0.1 --saturation 1.2   # colour, main track
+split-video compose set mix 1 --fade-in 1 --fade-out 2             # picture and sound ramp at the clip's ends
 split-video compose show mix
 split-video compose render mix                                     # writes mix-render.mp4
 split-video compose crop mix 1 --aspect 9:16 --center-x 0.3       # vertical crop of a 16:9 clip (or --x --y --w --h)
@@ -305,3 +306,10 @@ Over HTTP it is `POST /api/v1/compose/projects/{name}/ops?dry_run=` (schema at `
 as an optional `chapters` list, `{id, title, asset, at}` each, written only when there are some. Adding it made the
 file format version 5; a version 4 file loads as it is (no chapters) and is written back as version 5. A build that
 only knows version 4 ignores the list and drops it on its next save.
+
+**Fades.** A media clip's optional `fade_in` and `fade_out` (seconds; `compose set --fade-in/--fade-out`, MCP
+`set_timeline_clip`, the `set_clip_properties` op, the edit plan's clip fields, the editor's Video tab) are saved only when
+above 0. Adding them made the file format version 6; a version 5 file loads as it is (no fades) and is written back as
+version 6. A build that only knows version 5 ignores the fades and drops them on its next save. At render time the
+picture fades from and to black (an overlay's transparency, on its own track) and the sound ramps, with `fade` / `afade`
+over the clip's own span; on a jump cut the 20 ms join fade stays and the fade-in is applied on top.

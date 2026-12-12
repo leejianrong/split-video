@@ -5,6 +5,8 @@ import type { AssetOut } from './generated/types.gen';
 
 export * from './generated/sdk.gen';
 export type * from './generated/types.gen';
+// Two routers have a `ClipOut`, so the generator prefixes both; the timeline's is the one the editor uses.
+export type { SplitVideoEditorComposeClipOut as ClipOut } from './generated/types.gen';
 export { client };
 
 // ---------------------------------------------------------------------------------------------------------

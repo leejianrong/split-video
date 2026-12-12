@@ -747,6 +747,8 @@ def describe(
                         "muted": c.muted,
                         "transition": c.transition,
                         "transition_duration": timeline.ms(c.transition_duration),
+                        "fade_in": timeline.ms(c.fade_in),
+                        "fade_out": timeline.ms(c.fade_out),
                         "kind": c.kind,
                         "text": c.text,
                         "font_size": c.font_size,
