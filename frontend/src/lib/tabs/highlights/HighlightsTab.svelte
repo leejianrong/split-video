@@ -152,9 +152,9 @@
     <div class="notice" role="status" data-testid="highlights-running">
       <div class="line">
         <span class="name">Finding highlights</span>
-        <span class="muted"
-          >{run.fraction !== null ? `${Math.round(run.fraction * 100)}%` : 'Working…'}</span
-        >
+        <span class="muted">
+          {run.fraction !== null ? `${Math.round(run.fraction * 100)}%` : 'Working…'}
+        </span>
         <Button
           size="sm"
           variant="ghost"
@@ -182,8 +182,10 @@
         <Button
           size="sm"
           variant="ghost"
-          onclick={() => target && quickActions.dismiss(target.id, 'highlights')}>Dismiss</Button
+          onclick={() => target && quickActions.dismiss(target.id, 'highlights')}
         >
+          Dismiss
+        </Button>
       </span>
     </div>
   {/if}
@@ -205,9 +207,9 @@
     {#if !running}
       <div class="empty" data-testid="panel-empty">
         <p class="lead">{EMPTY_COPY.highlights}</p>
-        <Button variant="primary" data-testid="find-highlights" onclick={rerun}
-          >Find highlights</Button
-        >
+        <Button variant="primary" data-testid="find-highlights" onclick={rerun}>
+          Find highlights
+        </Button>
       </div>
     {/if}
   {:else if highlights.status === 'error' && highlights.error}
@@ -221,9 +223,9 @@
       <div class="empty" data-testid="highlights-none">
         {#if highlights.dismissedCount > 0 && !highlights.showDismissed}
           <p class="lead">You dismissed every suggestion.</p>
-          <Button size="sm" onclick={() => (highlights.showDismissed = true)}
-            >Show {highlights.dismissedCount} dismissed</Button
-          >
+          <Button size="sm" onclick={() => (highlights.showDismissed = true)}>
+            Show {highlights.dismissedCount} dismissed
+          </Button>
         {:else}
           <p class="lead">No highlight stood out in this recording.</p>
           <p class="muted">
