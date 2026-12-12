@@ -36,7 +36,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, chapters, reframe, silence_cut, timeline, timeline_ops, timeline_service, transcript_cut
+from split_video import (
+    assets,
+    chapters,
+    redactions,
+    reframe,
+    silence_cut,
+    timeline,
+    timeline_ops,
+    timeline_service,
+    transcript_cut,
+)
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
@@ -83,7 +93,7 @@ def _id_field(kind: str) -> Field:
 
 
 def _ref(name: str, required: bool = True, extra: str = "") -> Field:
-    kind = name if name in ("clip", "chapter") else "track"
+    kind = name if name in ("clip", "chapter", "redaction") else "track"
     return Field(
         name,
         "string",
@@ -154,14 +164,16 @@ class OpSpec:
     name: str
     summary: str
     fields: tuple[Field, ...]  # includes the `op` field
-    creates: str | None = None  # "clip", "track" or "chapter": the kind of id a creating op allocates
+    creates: str | None = None  # "clip", "track", "chapter" or "redaction": the kind of id a creating op allocates
     any_of: tuple[str, ...] = ()  # at least one of these fields must be given (the op would change nothing)
     needs_media_source: bool = False  # one of `asset` / `source` is required
 
     @property
     def refs(self) -> tuple[str, ...]:
-        """The fields that name an existing clip, track or chapter."""
-        return tuple(f.name for f in self.fields if f.name in ("clip", "track", "chapter") and f.name != "id")
+        """The fields that name an existing clip, track, chapter or redaction."""
+        return tuple(
+            f.name for f in self.fields if f.name in ("clip", "track", "chapter", "redaction") and f.name != "id"
+        )
 
 
 def _spec(name: str, summary: str, *fields: Field, **kw: Any) -> OpSpec:
@@ -442,6 +454,46 @@ OPS: dict[str, OpSpec] = {
             any_of=("title", "at", "source_at"),
         ),
         _spec("remove_chapter", "Delete a chapter (`chapters.remove_chapter`).", _ref("chapter")),
+        _spec(
+            "add_redaction",
+            "Hide a span of a recording in every render and preview: `blur` or `box` a `region` of the picture, or "
+            "`mute` or `bleep` the sound (`redactions.add_redaction`). It is anchored to the recording (`asset`, "
+            "`start` and `end` seconds into it), so it follows its content through cuts and moves. A mute or bleep "
+            "silences everything heard in the span and removes its captions.",
+            _id_field("redaction"),
+            Field(
+                "asset",
+                "string",
+                "The recording's asset id (`a_` + 16 hex digits, see list_assets).",
+                required=True,
+                pattern=r"^a_[0-9a-f]{16}$",
+            ),
+            Field(
+                "start", "number", "Seconds into the recording where the hidden span starts.", required=True, minimum=0
+            ),
+            Field(
+                "end", "number", "Seconds into the recording where it ends; after `start`.", required=True, minimum=0
+            ),
+            Field("kind", "string", "What to do.", required=True, enum=timeline.REDACTION_KINDS),
+            Field(
+                "region",
+                "object",
+                "For `blur` and `box` (required) and not for `mute` or `bleep`: the part of the picture to hide, as "
+                "fractions of the SOURCE frame with the origin at its top-left: x, y in 0..1, w and h at least "
+                f"{redactions.MIN_REGION:g}, x+w and y+h at most 1. Applied before any crop, fit or scale of the clip.",
+                properties=tuple(
+                    Field(name, "number", f"{what} (fraction of the source {dim}).", required=True)
+                    for name, what, dim in (
+                        ("x", "Left edge", "width"),
+                        ("y", "Top edge", "height"),
+                        ("w", "Width", "width"),
+                        ("h", "Height", "height"),
+                    )
+                ),
+            ),
+            creates="redaction",
+        ),
+        _spec("remove_redaction", "Delete a redaction (`redactions.remove_redaction`).", _ref("redaction")),
     )
 }
 
@@ -779,6 +831,14 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "give `at` (a time inside a main-track clip) or `source_at` (a second of the recording), not both",
     ),
     "chapter_not_found": ("ops.chapter.not_found", "chapter", "chapter ids come from show_timeline"),
+    "redaction_span": ("ops.redaction.span", "end", "give 0 <= start < end, seconds into the recording"),
+    "redaction_region": (
+        "ops.redaction.region",
+        "region",
+        "blur and box need a region {x, y, w, h} of the source frame; mute and bleep take none",
+    ),
+    "redaction_kind": ("ops.redaction.kind", "kind", "one of blur, box, mute, bleep"),
+    "redaction_not_found": ("ops.redaction.not_found", "redaction", "redaction ids come from show_timeline"),
 }
 
 
@@ -844,6 +904,8 @@ def _new_id(run: _Run, project: Project, op: _Op, kind: str) -> str:
         if kind == "clip"
         else {c.id for c in project.chapters}
         if kind == "chapter"
+        else {r.id for r in project.redactions}
+        if kind == "redaction"
         else {t.id for t in project.tracks}
     )
     if given is not None:
@@ -1343,6 +1405,26 @@ def _op_remove_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, s
     return chapters.remove_chapter(project, op.raw["chapter"]), f"removed chapter {op.raw['chapter']}", {}
 
 
+def _op_add_redaction(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    redaction_id = _new_id(run, project, op, "redaction")
+    raw = op.raw
+    try:
+        new = redactions.add_redaction(
+            project, redaction_id, raw["asset"], raw["start"], raw["end"], raw["kind"], raw.get("region")
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"added {raw['kind']} {redaction_id}", {"redaction": redaction_id}
+
+
+def _op_remove_redaction(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    try:
+        new = redactions.remove_redaction(project, op.raw["redaction"])
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"removed redaction {op.raw['redaction']}", {}
+
+
 _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str, str]]]] = {
     "add_clip": _op_add_clip,
     "trim_clip": _op_trim_clip,
@@ -1365,6 +1447,8 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "add_chapter": _op_add_chapter,
     "set_chapter": _op_set_chapter,
     "remove_chapter": _op_remove_chapter,
+    "add_redaction": _op_add_redaction,
+    "remove_redaction": _op_remove_redaction,
 }
 assert set(_HANDLERS) == set(OPS)
 
@@ -1381,7 +1465,7 @@ def _run_ops(
     errors, and returns the project as it stands after the ops that applied."""
     poisoned: set[tuple[str, str]] = set()  # ids a failed or skipped creating op would have made
     taken = {t.id for t in project.tracks} | {c.id for t in project.tracks for c in t.clips}
-    taken |= {c.id for c in project.chapters}
+    taken |= {c.id for c in project.chapters} | {r.id for r in project.redactions}
     taken |= {i for op in ops if (i := op.creates_id())}
     with assets.open_book(media) as book:  # read only: `assets.peek` and the table lookups never mark it dirty
         run = _Run(_Context(media, book, report), book, report, batch_hash, taken)
@@ -1396,7 +1480,12 @@ def _run_ops(
                 blocked = next(
                     (
                         (kind, op.raw[name])
-                        for name, kind in (("clip", "clip"), ("track", "track"), ("chapter", "chapter"))
+                        for name, kind in (
+                            ("clip", "clip"),
+                            ("track", "track"),
+                            ("chapter", "chapter"),
+                            ("redaction", "redaction"),
+                        )
                         if name in spec.refs and (kind, op.raw.get(name)) in poisoned
                     ),
                     None,

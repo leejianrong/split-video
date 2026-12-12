@@ -60,7 +60,15 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # 0: the picture fades from and to black (an overlay's to and from transparent) and the sound ramps, over that long at
 # the clip's start and end. Version 5 files have none, so `_v5_to_v6` only stamps the version. A build that only
 # knows version 5 ignores the fades and drops them when it saves.
-FORMAT_VERSION = 6
+#
+# Version 7 (redactions, SPL-175, SPL-176): the project's optional `redactions`, `{id, asset, start, end, kind, region?}`
+# each, written only when there are some. A redaction hides a span of a recording in the render: a `blur` or `box` over
+# a `region` of the picture, or a `mute` or `bleep` of the sound. Like a chapter it is anchored to the recording
+# (`asset`, `start` and `end` seconds into it), not to the timeline, so it follows its content through every cut, move
+# and trim (see `redactions.py`). Version 6 files have none, so `_v6_to_v7` only stamps the version. A build that only
+# knows version 6 ignores `redactions` and drops them when it saves, which UN-HIDES the content: do not open a project
+# with redactions in an older build.
+FORMAT_VERSION = 7
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -69,6 +77,7 @@ DEFAULT_CANVAS = "16:9"
 CLIP_FITS = ("default", "letterbox", "crop")  # "default": follow the export's fit
 TRACK_KINDS = ("video", "audio")
 TRANSITIONS = ("cut", "crossfade")
+REDACTION_KINDS = ("blur", "box", "mute", "bleep")
 
 
 class TimelineError(ValueError):
@@ -194,6 +203,20 @@ class Chapter:
 
 
 @dataclass(frozen=True)
+class Redaction:
+    """A span of a recording hidden in the render: `start` to `end` seconds into `asset`. `kind` is one of
+    `REDACTION_KINDS`; `blur` and `box` carry a `region` (x, y, w, h: fractions of the source frame with the origin
+    at its top-left, like a clip's crop), `mute` and `bleep` have none."""
+
+    id: str
+    asset: str
+    start: float
+    end: float
+    kind: str
+    region: tuple[float, float, float, float] | None = None
+
+
+@dataclass(frozen=True)
 class Project:
     tracks: tuple[Track, ...] = field(default_factory=tuple)
     # The stored revision this value was loaded at or saved as (0 for a project never saved). Stamped
@@ -204,6 +227,7 @@ class Project:
     # without an explicit preset or size use its preset; with None they keep the first clip's size.
     canvas: str | None = None
     chapters: tuple[Chapter, ...] = ()
+    redactions: tuple[Redaction, ...] = ()
 
     @property
     def canvas_ratio(self) -> str:
@@ -261,6 +285,32 @@ def shown_crop(crop: dict[str, float] | None) -> dict[str, float] | None:
     return None if crop is None else {k: round(v, 6) + 0.0 for k, v in crop.items()}
 
 
+def _redaction_to_dict(r: Redaction) -> dict[str, Any]:
+    return {
+        "id": r.id,
+        "asset": r.asset,
+        "start": r.start,
+        "end": r.end,
+        "kind": r.kind,
+        **({"region": dict(zip("xywh", r.region, strict=True))} if r.region else {}),
+    }
+
+
+def _redaction_from_dict(raw: dict[str, Any]) -> Redaction:
+    region = raw.get("region")
+    kind = str(raw["kind"])
+    if kind not in REDACTION_KINDS:
+        raise ValueError(f"unknown redaction kind {kind!r}")
+    return Redaction(
+        id=str(raw["id"]),
+        asset=str(raw["asset"]),
+        start=float(raw["start"]),
+        end=float(raw["end"]),
+        kind=kind,
+        region=None if region is None else tuple(float(region[k]) for k in "xywh"),  # type: ignore[arg-type]
+    )
+
+
 def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
@@ -270,6 +320,7 @@ def to_dict(project: Project) -> dict[str, Any]:
             if project.chapters
             else {}
         ),
+        **({"redactions": [_redaction_to_dict(r) for r in project.redactions]} if project.redactions else {}),
         "tracks": [
             {
                 "id": t.id,
@@ -360,6 +411,7 @@ MIGRATIONS = {
     3: _v3_to_v4,
     4: lambda data: dict(data),
     5: lambda data: dict(data),
+    6: lambda data: dict(data),
 }
 
 
@@ -434,7 +486,8 @@ def from_dict(data: dict[str, Any]) -> Project:
         Chapter(id=str(c["id"]), title=str(c["title"]), asset=str(c["asset"]), at=float(c["at"]))
         for c in data.get("chapters", [])
     )
-    return Project(tracks=tuple(tracks), canvas=canvas, chapters=chapters)
+    redactions = tuple(_redaction_from_dict(r) for r in data.get("redactions", []))
+    return Project(tracks=tuple(tracks), canvas=canvas, chapters=chapters, redactions=redactions)
 
 
 class ProjectNotFoundError(TimelineError):

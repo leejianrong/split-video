@@ -2719,6 +2719,10 @@ export type ProjectOut = {
      */
     name: string;
     /**
+     * Redactions
+     */
+    redactions?: Array<RedactionOut>;
+    /**
      * Revision
      */
     revision?: number;
@@ -2973,6 +2977,33 @@ export type RangeWordOut = {
 };
 
 /**
+ * RedactionOut
+ */
+export type RedactionOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    region: RegionOut | null;
+    /**
+     * Start
+     */
+    start: number;
+};
+
+/**
  * RegionBox
  */
 export type RegionBox = {
@@ -3010,6 +3041,28 @@ export type RegionEvidence = {
      * Frames
      */
     frames: number;
+};
+
+/**
+ * RegionOut
+ */
+export type RegionOut = {
+    /**
+     * H
+     */
+    h: number;
+    /**
+     * W
+     */
+    w: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
 };
 
 /**

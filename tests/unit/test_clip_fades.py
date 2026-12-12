@@ -47,7 +47,7 @@ def test_a_version_5_file_loads_without_fades_and_is_saved_as_the_current_versio
     old = {"version": 5, "tracks": [{"id": "m", "kind": "video", "magnetic": True, "clips": [clip]}]}
     loaded = timeline.from_dict(old)
     assert (loaded.tracks[0].clips[0].fade_in, loaded.tracks[0].clips[0].fade_out) == (0.0, 0.0)
-    assert timeline.FORMAT_VERSION == 6 and timeline.to_dict(loaded)["version"] == 6
+    assert timeline.to_dict(loaded)["version"] == timeline.FORMAT_VERSION
     assert old["version"] == 5  # the migration made a new dict
 
 

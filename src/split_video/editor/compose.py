@@ -123,6 +123,22 @@ class ChapterOut(BaseModel):
     status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
 
 
+class RegionOut(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class RedactionOut(BaseModel):
+    id: str
+    asset: str  # the recording the redaction is anchored to
+    start: float  # seconds into that recording
+    end: float
+    kind: str  # blur, box, mute or bleep
+    region: RegionOut | None  # fractions of the source frame; null for mute and bleep
+
+
 class ChapterLineOut(BaseModel):
     id: str | None  # null for the chapter `intro_title` added
     start: float
@@ -160,6 +176,7 @@ class ProjectOut(BaseModel):
     duration: float
     canvas: CanvasOut
     chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
+    redactions: list[RedactionOut] = []  # hidden in every render and preview (docs/redactions.md)
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
     tracks: list[TrackOut]
 

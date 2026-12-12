@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, chapters, silence_cut, timeline, timeline_ops, transcript_cut
+from split_video import assets, captions, chapters, redactions, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -464,6 +464,49 @@ def remove_chapter(
     )
 
 
+def add_redaction(
+    store: ProjectStore,
+    name: str,
+    asset: str,
+    start: float,
+    end: float,
+    kind: str,
+    region: dict[str, float] | None = None,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Hide a span of a recording in the render (`redactions.add_redaction`); the single-edit twin of the
+    `add_redaction` op. The new redaction is the last of `project.redactions`."""
+    redaction_id = timeline.new_id()
+    return edit(
+        store,
+        name,
+        lambda p: redactions.add_redaction(p, redaction_id, asset, start, end, kind, region),
+        media,
+        base_revision=base_revision,
+        label="Add redaction",
+    )
+
+
+def remove_redaction(
+    store: ProjectStore,
+    name: str,
+    redaction_id: str,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: redactions.remove_redaction(p, redaction_id),
+        media,
+        base_revision=base_revision,
+        label="Remove redaction",
+    )
+
+
 def remove_track(
     store: ProjectStore, name: str, track_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
 ) -> Project:
@@ -721,6 +764,7 @@ def describe(
         "duration": timeline.ms(project.duration),
         "canvas": canvas_view(project, rows),
         "chapters": [r.to_dict() for r in chapters.resolve(project)],
+        "redactions": [redactions.to_dict(r) for r in project.redactions],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
             {
