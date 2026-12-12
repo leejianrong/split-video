@@ -3096,6 +3096,137 @@ export type SearchRangeOut = {
 };
 
 /**
+ * SectionOut
+ */
+export type SectionOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Opening
+     */
+    opening: string;
+    /**
+     * Rank
+     */
+    rank: number;
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Score Parts
+     */
+    score_parts: {
+        [key: string]: number;
+    };
+    /**
+     * Screen Terms
+     */
+    screen_terms: Array<string>;
+    signals: SectionSignalsOut;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Starts Because
+     */
+    starts_because: Array<string>;
+    /**
+     * Title Hint
+     */
+    title_hint: string;
+};
+
+/**
+ * SectionSignalsOut
+ */
+export type SectionSignalsOut = {
+    /**
+     * Activity Max
+     */
+    activity_max: number | null;
+    /**
+     * Activity Mean
+     */
+    activity_mean: number | null;
+    /**
+     * Dead Share
+     */
+    dead_share: number;
+    /**
+     * Scene Cuts
+     */
+    scene_cuts: number | null;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Words
+     */
+    words: number | null;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number | null;
+};
+
+/**
+ * SectionsOut
+ *
+ * `sections.find_sections` (version 1); documented in docs/analysis.md.
+ */
+export type SectionsOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Sections
+     */
+    sections: Array<SectionOut>;
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * SegmentOut
  */
 export type SegmentOut = {
@@ -5378,6 +5509,77 @@ export type SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses = {
 };
 
 export type SearchVisualApiV1AssetsAssetIdSearchVisualGetResponse = SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses[keyof SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses];
+
+export type GetSectionsApiV1AssetsAssetIdSectionsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Min Seconds
+         */
+        min_seconds?: number | null;
+        /**
+         * Max Seconds
+         */
+        max_seconds?: number | null;
+        /**
+         * Target Seconds
+         */
+        target_seconds?: number | null;
+        /**
+         * Context Seconds
+         */
+        context_seconds?: number | null;
+        /**
+         * Min Strength
+         */
+        min_strength?: number | null;
+        /**
+         * Dead Stretches
+         */
+        dead_stretches?: boolean;
+        /**
+         * Dead Preset
+         */
+        dead_preset?: string;
+    };
+    url: '/api/v1/assets/{asset_id}/sections';
+};
+
+export type GetSectionsApiV1AssetsAssetIdSectionsGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetSectionsApiV1AssetsAssetIdSectionsGetError = GetSectionsApiV1AssetsAssetIdSectionsGetErrors[keyof GetSectionsApiV1AssetsAssetIdSectionsGetErrors];
+
+export type GetSectionsApiV1AssetsAssetIdSectionsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SectionsOut;
+};
+
+export type GetSectionsApiV1AssetsAssetIdSectionsGetResponse = GetSectionsApiV1AssetsAssetIdSectionsGetResponses[keyof GetSectionsApiV1AssetsAssetIdSectionsGetResponses];
 
 export type StartSplitApiV1AssetsAssetIdSplitPostData = {
     /**
