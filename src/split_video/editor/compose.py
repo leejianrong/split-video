@@ -19,6 +19,7 @@ from starlette.responses import Response
 from split_video import (
     assets,
     captions,
+    chapters,
     export_modes,
     ocr,
     proxy,
@@ -118,6 +119,29 @@ class ChapterOut(BaseModel):
     at: float  # seconds into that recording
     start: float | None  # seconds into the finished video; null when its moment was cut
     status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
+
+
+class ChapterLineOut(BaseModel):
+    id: str | None  # null for the chapter `intro_title` added
+    start: float
+    timestamp: str  # as pasted: m:ss, or h:mm:ss for a video of an hour or more
+    title: str
+    duration: float  # until the next chapter, or the end of the video
+
+
+class ChapterProblemOut(BaseModel):
+    code: str  # chapters.first_not_zero, chapters.too_few, chapters.too_short or chapters.same_second
+    message: str
+    chapter: str | None
+
+
+class ChapterExportOut(BaseModel):
+    ok: bool  # false while YouTube would ignore the list; `problems` says why
+    text: str  # one "timestamp title" line per chapter, ready to paste into a description
+    duration: float
+    chapters: list[ChapterLineOut]
+    problems: list[ChapterProblemOut]
+    dropped: list[str]  # ids of chapters left out because their moment was cut
 
 
 class HistoryOut(BaseModel):
@@ -468,6 +492,14 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
     @router.get("/compose/projects/{name}", response_model=ProjectOut)
     def get_project(name: str, ctx: RequestContext = ctx_dep) -> ProjectOut:
         return respond(ctx, name, lambda: timeline_service.load_existing(ctx.store, name, ctx.media))
+
+    @router.get("/compose/projects/{name}/chapters/export", response_model=ChapterExportOut)
+    def export_chapters(name: str, intro_title: str | None = None, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """The chapters as a paste-ready YouTube list, checked against YouTube's rules (see `chapters.export`)."""
+        try:
+            return chapters.export(timeline_service.load_existing(ctx.store, name, ctx.media), intro_title)
+        except TimelineError as exc:
+            raise _http(exc) from None
 
     @router.post("/compose/projects/{name}/clips", response_model=ProjectOut, responses=WRITE_RESPONSES)
     def add_clip(

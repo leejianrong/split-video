@@ -41,6 +41,7 @@ from pydantic import ValidationError
 from split_video import (
     agent_guide,
     assets,
+    chapters,
     contact_sheet,
     edit_ops,
     edit_plan,
@@ -528,6 +529,17 @@ def create_server(
     async def create_timeline(name: str) -> dict[str, Any]:
         """Create an empty timeline project called `name` (no extension)."""
         return timeline_result(name, await run(timeline_service.create_project, store, name))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def export_chapters(name: str, intro_title: str | None = None) -> dict[str, Any]:
+        """The timeline project `name`'s chapters as a paste-ready YouTube list: `text` (one "m:ss title" line per
+        chapter), `chapters` (start, timestamp, title, duration) and `problems`. `ok` is false while YouTube would
+        ignore the list: first chapter not at 0:00, fewer than 3, one under 10 s or two in the same second; each
+        problem says which chapter. `intro_title` adds a chapter at 0:00 with that title if the first starts later.
+        Chapters whose moment was cut are left out and listed in `dropped`. Add and move chapters with apply_ops
+        (add_chapter, set_chapter, remove_chapter). Nothing is uploaded."""
+        project_ = await run(timeline_service.load_existing, store, name, media)
+        return chapters.export(project_, intro_title)
 
     @server.tool(annotations=_READ_ONLY)
     async def show_timeline(name: str | None = None, video: str | None = None) -> dict[str, Any]:

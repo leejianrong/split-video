@@ -20,6 +20,8 @@ from split_video.split_model import main_track_index
 from split_video.timeline import Chapter, Clip, Project, ms
 from split_video.timeline_ops import RuleViolation
 
+MIN_YOUTUBE_CHAPTERS = 3  # YouTube ignores a chapter list with fewer
+MIN_YOUTUBE_SECONDS = 10.0  # ... or with a chapter shorter than this
 MAX_TITLE_LENGTH = 100  # YouTube shows about this much of a chapter title
 STATUS_OK = "ok"
 STATUS_REMOVED = "removed"
@@ -93,6 +95,90 @@ def resolve(project: Project) -> list[ResolvedChapter]:
 def published(project: Project) -> list[ResolvedChapter]:
     """The chapters that are in the finished video, in order: what a chapter list is made from."""
     return [r for r in resolve(project) if r.status == STATUS_OK]
+
+
+# --- the YouTube chapter list ----------------------------------------------------------------------------------
+
+
+def timestamp(seconds: float, hours: bool) -> str:
+    """`m:ss`, or `h:mm:ss` when `hours` (the whole list uses one form, as YouTube's own do). Whole seconds, rounded
+    down: a chapter never starts before its content."""
+    whole = int(seconds)
+    h, rest = divmod(whole, 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}:{m:02d}:{s:02d}" if hours else f"{m}:{s:02d}"
+
+
+def export(project: Project, intro_title: str | None = None) -> dict[str, Any]:
+    """The finished video's chapters as a paste-ready YouTube list, with what YouTube would ignore it for.
+
+    `{ok, text, duration, chapters: [{start, timestamp, title, duration}], problems: [{code, message, chapter}],
+    dropped}`. `text` is one `<timestamp> <title>` line per chapter, whether or not `ok`; `ok` is false while any
+    of YouTube's rules is broken: the first chapter at 0:00 (`chapters.first_not_zero`), at least 3 chapters
+    (`chapters.too_few`), each at least 10 s long (`chapters.too_short`, naming the chapter) and no two at the same
+    second (`chapters.same_second`). `intro_title` adds a chapter of that name at 0:00 when the first one starts later
+    (the usual fix). `dropped` lists the ids of chapters left out because their moment was cut."""
+    duration = project.duration
+    shown = published(project)
+    rows: list[dict[str, Any]] = [{"id": r.id, "start": r.start or 0.0, "title": r.title} for r in shown]
+    if intro_title is not None and (not rows or rows[0]["start"] >= 1.0):
+        rows.insert(0, {"id": None, "start": 0.0, "title": _title(intro_title)})
+    hours = duration >= 3600
+    out: list[dict[str, Any]] = []
+    for i, row in enumerate(rows):
+        end = rows[i + 1]["start"] if i + 1 < len(rows) else duration
+        out.append(
+            {
+                "start": ms(row["start"]),
+                "timestamp": timestamp(row["start"], hours),
+                "title": row["title"],
+                "duration": ms(max(0.0, end - row["start"])),
+                "id": row["id"],
+            }
+        )
+    problems: list[dict[str, Any]] = []
+    if out and int(out[0]["start"]) != 0:
+        problems.append(
+            {
+                "code": "chapters.first_not_zero",
+                "chapter": out[0]["title"],
+                "message": f"the first chapter starts at {out[0]['timestamp']}, not 0:00: YouTube ignores the list",
+            }
+        )
+    if len(out) < MIN_YOUTUBE_CHAPTERS:
+        problems.append(
+            {
+                "code": "chapters.too_few",
+                "chapter": None,
+                "message": f"{len(out)} chapter(s): YouTube needs at least {MIN_YOUTUBE_CHAPTERS}",
+            }
+        )
+    for i, c in enumerate(out):
+        if i and c["timestamp"] == out[i - 1]["timestamp"]:
+            problems.append(
+                {
+                    "code": "chapters.same_second",
+                    "chapter": c["title"],
+                    "message": f"{c['title']!r} starts at the same second ({c['timestamp']}) as {out[i - 1]['title']!r}",
+                }
+            )
+        elif c["duration"] < MIN_YOUTUBE_SECONDS:
+            problems.append(
+                {
+                    "code": "chapters.too_short",
+                    "chapter": c["title"],
+                    "message": f"{c['title']!r} at {c['timestamp']} lasts {c['duration']:g}s: YouTube needs "
+                    f"{MIN_YOUTUBE_SECONDS:g}s",
+                }
+            )
+    return {
+        "ok": not problems,
+        "text": "\n".join(f"{c['timestamp']} {c['title']}" for c in out),
+        "duration": ms(duration),
+        "chapters": out,
+        "problems": problems,
+        "dropped": [r.id for r in resolve(project) if r.status == STATUS_REMOVED],
+    }
 
 
 # --- editing ---------------------------------------------------------------------------------------------------
