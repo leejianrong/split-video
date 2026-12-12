@@ -62,6 +62,11 @@ class CropBox(BaseModel):
     h: float
 
 
+class KeyframeOut(BaseModel):
+    at: float  # seconds into the clip's source
+    value: float
+
+
 class ClipOut(BaseModel):
     index: int  # the clip's number in its track, from 1 (what CLI and MCP tools take)
     id: str
@@ -98,6 +103,7 @@ class ClipOut(BaseModel):
     label: str = ""  # a main-track segment's name ("Song 2"); empty if it has none
     label_color: str | None = None  # the segment's band colour (`#rrggbb`) if it has one
     included: bool = True  # false: the segment is left out of an "each segment" export (the split flag)
+    keyframes: dict[str, list[KeyframeOut]] = {}  # property -> keyframes (docs/edit-ops.md); empty: none
 
 
 class TrackOut(BaseModel):

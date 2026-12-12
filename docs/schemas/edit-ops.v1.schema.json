@@ -896,6 +896,62 @@
       ],
       "type": "object"
     },
+    "set_keyframes": {
+      "additionalProperties": false,
+      "description": "Animate one property of a clip: keyframes with linear interpolation in the render (`timeline_service.set_keyframes`). Replaces that property's keyframes; an empty list removes them.",
+      "properties": {
+        "clip": {
+          "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "keyframes": {
+          "description": "The points, each `{at, value}`: `at` is seconds into the SOURCE (like `in` and `out`, so trimming or splitting the clip keeps them in place), strictly increasing, at least 0; the value is held before the first and after the last. At most 32. Values use the range of the static property.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "description": "Seconds into the source.",
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "value": {
+                "description": "The property's value at that moment.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "at",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "op": {
+          "const": "set_keyframes",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "property": {
+          "description": "`x`, `y` (the centre, fractions of the frame), `scale`, `opacity` or `volume` (a multiplier like `gain`, 0 to 4). While it has keyframes the static value is ignored.",
+          "enum": [
+            "x",
+            "y",
+            "scale",
+            "opacity",
+            "volume"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "clip",
+        "property",
+        "keyframes"
+      ],
+      "type": "object"
+    },
     "set_loudness": {
       "additionalProperties": false,
       "description": "Normalise the export's sound to an integrated loudness, or stop doing so. Saved in the project file (`timeline_ops.set_loudness`).",
@@ -1269,6 +1325,9 @@
           },
           {
             "$ref": "#/$defs/trim_clip"
+          },
+          {
+            "$ref": "#/$defs/set_keyframes"
           },
           {
             "$ref": "#/$defs/split_clip"

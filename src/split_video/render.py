@@ -173,7 +173,70 @@ def _clip_fit(clip: Clip, fit: str) -> str:
 
 def _placed(clip: Clip) -> bool:
     """Whether a main-track clip is moved, scaled or faded (otherwise it just fills the frame)."""
-    return (clip.scale, clip.x, clip.y, clip.opacity) != (1.0, 0.5, 0.5, 1.0)
+    animated = any(clip.keyframe_points(p) for p in ("x", "y", "scale", "opacity"))
+    return animated or (clip.scale, clip.x, clip.y, clip.opacity) != (1.0, 0.5, 0.5, 1.0)
+
+
+def _kf(clip: Clip, prop: str, base: float, var: str = "t") -> str | None:
+    """The clip's keyframes of `prop` (SPL-84) as an ffmpeg expression of the time `var` (`t`, or `T` in `geq`) that
+    interpolates linearly between them and holds the first and last value outside them; None when it has none.
+    Keyframes are in source seconds; `base` is the filter time at which the clip's `in_point` is shown (the clip's
+    start for a stream that carries timeline timestamps, 0 for one that restarts at 0)."""
+    points = clip.keyframe_points(prop)
+    if not points:
+        return None
+    times = [at - clip.in_point + base for at, _ in points]
+    values = [v for _, v in points]
+    expr = f"{values[-1]:.6g}"
+    for i in range(len(points) - 2, -1, -1):
+        t0, t1, v0, v1 = times[i], times[i + 1], values[i], values[i + 1]
+        expr = f"if(lt({var},{t1:.6f}),{v0:.6g}+({v1 - v0:.6g})*({var}-({t0:.6f}))/{t1 - t0:.6f},{expr})"
+    return f"if(lt({var},{times[0]:.6f}),{values[0]:.6g},{expr})"
+
+
+def _centred(centre: str, size: str) -> str:
+    """`centre` (pixels, maybe a quoted expression) minus half of the overlay's `size` (`w` or `h`)."""
+    return f"{centre[:-1]}-{size}/2'" if centre.startswith("'") else f"{centre}-{size}/2"
+
+
+def _kf_scale(clip: Clip, base: float) -> str:
+    """The filter that scales the picture by the clip's `scale` keyframes, frame by frame (empty without them)."""
+    expr = _kf(clip, "scale", base)
+    if expr is None:
+        return ""
+    return f",scale=w='max(2,trunc(iw*({expr})/2)*2)':h='max(2,trunc(ih*({expr})/2)*2)':eval=frame"
+
+
+def _opacity(clip: Clip, base: float) -> str:
+    """The filter chain suffix that sets the clip's picture opacity: static, or per frame from the keyframes."""
+    expr = _kf(clip, "opacity", base, "T")
+    if expr is not None:
+        return f",format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*({expr})'"
+    return f",format=yuva420p,colorchannelmixer=aa={clip.opacity:g}" if clip.opacity != 1.0 else ""
+
+
+def _position(clip: Clip, width: int, height: int, base: float) -> tuple[str, str]:
+    """The centre of the clip as ffmpeg expressions in pixels (quoted when animated)."""
+    px, py = _kf(clip, "x", base), _kf(clip, "y", base)
+    return (
+        f"{width * clip.x:g}" if px is None else f"'{width}*({px})'",
+        f"{height * clip.y:g}" if py is None else f"'{height}*({py})'",
+    )
+
+
+def _text_colour(clip: Clip) -> str:
+    alpha = _kf(clip, "opacity", clip.start)
+    if alpha is None:
+        return f"fontcolor={clip.color}@{clip.opacity:g}"
+    return f"fontcolor={clip.color}:alpha='{alpha}'"
+
+
+def _volume(clip: Clip) -> str:
+    """The `volume` filter of a clip's sound (whose timestamps start at 0): its gain, or the `volume` keyframes."""
+    if clip.muted:
+        return "volume=0"
+    expr = _kf(clip, "volume", 0.0)
+    return f"volume={clip.gain:g}" if expr is None else f"volume='{expr}':eval=frame"
 
 
 # Noise reduction (SPL-162): `afftdn` takes away up to `strength * DENOISE_MAX_DB` dB of steady noise, below the noise
@@ -365,11 +428,13 @@ def _main_picture(
     if _placed(clip):
         k = clip.scale
         sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
-        faded = f",format=yuva420p,colorchannelmixer=aa={clip.opacity:g}" if clip.opacity != 1.0 else ""
+        sized = _kf_scale(clip, 0.0) or sized
+        faded = _opacity(clip, 0.0)
+        cx, cy = _position(clip, width, height, 0.0)
         parts.append(f"{picture}{sized}{faded}[t{n}]")
         parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={clip.duration:.3f}[bg{n}]")
         parts.append(
-            f"[bg{n}][t{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:eof_action=pass:format=auto,"
+            f"[bg{n}][t{n}]overlay=x={_centred(cx, 'w')}:y={_centred(cy, 'h')}:eof_action=pass:format=auto,"
             f"setsar=1,format=yuv420p[v{n}]"
         )
     else:
@@ -411,7 +476,7 @@ def _main_chain(
             source = _sound_source(clip, i, infos[clip.source], parts)
             parts.append(
                 f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, floors)},atrim=0:{clip.duration:.3f},"
-                f"volume={_gain(clip)}{fades}{_sound_fades(clip)}[a{n}]"
+                f"{_volume(clip)}{fades}{_sound_fades(clip)}[a{n}]"
             )
         else:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{clip.duration:.3f},asetpts=PTS-STARTPTS[a{n}]")
@@ -497,17 +562,19 @@ def build_plan(
                 if font is None:
                     raise TimelineError("text clips need a font; none was given")
                 nxt = f"vo{n}"
+                tx, ty = _position(clip, width, height, clip.start)
                 parts.append(
                     f"[{vlabel}]drawtext=fontfile={_quote(font)}:expansion=none:text={_quote(clip.text)}:"
-                    f"fontsize={max(8, round(height * clip.font_size))}:fontcolor={clip.color}@{clip.opacity:g}:"
-                    f"x={width * clip.x:g}-text_w/2:y={height * clip.y:g}-text_h/2:"
+                    f"fontsize={max(8, round(height * clip.font_size))}:{_text_colour(clip)}:"
+                    f"x={_centred(tx, 'text_w')}:y={_centred(ty, 'text_h')}:"
                     f"enable='between(t,{clip.start:.3f},{clip.end:.3f})'[{nxt}]"
                 )
                 vlabel = nxt
                 continue
             i = len(main_clips) + media_seen
             media_seen += 1
-            w = max(2, int(width * clip.scale) // 2 * 2)
+            animated_scale = bool(clip.keyframe_points("scale"))
+            w = max(2, int(width * (1.0 if animated_scale else clip.scale)) // 2 * 2)
             crop = _crop(clip, infos[clip.source])[0]
             if _clip_fit(clip, fit) == "crop" and not clip.cropped:
                 # Cover a box with the frame's aspect (like main-track clips cover the frame), cutting the overflow.
@@ -518,13 +585,15 @@ def build_plan(
             head = f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}"
             if project.redactions:
                 head = _redacted_head(project, clip, infos[clip.source], head, f"ro{n}", clip.start, parts)
+            opacity = _opacity(clip, clip.start) or ",format=yuva420p"
             parts.append(
-                f"{head}{crop},{scaled}{_eq(clip)},"
-                f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
+                f"{head}{crop},{scaled}{_eq(clip)}{_kf_scale(clip, clip.start)}"
+                f"{opacity}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
             )
             nxt = f"vo{n}"
+            ox, oy = _position(clip, width, height, clip.start)
             parts.append(
-                f"[{vlabel}][ov{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:"
+                f"[{vlabel}][ov{n}]overlay=x={_centred(ox, 'w')}:y={_centred(oy, 'h')}:"
                 f"enable='between(t,{clip.start:.3f},{clip.end:.3f})':eof_action=pass:format=auto[{nxt}]"
             )
             vlabel = nxt
@@ -550,7 +619,7 @@ def build_plan(
         out = f"ax{n}"
         parts.append(
             f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, noise_floors)},atrim=0:{clip.duration:.3f},"
-            f"volume={clip.gain:g}{_sound_fades(clip)},adelay={delay}|{delay}[{out}]"
+            f"{_volume(clip)}{_sound_fades(clip)},adelay={delay}|{delay}[{out}]"
         )
         if n in sidechains:
             # the speech stream is as long as the main track; the music may run on, so it is padded with silence

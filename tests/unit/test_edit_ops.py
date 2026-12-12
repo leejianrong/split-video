@@ -591,7 +591,7 @@ def test_every_op_has_a_handler_a_doc_row_and_a_single_edit_twin():
         for f in spec.fields:
             assert f"`{f.name}`" in text, (name, f.name)
     assert list(edit_ops.OPS) == [
-        "add_clip", "trim_clip", "split_clip", "move_clip", "remove_clip", "set_transition", "set_clip_properties",
+        "add_clip", "trim_clip", "set_keyframes", "split_clip", "move_clip", "remove_clip", "set_transition", "set_clip_properties",
         "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip",
         "set_track_flags", "cut_words", "cut_silences", "set_canvas", "set_loudness", "stack_layout", "add_chapter",
         "set_chapter", "remove_chapter", "add_redaction", "remove_redaction",

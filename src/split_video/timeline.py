@@ -78,7 +78,16 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # strength, 0 to 1) and `audio_tracks` (the 1-based numbers of the source's audio streams the clip plays, mixed; absent
 # means all of them), each written only when set. Version 8 files have neither, so `_v8_to_v9` only stamps the
 # version. A build that only knows version 8 ignores both and drops them when it saves.
-FORMAT_VERSION = 9
+#
+# Version 10 (keyframes, SPL-84): a clip's optional `keyframes`, `{"x"|"y"|"scale"|"opacity"|"volume": [{"at", "value"}]}`
+# (each list in strictly increasing `at`, seconds into the SOURCE like `in` and `out`, so a trim or a split needs no
+# rewrite), written only when there are some. While a property has keyframes the render interpolates between them
+# linearly and holds the first and last value outside them; the static `x`, `y`, `scale`, `opacity` and `gain` are
+# ignored for it. Version 9 files have none, so `_v9_to_v10` only stamps the version. A build that only knows
+# version 9 ignores `keyframes` and drops them when it saves.
+FORMAT_VERSION = 10
+
+KEYFRAME_PROPERTIES = ("x", "y", "scale", "opacity", "volume")
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -159,6 +168,13 @@ class Clip:
     label_color: str | None = None
     included: bool = True
     export_name: str | None = None
+    # Animated properties (`KEYFRAME_PROPERTIES`): `(property, at, value)` rows, sorted by property then `at`, `at`
+    # being seconds into the source. See `keyframe_points`.
+    keyframes: tuple[tuple[str, float, float], ...] = ()
+
+    def keyframe_points(self, prop: str) -> tuple[tuple[float, float], ...]:
+        """The `(at, value)` keyframes of `prop`, in time order (empty: the property is not animated)."""
+        return tuple((at, value) for p, at, value in self.keyframes if p == prop)
 
     @property
     def fades(self) -> tuple[float, float]:
@@ -383,6 +399,7 @@ def to_dict(project: Project) -> dict[str, Any]:
                         **({"label_color": c.label_color} if c.label_color is not None else {}),
                         **({} if c.included else {"included": False}),
                         **({"export_name": c.export_name} if c.export_name is not None else {}),
+                        **({"keyframes": keyframes_to_dict(c.keyframes)} if c.keyframes else {}),
                     }
                     for c in t.clips
                 ],
@@ -390,6 +407,19 @@ def to_dict(project: Project) -> dict[str, Any]:
             for t in project.tracks
         ],
     }
+
+
+def keyframes_to_dict(rows: tuple[tuple[str, float, float], ...]) -> dict[str, list[dict[str, float]]]:
+    out: dict[str, list[dict[str, float]]] = {}
+    for prop, at, value in rows:
+        out.setdefault(prop, []).append({"at": at, "value": value})
+    return out
+
+
+def _keyframes_from_dict(raw: Any) -> tuple[tuple[str, float, float], ...]:
+    if not isinstance(raw, dict):
+        return ()
+    return tuple((prop, float(k["at"]), float(k["value"])) for prop in KEYFRAME_PROPERTIES for k in raw.get(prop, ()))
 
 
 def _crop_from_dict(raw: Any) -> dict[str, float]:
@@ -436,6 +466,7 @@ MIGRATIONS = {
     6: lambda data: dict(data),
     7: lambda data: dict(data),
     8: lambda data: dict(data),
+    9: lambda data: dict(data),
 }
 
 
@@ -492,6 +523,7 @@ def from_dict(data: dict[str, Any]) -> Project:
                 label_color=None if c.get("label_color") is None else str(c["label_color"]),
                 included=bool(c.get("included", True)),
                 export_name=None if c.get("export_name") is None else str(c["export_name"]),
+                keyframes=_keyframes_from_dict(c.get("keyframes")),
             )
             for c in t.get("clips", [])
         )

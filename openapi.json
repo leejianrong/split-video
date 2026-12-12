@@ -2729,6 +2729,24 @@
         "title": "JoinIn",
         "type": "object"
       },
+      "KeyframeOut": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "value"
+        ],
+        "title": "KeyframeOut",
+        "type": "object"
+      },
       "LibraryScanRequest": {
         "properties": {
           "folder": {
@@ -8485,6 +8503,17 @@
           "index": {
             "title": "Index",
             "type": "integer"
+          },
+          "keyframes": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/KeyframeOut"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Keyframes",
+            "type": "object"
           },
           "kind": {
             "title": "Kind",

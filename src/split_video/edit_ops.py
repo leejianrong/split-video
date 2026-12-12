@@ -66,7 +66,7 @@ from split_video.edit_plan import (
 )
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
-from split_video.timeline import CLIP_FITS, TRACK_KINDS, Project, TimelineError
+from split_video.timeline import CLIP_FITS, KEYFRAME_PROPERTIES, TRACK_KINDS, Project, TimelineError
 
 SCHEMA_VERSION = 1
 SCHEMA_ID = "urn:split-video:edit-ops:1"
@@ -224,6 +224,32 @@ OPS: dict[str, OpSpec] = {
             _clip_field("in", description="New in point, seconds into the source.", default=None),
             _clip_field("out", description="New out point, seconds into the source.", default=None),
             any_of=("in", "out"),
+        ),
+        _spec(
+            "set_keyframes",
+            "Animate one property of a clip: keyframes with linear interpolation in the render "
+            "(`timeline_service.set_keyframes`). Replaces that property's keyframes; an empty list removes them.",
+            _ref("clip"),
+            Field(
+                "property",
+                "string",
+                "`x`, `y` (the centre, fractions of the frame), `scale`, `opacity` or `volume` (a multiplier like "
+                "`gain`, 0 to 4). While it has keyframes the static value is ignored.",
+                required=True,
+                enum=KEYFRAME_PROPERTIES,
+            ),
+            Field(
+                "keyframes",
+                "array",
+                "The points, each `{at, value}`: `at` is seconds into the SOURCE (like `in` and `out`, so trimming "
+                "or splitting the clip keeps them in place), strictly increasing, at least 0; the value is held "
+                "before the first and after the last. At most 32. Values use the range of the static property.",
+                required=True,
+                items=(
+                    Field("at", "number", "Seconds into the source.", required=True, minimum=0.0),
+                    Field("value", "number", "The property's value at that moment.", required=True),
+                ),
+            ),
         ),
         _spec(
             "split_clip",
@@ -865,6 +891,16 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "track",
         "the main track keeps clips back to back; use move_clip or add_clip",
     ),
+    "keyframes_invalid": (
+        "ops.keyframes.invalid",
+        "keyframes",
+        "see the range of the property and keep `at` increasing",
+    ),
+    "keyframes_not_applicable": (
+        "ops.keyframes.not_applicable",
+        "property",
+        "picture properties need a clip on a video track, volume a media clip",
+    ),
     "cut_needs_magnetic": ("ops.cut_words.track_not_magnetic", "track", "cut on the main track"),
     "track_locked": ("ops.track.locked", None, "unlock the track first: set_track_flags with locked false"),
     "main_track_hidden": ("ops.track.main_hidden", "hidden", "the main video track is always drawn; mute it instead"),
@@ -1090,6 +1126,20 @@ def _op_trim_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return new, f"trimmed clip {clip.id} to {new_in:g}s..{new_out:g}s", {"clip": clip.id, "track": track.id}
+
+
+def _op_set_keyframes(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    track, _ = _clip(project, op)
+    try:
+        new = timeline_ops.set_keyframes(project, op.raw["clip"], op.raw["property"], op.raw["keyframes"])
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    count = len(op.raw["keyframes"])
+    return (
+        new,
+        f"set {count} {op.raw['property']} keyframe(s) on clip {op.raw['clip']}",
+        {"clip": op.raw["clip"], "track": track.id},
+    )
 
 
 def _op_split_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
@@ -1495,6 +1545,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "add_clip": _op_add_clip,
     "trim_clip": _op_trim_clip,
     "split_clip": _op_split_clip,
+    "set_keyframes": _op_set_keyframes,
     "move_clip": _op_move_clip,
     "remove_clip": _op_remove_clip,
     "set_transition": _op_set_transition,
