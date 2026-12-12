@@ -19,7 +19,9 @@ The picture is built bottom-up on a black canvas as long as the project:
    mix. They are anchored to the recording, so every clip of it is covered.
 6. Audio: each clip's sound (the main track's already joined) gets its gain
    (muted clips contribute silence), is delayed to its start time, and all of
-   it is summed with `amix` at unchanged levels.
+   it is summed with `amix` at unchanged levels. A clip with `denoise` is cleaned first (`afftdn`, with the noise
+   floor measured from the recording by `prepare`), and a clip with `audio_tracks` plays only those audio streams of
+   its source, mixed (all of them by default).
 
 Each clip is its own `-ss/-t` input, so ffmpeg only decodes the part used.
 `build_filter_graph` is pure (it only needs probed media info) so the graph can
@@ -29,13 +31,14 @@ progress.
 
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 import tempfile
 import threading
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from split_video import assets, presets, redactions, timeline_ops, transcribe
@@ -170,6 +173,47 @@ def _placed(clip: Clip) -> bool:
     return (clip.scale, clip.x, clip.y, clip.opacity) != (1.0, 0.5, 0.5, 1.0)
 
 
+# Noise reduction (SPL-162): `afftdn` takes away up to `strength * DENOISE_MAX_DB` dB of steady noise, below the noise
+# floor `measure_noise_floor` found in the recording (DEFAULT_NOISE_FLOOR when it could not).
+DENOISE_MAX_DB = 40.0
+DEFAULT_NOISE_FLOOR = -50.0
+NOISE_FLOOR_RANGE = (-80.0, -20.0)  # what afftdn accepts for `nf`
+NOISE_PROBE_SECONDS = 300  # how much of a recording is listened to for its noise floor
+NOISE_WINDOW_SECONDS = 0.1
+NOISE_QUANTILE = 0.1  # the noise floor is the level of the quietest tenth of the windows
+
+
+def _denoise(clip: Clip, floors: dict[str, float] | None) -> str:
+    """The noise reduction filter of a clip with its leading comma, or nothing when it is off."""
+    if clip.denoise <= 0:
+        return ""
+    floor = (floors or {}).get(clip.asset or clip.source, DEFAULT_NOISE_FLOOR)
+    floor = min(max(floor, NOISE_FLOOR_RANGE[0]), NOISE_FLOOR_RANGE[1])
+    return f",afftdn=nr={max(0.01, clip.denoise * DENOISE_MAX_DB):.2f}:nf={floor:.1f}"
+
+
+def _sound_source(clip: Clip, i: int, info: MediaInfo, parts: list[str]) -> str:
+    """The filter input (with its brackets) carrying the sound of clip input `i`: the one audio stream of a single-stream
+    file (as ever), the chosen stream of a multi-stream one, or the chosen streams (all by default) mixed, whose helper
+    parts are appended to `parts`. `TimelineError` for a stream the file does not have."""
+    count = len(info.audio_tracks) or 1
+    chosen = list(clip.audio_tracks) or list(range(1, count + 1))
+    missing = [t for t in chosen if t > count]
+    if missing:
+        raise TimelineError(
+            f"clip {clip.id} plays audio track {missing[0]}, but {clip.source} has {count} audio "
+            f"stream{'s' if count != 1 else ''}"
+        )
+    if count == 1:
+        return f"[{i}:a]"
+    if len(chosen) == 1:
+        return f"[{i}:a:{chosen[0] - 1}]"
+    for t in chosen:
+        parts.append(f"[{i}:a:{t - 1}]{_fmt_audio()}[s{i}_{t}]")
+    parts.append(f"{''.join(f'[s{i}_{t}]' for t in chosen)}amix=inputs={len(chosen)}:normalize=0[sm{i}]")
+    return f"[sm{i}]"
+
+
 def _gain(clip: Clip) -> str:
     return "0" if clip.muted else f"{clip.gain:g}"
 
@@ -282,6 +326,7 @@ def _main_chain(
     fit: str,
     audio: bool = True,
     project: Project | None = None,
+    floors: dict[str, float] | None = None,
 ):
     """Filter parts joining the main track's clips; returns (parts, vlabel, alabel). `project` supplies the redactions."""
     parts: list[str] = []
@@ -316,9 +361,10 @@ def _main_chain(
                 fades += f",afade=t=in:st=0:d={d:.3f}"
             if d > 0 and n in fade_out:
                 fades += f",afade=t=out:st={clip.duration - d:.3f}:d={d:.3f}"
+            source = _sound_source(clip, i, infos[clip.source], parts)
             parts.append(
-                f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}{fades}"
-                f"{_sound_fades(clip)}[a{n}]"
+                f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, floors)},atrim=0:{clip.duration:.3f},"
+                f"volume={_gain(clip)}{fades}{_sound_fades(clip)}[a{n}]"
             )
         else:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{clip.duration:.3f},asetpts=PTS-STARTPTS[a{n}]")
@@ -362,8 +408,10 @@ def build_plan(
     fit: str = "letterbox",
     captions_ass: tuple[str, str] | None = None,
     audio: bool = True,
+    noise_floors: dict[str, float] | None = None,
 ) -> Plan:
-    """The filter graph of the whole project. `audio=False` leaves the sound out (no audio inputs or labels), for
+    """The filter graph of the whole project. `noise_floors` (asset id -> dB, from `prepare`) tells the noise reduction
+    of clips with `denoise` how loud the noise of their recording is. `audio=False` leaves the sound out (no audio inputs or labels), for
     a picture-only render such as `preview.py`'s single frame."""
     main = _main_track(project)
     main_clips = list(main.clips) if main else []
@@ -375,7 +423,7 @@ def build_plan(
 
     parts: list[str] = []
     if main_clips:
-        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio, project)
+        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio, project, noise_floors)
         parts += chain
     else:
         alabel = "asilent"
@@ -437,8 +485,9 @@ def build_plan(
             continue
         i = len(main_clips) + n
         delay = round(clip.start * 1000)
+        source = _sound_source(clip, i, infos[clip.source], parts)
         parts.append(
-            f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},"
+            f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, noise_floors)},atrim=0:{clip.duration:.3f},"
             f"volume={clip.gain:g}{_sound_fades(clip)},adelay={delay}|{delay}[ax{n}]"
         )
         mix.append(f"ax{n}")
@@ -497,6 +546,63 @@ class Prepared:
     width: int
     height: int
     font: str | None
+    noise_floors: dict[str, float] = field(
+        default_factory=dict
+    )  # asset id -> noise floor in dBFS (denoised clips only)
+
+
+def measure_noise_floor(path: str, start: float, seconds: float, stream: int = 0) -> float | None:
+    """The noise floor in dBFS of audio stream `stream` of the file at `path`: the RMS level of the quietest tenth of
+    100 ms windows in `seconds` from `start`. None when nothing could be measured (silence, or ffmpeg failed)."""
+    window = int(16000 * NOISE_WINDOW_SECONDS)
+    probe = (
+        f"aresample=16000,asetnsamples=n={window}:p=0,astats=metadata=1:reset=1,"
+        "ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
+    )
+    cmd = [
+        _require_binary("ffmpeg"), "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}",
+        "-i", path, "-map", f"0:a:{stream}", "-vn",
+        "-af", probe,
+        "-f", "null", "-",
+    ]  # fmt: skip
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL, check=False)
+    except subprocess.TimeoutExpired:
+        return None
+    levels = []
+    for line in done.stdout.splitlines():
+        if line.startswith("lavfi.astats.Overall.RMS_level="):
+            try:
+                value = float(line.split("=", 1)[1])
+            except ValueError:
+                continue
+            if math.isfinite(value):
+                levels.append(value)
+    if done.returncode != 0 or not levels:
+        return None
+    levels.sort()
+    return levels[min(len(levels) - 1, int(len(levels) * NOISE_QUANTILE))]
+
+
+def _noise_floors(project: Project, infos: dict[str, MediaInfo], media: MediaStore) -> dict[str, float]:
+    """The noise floor of every recording that a clip with `denoise` plays (one measurement per recording, over the
+    stretch the clips use, at most `NOISE_PROBE_SECONDS`). Recordings that could not be measured are left out."""
+    wanted: dict[str, list[Clip]] = {}
+    for track in project.tracks:
+        for clip in track.clips:
+            if clip.kind == "media" and clip.denoise > 0 and infos[clip.source].has_audio and not clip.muted:
+                wanted.setdefault(clip.asset or clip.source, []).append(clip)
+    floors: dict[str, float] = {}
+    for key, clips in wanted.items():
+        source = clips[0].source
+        start = min(c.in_point for c in clips)
+        seconds = min(NOISE_PROBE_SECONDS, max(c.out_point for c in clips) - start)
+        stream = ((clips[0].audio_tracks or (1,))[0] - 1) if len(infos[source].audio_tracks) > 1 else 0
+        with media.local_path(source) as path:
+            level = measure_noise_floor(str(path), start, seconds, stream)
+        if level is not None:
+            floors[key] = level
+    return floors
 
 
 def prepare(project: Project, media: MediaStore, settings: presets.ExportSettings) -> Prepared:
@@ -529,7 +635,7 @@ def prepare(project: Project, media: MediaStore, settings: presets.ExportSetting
     else:
         width, height = infos[first.source].width // 2 * 2, infos[first.source].height // 2 * 2
     font = find_font() if any(c.kind == "text" for c in video_clips) else None
-    return Prepared(project, infos, width, height, font)
+    return Prepared(project, infos, width, height, font, _noise_floors(project, infos, media))
 
 
 def render(
@@ -568,6 +674,7 @@ def render(
     project, infos, width, height, font = (
         prepared.project, prepared.infos, prepared.width, prepared.height, prepared.font
     )  # fmt: skip
+    noise_floors = prepared.noise_floors
     total = project.duration
 
     writing = False  # set once the output may exist, so a failure before that never deletes an older file
@@ -592,7 +699,9 @@ def render(
                     with open(ass_path, "w", encoding="utf-8") as f:
                         f.write(built.ass)
                     ass_files = (ass_path, os.path.dirname(caption_font))
-            plan = build_plan(project, infos, width, height, font, settings.fps, settings.fit, ass_files)
+            plan = build_plan(
+                project, infos, width, height, font, settings.fps, settings.fit, ass_files, noise_floors=noise_floors
+            )
             # Every input, and the output, as real paths for ffmpeg for the whole run.
             inputs = [str(stack.enter_context(media.local_path(c.source))) for c in plan.clips]
             out_path = stack.enter_context(media.write_local(out_id))

@@ -74,11 +74,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
-from split_video.ffmpeg import MediaInfo, ProbeError
+from split_video.ffmpeg import AudioTrack, MediaInfo, ProbeError, audio_track_from_dict
 from split_video.media_store import MediaError, MediaStat, MediaStore
 from split_video.timeline import AssetNotFoundError, Project, SourceNotFoundError, TimelineError, source_media_id
 
-TABLE_VERSION = 1
+TABLE_VERSION = 2  # 2: rows may carry `audio_tracks`; a version 1 table loads as it is (the key is read if present)
 ID_PREFIX = "a_"
 ID_HEX_DIGITS = 16
 SAMPLE_BYTES = 1 << 20  # 1 MiB from each of the start, middle and end
@@ -103,6 +103,8 @@ class Asset:
     width: int | None = None  # None: no video stream
     height: int | None = None
     fps: float | None = None
+    # Every audio stream of the file (SPL-163); None for a row made before they were recorded (`library.scan` fills it in).
+    audio_tracks: tuple[AudioTrack, ...] | None = None
     # Other places in the workspace known to hold the same bytes: path -> (size, mtime).
     copies: dict[str, tuple[int, float]] = field(default_factory=dict)
 
@@ -112,7 +114,7 @@ class Asset:
 
     @property
     def info(self) -> MediaInfo:
-        return MediaInfo(self.duration, self.width, self.height, self.has_audio, self.fps)
+        return MediaInfo(self.duration, self.width, self.height, self.has_audio, self.fps, self.audio_tracks or ())
 
     def to_dict(self) -> dict[str, Any]:
         """The row as stored in the asset table."""
@@ -126,6 +128,8 @@ class Asset:
             "height": self.height,
             "fps": self.fps,
         }
+        if self.audio_tracks is not None:
+            row["audio_tracks"] = [t.to_dict() for t in self.audio_tracks]
         if self.copies:
             row["copies"] = {p: [size, mtime] for p, (size, mtime) in sorted(self.copies.items())}
         return row
@@ -164,6 +168,9 @@ def _asset_from_dict(asset_id: str, row: dict[str, Any]) -> Asset:
         width=opt("width", int),
         height=opt("height", int),
         fps=opt("fps", float),
+        audio_tracks=(
+            None if row.get("audio_tracks") is None else tuple(audio_track_from_dict(t) for t in row["audio_tracks"])
+        ),
         copies={str(p): (int(v[0]), float(v[1])) for p, v in (row.get("copies") or {}).items()},
     )
 
@@ -274,6 +281,14 @@ class AssetBook:
                 return row
         return None
 
+    def refresh_tracks(self, asset: Asset) -> Asset:
+        """`asset` with its audio streams read from the file (rows made before SPL-163 do not have them)."""
+        info = self.media.probe(asset.path)
+        row = replace(asset, audio_tracks=info.audio_tracks)
+        self._rows[asset.id] = row
+        self.dirty = True
+        return row
+
     def __len__(self) -> int:
         return len(self._rows)
 
@@ -307,6 +322,7 @@ class AssetBook:
                 info.width,
                 info.height,
                 info.fps,
+                info.audio_tracks,
             )
         else:
             copies = {p: v for p, v in existing.copies.items() if p != media_id}

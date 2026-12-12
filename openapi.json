@@ -293,6 +293,20 @@
       },
       "AssetOut": {
         "properties": {
+          "audio_tracks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AudioTrackOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Tracks"
+          },
           "copies": {
             "items": {
               "type": "string"
@@ -561,6 +575,63 @@
           "missing"
         ],
         "title": "AtOut",
+        "type": "object"
+      },
+      "AudioTrackOut": {
+        "properties": {
+          "channels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
+          "codec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codec"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "title": "AudioTrackOut",
         "type": "object"
       },
       "BrowseEntryOut": {
@@ -4455,6 +4526,20 @@
       "PropertiesRequest": {
         "description": "Any subset of a clip's gain/mute, overlay placement and colour adjustment.",
         "properties": {
+          "audio_tracks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Tracks"
+          },
           "brightness": {
             "anyOf": [
               {
@@ -4486,6 +4571,17 @@
                 "type": "null"
               }
             ]
+          },
+          "denoise": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denoise"
           },
           "fade_in": {
             "anyOf": [
@@ -8268,6 +8364,14 @@
             "title": "Asset",
             "type": "string"
           },
+          "audio_tracks": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Audio Tracks",
+            "type": "array"
+          },
           "brightness": {
             "title": "Brightness",
             "type": "number"
@@ -8289,6 +8393,11 @@
                 "type": "null"
               }
             ]
+          },
+          "denoise": {
+            "default": 0.0,
+            "title": "Denoise",
+            "type": "number"
           },
           "duration": {
             "title": "Duration",

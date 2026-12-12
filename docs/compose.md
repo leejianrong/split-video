@@ -44,6 +44,8 @@ split-video compose add-clip mix music.mp3 --track 3 --start 0
 split-video compose set mix 1 --track 3 --gain 0.4
 split-video compose set mix 1 --brightness 0.1 --saturation 1.2   # colour, main track
 split-video compose set mix 1 --fade-in 1 --fade-out 2             # picture and sound ramp at the clip's ends
+split-video compose set mix 1 --denoise 0.6                         # clean steady background noise from the clip's sound
+split-video compose set mix 1 --audio-tracks 2                     # play only audio stream 2 of the source (1,3 mixes 1 and 3; all = every stream)
 split-video compose show mix
 split-video compose render mix                                     # writes mix-render.mp4
 split-video compose crop mix 1 --aspect 9:16 --center-x 0.3       # vertical crop of a 16:9 clip (or --x --y --w --h)
@@ -319,3 +321,31 @@ above 0. Adding them made the file format version 6; a version 5 file loads as i
 version 6. A build that only knows version 5 ignores the fades and drops them on its next save. At render time the
 picture fades from and to black (an overlay's transparency, on its own track) and the sound ramps, with `fade` / `afade`
 over the clip's own span; on a jump cut the 20 ms join fade stays and the fade-in is applied on top.
+
+## Noise reduction and audio tracks
+
+Two per-clip sound options (SPL-162, SPL-163). Both are properties of a media clip, set with `compose set --denoise` /
+`--audio-tracks`, the `set_clip_properties` op, MCP `set_timeline_clip` (`denoise`, `audio_tracks`, `all_audio_tracks`),
+`POST /api/v1/compose/projects/{name}/clips/{clip_id}/properties` and the plan's clip fields, and both are saved on the
+clip only when set (file format version 8; a version 7 file loads as it is, a build that only knows version 7 drops them on
+its next save).
+
+**Noise reduction.** `denoise` is a strength from 0 to 1 and is off (0) by default. At render time the clip's sound goes
+through ffmpeg's `afftdn`, taking away up to `denoise * 40` dB of steady noise (fan, hiss, hum) below the recording's noise
+floor. The floor is measured, not guessed: `render.prepare` listens to the stretch of the recording the denoised clips use
+(at most 300 s, one ffmpeg pass per recording, 100 ms windows) and takes the level of the quietest tenth, so a recording
+with real pauses is cleaned to its own floor; when it cannot be measured, -50 dBFS is used. `prepare` is what the export
+and `preview-range` both start from, so a preview plays the same cleaned sound as the export. It is not a voice isolation
+model: it does not remove speech-like noise, and a recording with no pauses gets a floor that is too high.
+
+**Audio tracks.** A file can carry several audio streams (an OBS recording with game, microphone and music on separate
+tracks). `list_assets`, `compose assets --json`, `split-video library list --json`, `GET /api/v1/compose/assets` show each asset's
+`audio_tracks: [{index, codec, channels, language, title}]`; `index` counts the audio streams from 1. Assets scanned
+before this existed show `null` until `scan_library` / `split-video library scan` reads them again. A clip's `audio_tracks`
+is a list of those numbers; its sound is those streams mixed at unchanged levels. Without it (the default) the clip plays
+**all** streams mixed, which for a single-stream file is exactly what it always played; a file with several streams that
+used to play only its first now plays them all, so choose the track you want. A number the source does not have is
+`ops.clip.audio_track_unknown` when the asset table knows its streams, and an error at render time otherwise. Muting,
+`denoise`, `gain` and fades act on the mix the clip chose, and ducking or loudness (separate cards) work on the result.
+Tracks are chosen per clip, so a recording split into several clips can use a different track for each.
+

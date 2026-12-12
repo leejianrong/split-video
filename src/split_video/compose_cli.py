@@ -496,17 +496,33 @@ def set_cmd(
     fit: str | None = typer.Option(None, "--fit", help="letterbox, crop, or default (the export's fit)."),
     fade_in: float | None = typer.Option(None, "--fade-in", help="Seconds to fade in from black and silence, 0..10."),
     fade_out: float | None = typer.Option(None, "--fade-out", help="Seconds to fade out to black and silence, 0..10."),
+    denoise: float | None = typer.Option(
+        None, "--denoise", help="Noise reduction strength for this clip's sound, 0..1 (0 = off)."
+    ),
+    audio_tracks: str | None = typer.Option(
+        None,
+        "--audio-tracks",
+        help="Audio streams of the source to play, mixed: numbers from 1 as listed by `library`, e.g. 2 or 1,3; "
+        "'all' for every stream.",
+    ),
     base_revision: int | None = _BaseRevision,
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
-    """Set a clip's volume, placement, colour adjustment, fades or canvas fit."""
+    """Set a clip's volume, noise reduction, audio tracks, placement, colour adjustment, fades or canvas fit."""
     values = {
         "gain": gain, "muted": mute, "x": x, "y": y, "scale": scale, "opacity": opacity,
         "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-        "fade_in": fade_in, "fade_out": fade_out,
+        "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise,
     }  # fmt: skip
-    changes = {k: v for k, v in values.items() if v is not None}
+    changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
+    if audio_tracks is not None:
+        try:
+            changes["audio_tracks"] = (
+                None if audio_tracks.strip().lower() == "all" else [int(n) for n in audio_tracks.split(",")]
+            )
+        except ValueError:
+            raise _fail(TimelineError("--audio-tracks takes stream numbers like 2 or 1,3, or 'all'"), as_json)
     if not changes:
         raise typer.BadParameter("pass at least one property, e.g. --gain or --opacity")
     root = root.resolve()

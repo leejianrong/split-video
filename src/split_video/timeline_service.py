@@ -253,12 +253,25 @@ def set_clip_properties(
     *,
     media: MediaStore | None = None,
     base_revision: int | None = None,
-    **properties: float | bool | dict[str, float] | None,
+    **properties: float | bool | dict[str, float] | list[int] | None,
 ) -> Project:
-    return edit(
-        store, name, lambda p: timeline_ops.set_clip_properties(p, clip_id, **properties), media,
-        base_revision=base_revision, label="Change clip",
-    )  # fmt: skip
+    def change(p: Project) -> Project:
+        streams = _audio_streams(media, p, clip_id) if "audio_tracks" in properties else None
+        return timeline_ops.set_clip_properties(p, clip_id, audio_streams=streams, **properties)
+
+    return edit(store, name, change, media, base_revision=base_revision, label="Change clip")
+
+
+def _audio_streams(media: MediaStore | None, project: Project, clip_id: str) -> int | None:
+    """How many audio streams the source of clip `clip_id` has, when the asset table knows (else None)."""
+    if media is None:
+        return None
+    clip = timeline_ops.find_clip_in(project, clip_id)
+    if clip.kind != "media" or not clip.asset:
+        return None
+    with assets.open_book(media) as book:
+        row = book.get(clip.asset)
+    return len(row.audio_tracks) or None if row is not None and row.audio_tracks else None
 
 
 def set_clip_crop(
@@ -793,6 +806,8 @@ def describe(
                         "transition_duration": timeline.ms(c.transition_duration),
                         "fade_in": timeline.ms(c.fade_in),
                         "fade_out": timeline.ms(c.fade_out),
+                        "denoise": c.denoise,
+                        "audio_tracks": list(c.audio_tracks),
                         "kind": c.kind,
                         "text": c.text,
                         "font_size": c.font_size,
