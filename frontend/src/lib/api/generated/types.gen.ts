@@ -726,6 +726,99 @@ export type CropBox = {
 };
 
 /**
+ * DeadSignalsOut
+ */
+export type DeadSignalsOut = {
+    /**
+     * Activity Max
+     */
+    activity_max: number | null;
+    /**
+     * Activity Mean
+     */
+    activity_mean: number | null;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Word Count
+     */
+    word_count: number | null;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number | null;
+};
+
+/**
+ * DeadSpanOut
+ */
+export type DeadSpanOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    signals: DeadSignalsOut;
+    /**
+     * Start
+     */
+    start: number;
+};
+
+/**
+ * DeadStretchesOut
+ *
+ * `dead_stretches.find_dead_stretches` (version 1); documented in docs/analysis.md.
+ */
+export type DeadStretchesOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Preset
+     */
+    preset: string;
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Spans
+     */
+    spans: Array<DeadSpanOut>;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * DetectRequest
  */
 export type DetectRequest = {
@@ -4322,6 +4415,73 @@ export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses = 
 };
 
 export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponse = GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses[keyof GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Preset
+         */
+        preset?: string;
+        /**
+         * Min Seconds
+         */
+        min_seconds?: number | null;
+        /**
+         * Max Words Per Minute
+         */
+        max_words_per_minute?: number | null;
+        /**
+         * Max Activity
+         */
+        max_activity?: number | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/dead-stretches';
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetError = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeadStretchesOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponse = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses];
 
 export type GetFrameApiV1AssetsAssetIdFrameGetData = {
     body?: never;

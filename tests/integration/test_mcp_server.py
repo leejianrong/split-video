@@ -60,6 +60,7 @@ async def test_exposes_the_documented_tools(root):
         "timeline_index",
         "media_report",
         "suggest_highlights",
+        "find_dead_stretches",
         "get_highlight_reviews",
         "review_highlight",
         "make_short",

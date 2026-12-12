@@ -34,6 +34,7 @@ from split_video.editor.compose import make_media_router as make_compose_media_r
 from split_video.editor.compose import make_router as make_compose_router
 from split_video.editor.contact_sheet import make_router as make_contact_sheet_router
 from split_video.editor.context import RequestContext, make_context_dependency
+from split_video.editor.dead_stretches import make_router as make_dead_stretches_router
 from split_video.editor.errors import (
     ERROR_RESPONSE,
     ApiError,
@@ -548,6 +549,7 @@ def create_app(
     app.include_router(make_time_index_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_media_report_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_highlights_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_range_router(provider, jobs), prefix=API_PREFIX, **guard)
