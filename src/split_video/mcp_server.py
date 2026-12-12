@@ -62,6 +62,7 @@ from split_video import (
     render_queue,
     scenes,
     search,
+    secret_scan,
     sections,
     speech_cleanup,
     time_index,
@@ -1348,6 +1349,38 @@ def create_server(
         elif clear_chapters:
             changes["chapters"] = None
         return await run(publish_metadata.set_metadata, media, asset, changes, base_revision=base_revision)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_secret_findings(asset: str, status: str | None = None) -> dict[str, Any]:
+        """The secrets found in the library asset `asset` (by scan_secrets), stored in a sidecar beside the video:
+        `{version, revision, asset, sources, findings [{id, source, kind, label, start, end, earliest_start,
+        frame_time, line, preview, length, fingerprint, status}]}`. `source` is "screen" or "speech"; `preview` is
+        masked (the secret itself is never stored or returned); `status` is flagged, confirmed or dismissed, and the
+        `status` argument filters. `sources` says what the last scan did per source (scanned, no_ocr, no_transcript).
+        `revision` is what the write tools' `base_revision` takes. Empty and revision 0 before a scan. A tool error
+        for an unknown asset."""
+        return await run(secret_scan.load, media, asset, status=status)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def scan_secrets(
+        asset: str, sources: list[str] | None = None, base_revision: int | None = None
+    ) -> dict[str, Any]:
+        """Scan the stored on-screen text (run ocr first) and transcript for secret-shaped text: key and token
+        formats, private key headers, key-like names assigned a long random value, spoken character runs. `sources`
+        limits it to "screen" and/or "speech". Hits are merged into the stored findings (review decisions of findings
+        still detected are kept) and the new document is returned. This lowers the risk of publishing a secret and
+        does not remove it: look at each finding with get_frame, then review_secrets. `base_revision` guards the
+        write (stale: revision_conflict)."""
+        return await run(secret_scan.scan, media, asset, sources, base_revision=base_revision)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def review_secrets(
+        asset: str, ids: list[str], status: str, base_revision: int | None = None
+    ) -> dict[str, Any]:
+        """Record the decision for the findings `ids` of get_secret_findings: `confirmed` (a real secret, to redact),
+        `dismissed` (a false alarm) or `flagged` (undecided). All or nothing. `base_revision` guards the write (stale:
+        revision_conflict). Returns the new document."""
+        return await run(secret_scan.review, media, asset, ids, status, base_revision=base_revision)
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def review_highlight(

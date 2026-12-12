@@ -3454,32 +3454,6 @@ export type ReviewEntryOut = {
 };
 
 /**
- * ReviewIn
- */
-export type ReviewIn = {
-    /**
-     * Adjusted End
-     */
-    adjusted_end?: number | null;
-    /**
-     * Adjusted Start
-     */
-    adjusted_start?: number | null;
-    /**
-     * End
-     */
-    end: number;
-    /**
-     * Start
-     */
-    start: number;
-    /**
-     * State
-     */
-    state: 'accepted' | 'dismissed' | 'pending' | null;
-};
-
-/**
  * ReviewsOut
  *
  * `highlight_review.load`: the reviews of an asset's suggestions, by suggestion `key` (`h_<start ms>_<end ms>`).
@@ -3539,6 +3513,16 @@ export type RevisionConflictOut = {
      * Message
      */
     message: string;
+};
+
+/**
+ * ScanIn
+ */
+export type ScanIn = {
+    /**
+     * Sources
+     */
+    sources?: Array<string> | null;
 };
 
 /**
@@ -3758,6 +3742,94 @@ export type SearchRangeOut = {
      * Start
      */
     start: number;
+};
+
+/**
+ * SecretFindingOut
+ */
+export type SecretFindingOut = {
+    /**
+     * Earliest Start
+     */
+    earliest_start: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Fingerprint
+     */
+    fingerprint: string;
+    /**
+     * Frame Time
+     */
+    frame_time: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Length
+     */
+    length: number;
+    /**
+     * Line
+     */
+    line: number | null;
+    /**
+     * Preview
+     */
+    preview: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * SecretFindingsOut
+ *
+ * `secret_scan.load` (version 1); documented in docs/secret-scan.md.
+ */
+export type SecretFindingsOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Findings
+     */
+    findings: Array<SecretFindingOut>;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Sources
+     */
+    sources: {
+        [key: string]: string;
+    };
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -4997,6 +5069,46 @@ export type SplitVideoEditorComposeClipOut = {
     y: number;
 };
 
+/**
+ * ReviewIn
+ */
+export type SplitVideoEditorHighlightsReviewIn = {
+    /**
+     * Adjusted End
+     */
+    adjusted_end?: number | null;
+    /**
+     * Adjusted Start
+     */
+    adjusted_start?: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * State
+     */
+    state: 'accepted' | 'dismissed' | 'pending' | null;
+};
+
+/**
+ * ReviewIn
+ */
+export type SplitVideoEditorSecretsReviewIn = {
+    /**
+     * Ids
+     */
+    ids: Array<string>;
+    /**
+     * Status
+     */
+    status: string;
+};
+
 export type AnalyzeApiV1AnalyzePostData = {
     body?: never;
     path?: never;
@@ -5778,7 +5890,7 @@ export type GetHighlightReviewsApiV1AssetsAssetIdHighlightReviewsGetResponses = 
 export type GetHighlightReviewsApiV1AssetsAssetIdHighlightReviewsGetResponse = GetHighlightReviewsApiV1AssetsAssetIdHighlightReviewsGetResponses[keyof GetHighlightReviewsApiV1AssetsAssetIdHighlightReviewsGetResponses];
 
 export type PutHighlightReviewApiV1AssetsAssetIdHighlightReviewsKeyPutData = {
-    body: ReviewIn;
+    body: SplitVideoEditorHighlightsReviewIn;
     headers?: {
         /**
          * If-Match
@@ -6714,6 +6826,164 @@ export type SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses = {
 };
 
 export type SearchVisualApiV1AssetsAssetIdSearchVisualGetResponse = SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses[keyof SearchVisualApiV1AssetsAssetIdSearchVisualGetResponses];
+
+export type GetSecretsApiV1AssetsAssetIdSecretsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Status
+         */
+        status?: string | null;
+    };
+    url: '/api/v1/assets/{asset_id}/secrets';
+};
+
+export type GetSecretsApiV1AssetsAssetIdSecretsGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetSecretsApiV1AssetsAssetIdSecretsGetError = GetSecretsApiV1AssetsAssetIdSecretsGetErrors[keyof GetSecretsApiV1AssetsAssetIdSecretsGetErrors];
+
+export type GetSecretsApiV1AssetsAssetIdSecretsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretFindingsOut;
+};
+
+export type GetSecretsApiV1AssetsAssetIdSecretsGetResponse = GetSecretsApiV1AssetsAssetIdSecretsGetResponses[keyof GetSecretsApiV1AssetsAssetIdSecretsGetResponses];
+
+export type ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostData = {
+    body: SplitVideoEditorSecretsReviewIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/secrets/review';
+};
+
+export type ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostError = ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostErrors[keyof ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostErrors];
+
+export type ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretFindingsOut;
+};
+
+export type ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostResponse = ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostResponses[keyof ReviewSecretsApiV1AssetsAssetIdSecretsReviewPostResponses];
+
+export type ScanSecretsApiV1AssetsAssetIdSecretsScanPostData = {
+    /**
+     * Body
+     */
+    body?: ScanIn | null;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/secrets/scan';
+};
+
+export type ScanSecretsApiV1AssetsAssetIdSecretsScanPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ScanSecretsApiV1AssetsAssetIdSecretsScanPostError = ScanSecretsApiV1AssetsAssetIdSecretsScanPostErrors[keyof ScanSecretsApiV1AssetsAssetIdSecretsScanPostErrors];
+
+export type ScanSecretsApiV1AssetsAssetIdSecretsScanPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SecretFindingsOut;
+};
+
+export type ScanSecretsApiV1AssetsAssetIdSecretsScanPostResponse = ScanSecretsApiV1AssetsAssetIdSecretsScanPostResponses[keyof ScanSecretsApiV1AssetsAssetIdSecretsScanPostResponses];
 
 export type GetSectionsApiV1AssetsAssetIdSectionsGetData = {
     body?: never;
