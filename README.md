@@ -70,6 +70,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/edit-plan.md](docs/edit-plan.md), [docs/edit-ops.md](docs/edit-ops.md) | Edit plan and edit operation formats |
 | [docs/highlights.md](docs/highlights.md), [docs/media-report.md](docs/media-report.md), [docs/time-index.md](docs/time-index.md) | Highlight scoring, media report and time index formats |
 | [docs/render-queue.md](docs/render-queue.md), [docs/tool-response-caps.md](docs/tool-response-caps.md) | Render queue, tool response size limits |
+| [docs/agent-workflow.md](docs/agent-workflow.md) | Long recording to long-form cut and shorts, step by step for an agent |
 | [docs/e2e-agent-test.md](docs/e2e-agent-test.md) | The end-to-end agent test |
 | [docs/ux-spec.md](docs/ux-spec.md) | UX spec for the unified editor (design contract for M3) |
 | [docs/adr/](docs/adr/), [docs/decisions/](docs/decisions/) | Architecture decisions and design notes |
