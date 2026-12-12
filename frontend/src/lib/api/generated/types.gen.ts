@@ -2715,6 +2715,10 @@ export type ProjectOut = {
     duration: number;
     history?: HistoryOut | null;
     /**
+     * Loudness
+     */
+    loudness?: number | null;
+    /**
      * Name
      */
     name: string;
@@ -2787,6 +2791,10 @@ export type PropertiesRequest = {
      */
     contrast?: number | null;
     crop?: CropBox | null;
+    /**
+     * Duck
+     */
+    duck?: number | null;
     /**
      * Fade In
      */
@@ -3455,6 +3463,12 @@ export type RenderStatusOut = {
      * Height
      */
     height?: number | null;
+    /**
+     * Loudness
+     */
+    loudness?: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Name
      */
@@ -5118,6 +5132,10 @@ export type SplitVideoEditorComposeClipOut = {
      */
     contrast: number;
     crop?: CropBox | null;
+    /**
+     * Duck
+     */
+    duck?: number;
     /**
      * Duration
      */

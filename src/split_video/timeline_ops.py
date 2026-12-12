@@ -47,7 +47,8 @@ class RuleViolation(TimelineError):
     `crossfade_room`, `start_negative`, `overlap`, `magnetic_start`, `free_index`, `index_range`,
     `move_on_free`, `crossfade_free_track`, `text_target`, `not_text_clip`, `last_video_track`,
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
-    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`."""
+    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`,
+    `duck_not_applicable`, `loudness_range`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -365,7 +366,11 @@ CLIP_PROPERTY_RANGES: dict[str, tuple[float, float]] = {
     "saturation": (0.0, 3.0),
     "fade_in": (0.0, 10.0),
     "fade_out": (0.0, 10.0),
+    "duck": (0.0, 18.0),
 }
+
+# The integrated loudness (LUFS) a project may be normalised to: from very quiet to the loudest anyone masters to.
+LOUDNESS_RANGE = (-40.0, -5.0)
 
 
 # --- crop (SPL-51) -----------------------------------------------------------
@@ -525,6 +530,8 @@ def set_clip_properties(
         fade_in, fade_out = changes.get("fade_in", clip.fade_in), changes.get("fade_out", clip.fade_out)
         if fade_in or fade_out:  # clearing the fades of a title (a "reset") is not an error
             check_fades(clip, fade_in, fade_out)
+    if changes.get("duck") and track.clips[i].kind != "media":
+        raise RuleViolation("duck_not_applicable", "only a media clip has sound to duck; a title is silent")
     clips = list(track.clips)
     clips[i] = replace(clips[i], **changes)
     return _with_clips(project, track, clips)
@@ -680,6 +687,16 @@ def set_canvas(project: Project, ratio: str) -> Project:
     if ratio not in CANVASES:
         raise TimelineError(f"unknown canvas {ratio!r}; valid canvases: {', '.join(CANVASES)}")
     return replace(project, canvas=ratio)
+
+
+def set_loudness(project: Project, target: float | None) -> Project:
+    """Set the integrated loudness (LUFS) the render normalises the mix to, or None to leave the levels as mixed."""
+    if target is not None:
+        low, high = LOUDNESS_RANGE
+        if isinstance(target, bool) or not isinstance(target, (int, float)) or not low <= target <= high:
+            raise RuleViolation("loudness_range", f"the loudness target must be between {low:g} and {high:g} LUFS")
+        target = float(target)
+    return replace(project, loudness=target)
 
 
 def _main_id(project: Project) -> str | None:

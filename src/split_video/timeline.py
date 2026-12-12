@@ -68,7 +68,12 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # and trim (see `redactions.py`). Version 6 files have none, so `_v6_to_v7` only stamps the version. A build that only
 # knows version 6 ignores `redactions` and drops them when it saves, which UN-HIDES the content: do not open a project
 # with redactions in an older build.
-FORMAT_VERSION = 7
+#
+# Version 8 (loudness and ducking, SPL-90): the project's optional `loudness` (the integrated loudness in LUFS the
+# export is normalised to), and a media clip's optional `duck` (dB the clip's sound is lowered by while the main
+# track speaks), each written only when set. Version 7 files have neither, so `_v7_to_v8` only stamps the version. A
+# build that only knows version 7 ignores both and drops them when it saves.
+FORMAT_VERSION = 8
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -107,6 +112,8 @@ class Clip:
     # makes the clip shorter than that is handled at render time (`fades`).
     fade_in: float = 0.0
     fade_out: float = 0.0
+    # Ducking (SPL-90): dB this clip's sound is lowered by while the main track's sound is loud (speech). 0 = off.
+    duck: float = 0.0
     # Overlay placement for clips on upper video tracks: where the clip's
     # centre sits as a fraction of the frame, its width as a fraction of the
     # frame width (1.0 = full width), and how opaque it is. The main track's
@@ -228,6 +235,8 @@ class Project:
     canvas: str | None = None
     chapters: tuple[Chapter, ...] = ()
     redactions: tuple[Redaction, ...] = ()
+    # The integrated loudness (LUFS) the render normalises the whole mix to; None leaves the levels as mixed.
+    loudness: float | None = None
 
     @property
     def canvas_ratio(self) -> str:
@@ -315,6 +324,7 @@ def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
         **({"canvas": project.canvas} if project.canvas else {}),
+        **({"loudness": project.loudness} if project.loudness is not None else {}),
         **(
             {"chapters": [{"id": c.id, "title": c.title, "asset": c.asset, "at": c.at} for c in project.chapters]}
             if project.chapters
@@ -344,6 +354,7 @@ def to_dict(project: Project) -> dict[str, Any]:
                         "transition_duration": c.transition_duration,
                         **({"fade_in": c.fade_in} if c.fade_in else {}),
                         **({"fade_out": c.fade_out} if c.fade_out else {}),
+                        **({"duck": c.duck} if c.duck else {}),
                         "x": c.x,
                         "y": c.y,
                         "scale": c.scale,
@@ -412,6 +423,7 @@ MIGRATIONS = {
     4: lambda data: dict(data),
     5: lambda data: dict(data),
     6: lambda data: dict(data),
+    7: lambda data: dict(data),
 }
 
 
@@ -448,6 +460,7 @@ def from_dict(data: dict[str, Any]) -> Project:
                 transition_duration=float(c.get("transition_duration", 0.0)),
                 fade_in=float(c.get("fade_in", 0.0)),
                 fade_out=float(c.get("fade_out", 0.0)),
+                duck=float(c.get("duck", 0.0)),
                 x=float(c.get("x", 0.5)),
                 y=float(c.get("y", 0.5)),
                 scale=float(c.get("scale", 1.0)),
@@ -486,8 +499,15 @@ def from_dict(data: dict[str, Any]) -> Project:
         Chapter(id=str(c["id"]), title=str(c["title"]), asset=str(c["asset"]), at=float(c["at"]))
         for c in data.get("chapters", [])
     )
+    loudness = data.get("loudness")
     redactions = tuple(_redaction_from_dict(r) for r in data.get("redactions", []))
-    return Project(tracks=tuple(tracks), canvas=canvas, chapters=chapters, redactions=redactions)
+    return Project(
+        tracks=tuple(tracks),
+        canvas=canvas,
+        chapters=chapters,
+        redactions=redactions,
+        loudness=None if loudness is None else float(loudness),
+    )
 
 
 class ProjectNotFoundError(TimelineError):

@@ -44,6 +44,8 @@ split-video compose add-clip mix music.mp3 --track 3 --start 0
 split-video compose set mix 1 --track 3 --gain 0.4
 split-video compose set mix 1 --brightness 0.1 --saturation 1.2   # colour, main track
 split-video compose set mix 1 --fade-in 1 --fade-out 2             # picture and sound ramp at the clip's ends
+split-video compose set mix 1 --track 3 --duck 12                  # music dips about 12 dB under the main track's speech
+split-video compose set-loudness mix --target -16                  # normalise the export to -16 LUFS (--target off removes it)
 split-video compose show mix
 split-video compose render mix                                     # writes mix-render.mp4
 split-video compose crop mix 1 --aspect 9:16 --center-x 0.3       # vertical crop of a 16:9 clip (or --x --y --w --h)
@@ -319,3 +321,31 @@ above 0. Adding them made the file format version 6; a version 5 file loads as i
 version 6. A build that only knows version 5 ignores the fades and drops them on its next save. At render time the
 picture fades from and to black (an overlay's transparency, on its own track) and the sound ramps, with `fade` / `afade`
 over the clip's own span; on a jump cut the 20 ms join fade stays and the fade-in is applied on top.
+
+## Loudness and ducking
+
+Two audio finishers (SPL-90), both off until asked for.
+
+**Loudness target.** `compose set-loudness <project> --target -16` (or the `set_loudness` op with `target`, through
+`apply-ops`, `POST /api/v1/compose/projects/{name}/ops` and the MCP `apply_ops`) normalises the sound of every
+export of the project to that integrated loudness in LUFS (-14 is what streaming services play at, -16 podcasts, -23
+broadcast; the range is -40 to -5, `--target off` or `null` removes it). It is saved in the project file as an optional
+`loudness`, written only when set. The render measures the finished mix in a first, sound-only ffmpeg pass (`loudnorm`,
+EBU R128) and applies the one fixed gain that reaches the target in the second, with a true-peak ceiling of -1.5 dBTP;
+material that cannot reach it by gain alone (peaks, a wide loudness range) falls back to `loudnorm`'s dynamic mode.
+The result of the render (CLI `--json`, job result, MCP) carries `loudness: {target, measured, true_peak}` (the mix
+before normalising, `null` when it was silent). A silent mix is left as it is with the warning `render.loudness_silent`.
+The target applies to `render` and the timeline export; a `preview-range` clip and the per-segment files of a split
+export are not normalised. `show` returns `loudness` next to `canvas`.
+
+**Ducking.** `compose set <project> <clip> --duck 12` (op `set_clip_properties`, MCP `set_timeline_clip`, the plan's clip
+field `duck`) lowers a clip's sound by about that many dB (0 to 18, 0 = off) while the main track's sound is loud, and
+lets it come back (30 ms attack, 400 ms release) when it stops. It is meant for music on an audio or overlay track under
+speech on the main track; on the main track itself it does nothing. The depth is approximate: it is a compressor
+(`sidechaincompress`, keyed by the main track's peaks) whose ratio is picked for speech peaking about 15 dB below full
+scale, so louder speech ducks a little deeper. Preview ranges render it; loudness and ducking are part of the same render
+graph as everything else, so they are measured by `tests/integration/test_audio_loudness_render.py` with generated tones
+and noise (ebur128 for the target, a band filter for the music under speech).
+
+File format version 7 holds both (`loudness` on the project, `duck` on a clip); a version 6 file loads as it is and is
+written back as version 7, and a build that only knows version 6 ignores them and drops them on its next save.
