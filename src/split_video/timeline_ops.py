@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import replace
 
 from split_video.timeline import (
@@ -46,7 +47,7 @@ class RuleViolation(TimelineError):
     `crossfade_room`, `start_negative`, `overlap`, `magnetic_start`, `free_index`, `index_range`,
     `move_on_free`, `crossfade_free_track`, `text_target`, `not_text_clip`, `last_video_track`,
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
-    `main_track_hidden`, `split_point`, `split_in_fade`."""
+    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -244,6 +245,72 @@ def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip
     if abs(find_track(new, track.id).end - track.end) > 1e-6:
         raise RuleViolation("split_in_fade", f"the cut at {at:g}s falls inside a crossfade; cut before or after it")
     return new, find_clip_in(new, right.id)
+
+
+def remove_source_ranges(
+    project: Project,
+    track_id: str,
+    asset: str,
+    ranges: list[tuple[float, float]],
+    asset_of: Callable[[Clip], str] = lambda c: c.asset,
+    make_id: Callable[[], str] = new_id,
+) -> tuple[Project, list[dict[str, float | str]], list[dict[str, float | str]]]:
+    """Cut the source seconds in `ranges` (`(lo, hi)` pairs) out of every media clip of `asset` on the magnetic track
+    `track_id`, splitting clips as needed and closing the gaps (the track is re-laid out back to back). A clip keeps
+    its id for the first piece that is left; the other pieces are new clips (plain cuts, no export name) with the
+    clip's properties. A clip wholly inside a range is removed. A leftover piece shorter than `MIN_CLIP` is dropped
+    too (the editor cannot hold it). One edit: all clips are rewritten at once.
+
+    Returns `(project, removed, dropped)`: `removed` lists `{clip, start, end}` (source seconds taken out of that clip
+    by the ranges) and `dropped` the slivers `{clip, start, end}` that went with them."""
+    track = find_track(project, track_id)
+    if not track.magnetic:
+        raise RuleViolation("cut_needs_magnetic", f"track {track.id} places clips by start time; cut on the main track")
+    cuts: list[list[float]] = []
+    for lo, hi in sorted(ranges):
+        if cuts and lo <= cuts[-1][1]:
+            cuts[-1][1] = max(cuts[-1][1], hi)
+        else:
+            cuts.append([lo, hi])
+    removed: list[dict[str, float | str]] = []
+    dropped: list[dict[str, float | str]] = []
+    clips: list[Clip] = []
+    for clip in track.clips:
+        if clip.kind != "media" or asset_of(clip) != asset:
+            clips.append(clip)
+            continue
+        pieces: list[tuple[float, float]] = []
+        cursor = clip.in_point
+        touched = False
+        for lo, hi in cuts:
+            lo, hi = max(lo, clip.in_point), min(hi, clip.out_point)
+            if hi - lo <= 1e-9:
+                continue
+            touched = True
+            removed.append({"clip": clip.id, "start": lo, "end": hi})
+            if lo > cursor:
+                pieces.append((cursor, lo))
+            cursor = max(cursor, hi)
+        if not touched:
+            clips.append(clip)
+            continue
+        if cursor < clip.out_point:
+            pieces.append((cursor, clip.out_point))
+        for a, b in pieces:
+            if b - a < MIN_CLIP - 1e-9:
+                dropped.append({"clip": clip.id, "start": a, "end": b})
+        kept = [(a, b) for a, b in pieces if b - a >= MIN_CLIP - 1e-9]
+        for n, (a, b) in enumerate(kept):
+            if n == 0:
+                clips.append(replace(clip, in_point=a, out_point=b))
+            else:
+                clips.append(
+                    replace(
+                        clip, id=make_id(), in_point=a, out_point=b, transition="cut", transition_duration=0.0,
+                        export_name=None,
+                    )
+                )  # fmt: skip
+    return _with_clips(project, track, clips), removed, dropped
 
 
 def set_transition(project: Project, clip_id: str, transition: str, duration: float = 0.0) -> Project:

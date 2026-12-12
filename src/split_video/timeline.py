@@ -49,7 +49,13 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # the export's fit) is written only when set, and the main track now honours `x`, `y`, `scale` and `opacity`. Those
 # four were stored on every clip but ignored on the main track, so `_v3_to_v4` resets them there to the neutral values:
 # a file never starts drawing differently because of numbers nobody could see take effect.
-FORMAT_VERSION = 4
+#
+# Version 5 (chapters, SPL-153): the project's optional `chapters`, `{id, title, asset, at}` each, written only when
+# there are some. A chapter is anchored to a moment of a recording (`asset`, `at` seconds into it), not to a time on
+# the timeline, so it follows its content through every cut, move and trim (see `chapters.py`). Version 4 files have
+# none, so `_v4_to_v5` only stamps the version. A build that only knows version 4 ignores `chapters` and drops them
+# when it saves.
+FORMAT_VERSION = 5
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -160,6 +166,17 @@ class Track:
 
 
 @dataclass(frozen=True)
+class Chapter:
+    """A titled point in the finished video, anchored to a moment of a recording: `at` seconds into `asset`. Where it
+    falls on the timeline is worked out from the clips (`chapters.resolve`), so editing the clips re-times it."""
+
+    id: str
+    title: str
+    asset: str
+    at: float
+
+
+@dataclass(frozen=True)
 class Project:
     tracks: tuple[Track, ...] = field(default_factory=tuple)
     # The stored revision this value was loaded at or saved as (0 for a project never saved). Stamped
@@ -169,6 +186,7 @@ class Project:
     # The output ratio chosen for the project (a key of `CANVASES`); None until one is chosen. Renders and previews
     # without an explicit preset or size use its preset; with None they keep the first clip's size.
     canvas: str | None = None
+    chapters: tuple[Chapter, ...] = ()
 
     @property
     def canvas_ratio(self) -> str:
@@ -230,6 +248,11 @@ def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
         **({"canvas": project.canvas} if project.canvas else {}),
+        **(
+            {"chapters": [{"id": c.id, "title": c.title, "asset": c.asset, "at": c.at} for c in project.chapters]}
+            if project.chapters
+            else {}
+        ),
         "tracks": [
             {
                 "id": t.id,
@@ -312,7 +335,7 @@ def _v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
 
 # One step per version: MIGRATIONS[n] turns a version n file into a version n + 1 one. Version 1 to 2 changes no key
 # the model reads (the clips' missing `asset` is filled by `assets.link_project`), so it only stamps the version.
-MIGRATIONS = {1: lambda data: dict(data), 2: _v2_to_v3, 3: _v3_to_v4}
+MIGRATIONS = {1: lambda data: dict(data), 2: _v2_to_v3, 3: _v3_to_v4, 4: lambda data: dict(data)}
 
 
 def migrate(data: dict[str, Any]) -> dict[str, Any]:
@@ -380,7 +403,11 @@ def from_dict(data: dict[str, Any]) -> Project:
     canvas = data.get("canvas")
     if canvas is not None and canvas not in CANVASES:
         raise ValueError(f"unknown canvas {canvas!r}")
-    return Project(tracks=tuple(tracks), canvas=canvas)
+    chapters = tuple(
+        Chapter(id=str(c["id"]), title=str(c["title"]), asset=str(c["asset"]), at=float(c["at"]))
+        for c in data.get("chapters", [])
+    )
+    return Project(tracks=tuple(tracks), canvas=canvas, chapters=chapters)
 
 
 class ProjectNotFoundError(TimelineError):
