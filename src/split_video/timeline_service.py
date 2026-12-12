@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, chapters, silence_cut, timeline, timeline_ops, transcript_cut
+from split_video import assets, captions, chapters, redactions, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -721,6 +721,7 @@ def describe(
         "duration": timeline.ms(project.duration),
         "canvas": canvas_view(project, rows),
         "chapters": [r.to_dict() for r in chapters.resolve(project)],
+        "redactions": [redactions.to_dict(r) for r in project.redactions],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
             {

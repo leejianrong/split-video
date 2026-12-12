@@ -14,7 +14,10 @@ The picture is built bottom-up on a black canvas as long as the project:
    pixels, before it is scaled to fit the frame or overlaid; it then fits like any other clip.
    Clips with a colour adjustment get ffmpeg's `eq` filter (brightness,
    contrast, saturation), before padding or overlaying.
-5. Audio: each clip's sound (the main track's already joined) gets its gain
+5. Redactions (`redactions.py`): a blur or box over a region of a clip's picture is drawn on the clip's own frame,
+   before it is cropped or fitted, for the time the redaction overlaps the clip; a mute or bleep acts on the finished
+   mix. They are anchored to the recording, so every clip of it is covered.
+6. Audio: each clip's sound (the main track's already joined) gets its gain
    (muted clips contribute silence), is delayed to its start time, and all of
    it is summed with `amix` at unchanged levels.
 
@@ -35,7 +38,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Any
 
-from split_video import assets, presets, timeline_ops, transcribe
+from split_video import assets, presets, redactions, timeline_ops, transcribe
 from split_video import captions as captions_module
 from split_video.ffmpeg import ExtractError, MediaInfo, StallWatchdog, _require_binary, stall_seconds, stop_on_cancel
 from split_video.jobs import CancelToken
@@ -209,6 +212,66 @@ def is_jump_cut(before: Clip, after: Clip) -> bool:
     )
 
 
+BLEEP_HZ = 1000
+BLEEP_GAIN = 2.0  # the sine source peaks at 0.125, so the bleep peaks at 0.25 (about -12 dBFS)
+BLUR_MIN_BLOCK = 10  # pixels: a blurred region is pixelated into blocks at least this big, then smoothed
+
+
+def _region_px(region: tuple[float, float, float, float], info: MediaInfo) -> tuple[int, int, int, int]:
+    """A redaction region (fractions of the source frame) as even pixel `x, y, w, h` inside the frame."""
+    iw, ih = (info.width or 0) // 2 * 2, (info.height or 0) // 2 * 2
+    x, y, w, h = region
+    px, py = min(int(iw * x) // 2 * 2, max(0, iw - 2)), min(int(ih * y) // 2 * 2, max(0, ih - 2))
+    pw = max(2, min(_even(iw * w + (iw * x - px)), iw - px))
+    ph = max(2, min(_even(ih * h + (ih * y - py)), ih - py))
+    return px, py, pw, ph
+
+
+def _redacted_head(
+    project: Project, clip: Clip, info: MediaInfo, head: str, tag: str, offset: float, parts: list[str]
+) -> str:
+    """The start of a clip's picture chain with its blurs and boxes drawn in. `head` is the chain so far (the input,
+    `setpts`, `fps`); `offset` is where the clip's own time 0 is in the timestamps the filters see (0 on the main
+    track, the clip's start for an overlay). Helper graph parts (the blurred copies) are appended to `parts`; the
+    returned text continues the chain."""
+    current = head
+    for k, w in enumerate(redactions.windows(project, clip)):
+        r = w.redaction
+        if r.region is None or not info.width or not info.height:
+            continue
+        x, y, pw, ph = _region_px(r.region, info)
+        on = f"enable='between(t,{offset + w.start:.3f},{offset + w.end:.3f})'"
+        if r.kind == "box":
+            current += f",drawbox=x={x}:y={y}:w={pw}:h={ph}:color=black:t=fill:{on}"
+            continue
+        block = max(BLUR_MIN_BLOCK, min(pw, ph) // 3)
+        small = f"scale={max(2, pw // block)}:{max(2, ph // block)}:flags=area"
+        parts.append(f"{current},split=2[{tag}a{k}][{tag}b{k}]")
+        parts.append(f"[{tag}b{k}]crop={pw}:{ph}:{x}:{y},{small},scale={pw}:{ph}:flags=bicubic,boxblur=4:2[{tag}c{k}]")
+        current = f"[{tag}a{k}][{tag}c{k}]overlay={x}:{y}:{on}"
+    return current
+
+
+def _redacted_sound(project: Project, label: str, total: float, parts: list[str]) -> str:
+    """Silence or replace the finished mix `label` where the project's mute and bleep redactions say, and return the
+    label to use after them. Mute and bleep both silence what was there; a bleep adds a tone over it."""
+    spans = redactions.audio_spans(project)
+    silent = sorted([*spans.get("mute", []), *spans.get("bleep", [])])
+    if not silent:
+        return label
+    when = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in silent)
+    parts.append(f"[{label}]volume=0:enable='{when}'[asilenced]")
+    label = "asilenced"
+    if spans.get("bleep"):
+        tone = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in spans["bleep"])
+        parts.append(
+            f"sine=f={BLEEP_HZ}:r={AUDIO_RATE}:d={total:.3f},{_fmt_audio()},volume='{BLEEP_GAIN}*({tone})':eval=frame[atone]"
+        )
+        parts.append(f"[{label}][atone]amix=inputs=2:normalize=0:duration=first[abeeped]")
+        label = "abeeped"
+    return label
+
+
 def _main_chain(
     clips: list[Clip],
     first_input: int,
@@ -218,8 +281,9 @@ def _main_chain(
     fps: int,
     fit: str,
     audio: bool = True,
+    project: Project | None = None,
 ):
-    """Filter parts joining the main track's clips; returns (parts, vlabel, alabel)."""
+    """Filter parts joining the main track's clips; returns (parts, vlabel, alabel). `project` supplies the redactions."""
     parts: list[str] = []
     fade_in = {n for n in range(1, len(clips)) if is_jump_cut(clips[n - 1], clips[n])}
     fade_out = {n - 1 for n in fade_in}
@@ -227,7 +291,10 @@ def _main_chain(
         i = first_input + n
         crop, cw, ch = _crop(clip, infos[clip.source])
         fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
-        picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
+        head = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}"
+        if project is not None and project.redactions:
+            head = _redacted_head(project, clip, infos[clip.source], head, f"rm{n}", 0.0, parts)
+        picture = f"{head}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
         if _placed(clip):
             k = clip.scale
             sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
@@ -308,7 +375,7 @@ def build_plan(
 
     parts: list[str] = []
     if main_clips:
-        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio)
+        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio, project)
         parts += chain
     else:
         alabel = "asilent"
@@ -345,8 +412,11 @@ def build_plan(
             scaled = f"scale={w}:{box_h}:force_original_aspect_ratio=increase,crop={w}:{box_h}"
         else:
             scaled = f"scale={w}:-2"
+        head = f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}"
+        if project.redactions:
+            head = _redacted_head(project, clip, infos[clip.source], head, f"ro{n}", clip.start, parts)
         parts.append(
-            f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}{crop},{scaled}{_eq(clip)},"
+            f"{head}{crop},{scaled}{_eq(clip)},"
             f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
         )
         nxt = f"vo{n}"
@@ -376,6 +446,8 @@ def build_plan(
         sources = "".join(f"[{m}]" for m in mix)
         parts.append(f"{sources}amix=inputs={len(mix)}:normalize=0:duration=longest,alimiter=limit=0.95[amixed]")
         alabel = "amixed"
+    if audio and project.redactions:
+        alabel = _redacted_sound(project, alabel, total, parts)
 
     return Plan(ordered, ";".join(parts), vlabel, alabel if audio else "", width, height, fps)
 

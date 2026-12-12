@@ -114,6 +114,84 @@
       ],
       "type": "object"
     },
+    "add_redaction": {
+      "additionalProperties": false,
+      "description": "Hide a span of a recording in every render and preview: `blur` or `box` a `region` of the picture, or `mute` or `bleep` the sound (`redactions.add_redaction`). It is anchored to the recording (`asset`, `start` and `end` seconds into it), so it follows its content through cuts and moves. A mute or bleep silences everything heard in the span and removes its captions.",
+      "properties": {
+        "asset": {
+          "description": "The recording's asset id (`a_` + 16 hex digits, see list_assets).",
+          "pattern": "^a_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "end": {
+          "description": "Seconds into the recording where it ends; after `start`.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "description": "Id for the new redaction, so later ops in this batch can name it (letters, digits, `_`, `-`, `.`). Generated deterministically from the batch and this op's position when absent; the result reports it.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "kind": {
+          "description": "What to do.",
+          "enum": [
+            "blur",
+            "box",
+            "mute",
+            "bleep"
+          ],
+          "type": "string"
+        },
+        "op": {
+          "const": "add_redaction",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "region": {
+          "additionalProperties": false,
+          "description": "For `blur` and `box` (required) and not for `mute` or `bleep`: the part of the picture to hide, as fractions of the SOURCE frame with the origin at its top-left: x, y in 0..1, w and h at least 0.01, x+w and y+h at most 1. Applied before any crop, fit or scale of the clip.",
+          "properties": {
+            "h": {
+              "description": "Height (fraction of the source height).",
+              "type": "number"
+            },
+            "w": {
+              "description": "Width (fraction of the source width).",
+              "type": "number"
+            },
+            "x": {
+              "description": "Left edge (fraction of the source width).",
+              "type": "number"
+            },
+            "y": {
+              "description": "Top edge (fraction of the source height).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "type": "object"
+        },
+        "start": {
+          "description": "Seconds into the recording where the hidden span starts.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "asset",
+        "start",
+        "end",
+        "kind"
+      ],
+      "type": "object"
+    },
     "add_text_clip": {
       "additionalProperties": false,
       "description": "Add a title to an overlay video track (`timeline_service.add_text_clip`).",
@@ -460,6 +538,26 @@
       "required": [
         "op",
         "clip"
+      ],
+      "type": "object"
+    },
+    "remove_redaction": {
+      "additionalProperties": false,
+      "description": "Delete a redaction (`redactions.remove_redaction`).",
+      "properties": {
+        "op": {
+          "const": "remove_redaction",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "redaction": {
+          "description": "Id of the redaction (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "redaction"
       ],
       "type": "object"
     },
@@ -1169,6 +1267,12 @@
           },
           {
             "$ref": "#/$defs/remove_chapter"
+          },
+          {
+            "$ref": "#/$defs/add_redaction"
+          },
+          {
+            "$ref": "#/$defs/remove_redaction"
           }
         ]
       },

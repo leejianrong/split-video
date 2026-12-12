@@ -104,6 +104,7 @@ ENGINE = [
     "timeline.py",
     "timeline_ops.py",
     "chapters.py",
+    "redactions.py",
     "assets.py",
     "media_import.py",
     "library.py",
