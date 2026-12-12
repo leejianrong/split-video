@@ -114,8 +114,10 @@
           onclick={(e) => {
             e.preventDefault();
             document.getElementById(id)?.scrollIntoView();
-          }}>{label}</a
-        >{/each}
+          }}
+        >
+          {label}
+        </a>{/each}
     </nav>
   </header>
 
@@ -128,10 +130,9 @@
       {#each Object.entries(tokenGroups) as [group, names] (group)}
         <h3>{group}</h3>
         <table class="swatches">
-          <thead
-            ><tr><th scope="col">Swatch</th><th scope="col">Token</th><th scope="col">Value</th></tr
-            ></thead
-          >
+          <thead>
+            <tr><th scope="col">Swatch</th><th scope="col">Token</th><th scope="col">Value</th></tr>
+          </thead>
           <tbody>
             {#each names as token (token)}
               <tr>
@@ -161,11 +162,13 @@
       </p>
       <table class="matrix">
         <thead>
-          <tr
-            ><th scope="col">Variant</th>{#each sizes as s (s)}<th scope="col">{s}</th>{/each}<th
-              scope="col">disabled</th
-            ><th scope="col">with icon</th></tr
-          >
+          <tr>
+            <th scope="col">Variant</th>{#each sizes as s (s)}<th scope="col">{s}</th>{/each}<th
+              scope="col"
+            >
+              disabled
+            </th><th scope="col">with icon</th>
+          </tr>
         </thead>
         <tbody>
           {#each variants as variant (variant)}
@@ -323,20 +326,25 @@
               kind: 'success',
               message: 'Export finished: 4 files.',
               action: { label: 'Open folder', onclick: () => announce('Opened the folder') },
-            })}>Success with action</Button
+            })}
         >
+          Success with action
+        </Button>
         <Button
           onclick={() => toasts.show({ kind: 'warning', message: 'Preview is still preparing.' })}
-          >Warning</Button
         >
+          Warning
+        </Button>
         <Button
           variant="danger"
           onclick={() =>
             toasts.error('my-gig.mp4: out of disk space. Fix: free some space, then retry.', {
               label: 'Retry',
               onclick: () => {},
-            })}>Error (stays)</Button
+            })}
         >
+          Error (stays)
+        </Button>
         <Button variant="ghost" onclick={() => toasts.clear()}>Clear all</Button>
       </div>
       <p class="note">

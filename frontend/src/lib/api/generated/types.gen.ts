@@ -839,6 +839,62 @@ export type DetectResponse = {
 };
 
 /**
+ * DigestChunkOut
+ */
+export type DigestChunkOut = {
+    /**
+     * Activity
+     */
+    activity: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Words
+     */
+    words: number;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number;
+};
+
+/**
+ * DigestSignalsOut
+ */
+export type DigestSignalsOut = {
+    /**
+     * Activity
+     */
+    activity: boolean;
+    /**
+     * Silence
+     */
+    silence: boolean;
+};
+
+/**
  * EvidenceOut
  *
  * One piece of what a moment is made of: a hit of one source (the source's own fields come along: `segment` and
@@ -3548,7 +3604,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3559,6 +3619,52 @@ export type TranscribeStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * TranscriptDigestOut
+ *
+ * One page of the transcript digest (`transcript_digest.transcript_digest`).
+ */
+export type TranscriptDigestOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chunk Seconds
+     */
+    chunk_seconds: number;
+    /**
+     * Chunks
+     */
+    chunks: Array<DigestChunkOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    /**
+     * Notices
+     */
+    notices: Array<string>;
+    range: RangeBoundsOut;
+    signals: DigestSignalsOut;
+    /**
+     * Total Chunks
+     */
+    total_chunks: number;
+    /**
+     * Total Words
+     */
+    total_words: number;
 };
 
 /**
@@ -3599,6 +3705,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
@@ -5686,6 +5796,73 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 };
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Chunk Seconds
+         */
+        chunk_seconds?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Text Chars
+         */
+        text_chars?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/digest';
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetError = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TranscriptDigestOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponse = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses];
 
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;

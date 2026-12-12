@@ -63,6 +63,7 @@ from split_video import (
     timeline,
     timeline_service,
     transcribe,
+    transcript_digest,
     transcript_search,
 )
 from split_video import captions as captions_module
@@ -621,18 +622,26 @@ def create_server(
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def transcribe_asset(
-        asset: str, model: str = transcribe.DEFAULT_MODEL, language: str | None = None, force: bool = False
+        asset: str,
+        model: str | None = None,
+        language: str | None = None,
+        vocabulary: list[str] | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Transcribe the speech of the library asset with id `asset` (from list_assets) into words with start and end
         times, stored with the asset; read them with transcript_range and
         transcript_search (or get_transcript for the whole of a short one). Runs locally (faster-whisper on the CPU) and
-        before this returns: about 7 minutes per hour of audio on a 16-core CPU with the default `model` "base.en" (17 minutes
-        for 2.5 h; English; "small.en" is more careful and 3 times slower; "base" or "small" handle other languages,
-        with `language` a code like "fr", or unset to detect it). The first use downloads the model (140 MB) into the workspace. If a current
-        transcript from this model exists nothing is redone unless `force`. Returns `model`, `language`,
+        before this returns: about 10 minutes per hour of audio on a 16-core CPU with the default `model` "small.en" (English;
+        "base.en" is 5 times faster and less careful on technical words; "base" or "small" handle other languages, with
+        `language` a code like "fr", or unset to detect it). The first use downloads the model (464 MB for small.en)
+        into the workspace. Pass `vocabulary`, the names and terms the speaker uses (project, product and people
+        names, e.g. ["Kokoro", "OpenRouter"]): without it such words come out as near-misses. If a current
+        transcript exists nothing is redone unless `force`, or a `model` or a different `vocabulary` is given. Returns `model`, `language`,
         `duration`, `segments` and `words` (counts) and `made` (false when the stored one was current). Without the
         optional faster-whisper package a transcript that needs making is a tool error saying how to install it (a current stored one is returned, `made` false)."""
-        return await run(transcribe.transcribe, media, asset, model=model, language=language, force=force)
+        return await run(
+            transcribe.transcribe, media, asset, model=model, language=language, vocabulary=vocabulary, force=force
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_transcript(
@@ -682,6 +691,35 @@ def create_server(
             cursor=cursor,
             granularity=granularity,
             max_chars=max_chars,
+        )
+
+    @server.tool(name="transcript_digest", annotations=_READ_ONLY)
+    async def digest_transcript(
+        asset: str,
+        start: float | None = None,
+        end: float | None = None,
+        chunk_seconds: float | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        text_chars: int | None = None,
+    ) -> dict[str, Any]:
+        """Skim the whole transcript of the library asset `asset` in a few calls: fixed time windows (`chunk_seconds`,
+        default 60, 10 to 3600), each with `start`, `end`, `words`, `words_per_minute`, `silence_share` (0..1) and
+        `activity` (mean screen activity 0..1; both null when never computed, see `signals` and `notices`), the first
+        `text_chars` characters said (default 160) and `key_terms`. A page holds at most `limit` chunks (default 60,
+        max 200, about 28 KB): a 2 hour recording is two pages. While `next_cursor` is not null call again with the
+        same arguments plus `cursor`. It does not judge or summarise: read a chunk you care about with
+        transcript_range(start, end). Without a transcript this is a tool error: run transcribe_asset."""
+        return await run(
+            transcript_digest.transcript_digest,
+            media,
+            asset,
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
         )
 
     @server.tool(name="transcript_search", annotations=_READ_ONLY)

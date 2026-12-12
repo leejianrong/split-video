@@ -23,7 +23,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    - Music / applause / speech regions: `analyze_audio()` (takes the `video` PATH, e.g. "stream.mp4", not an asset id; about 30 s for 2.5 h; cached, so a repeat is instant).
    - Slide or screen changes: `analyze_scenes()`; text on screen: `ocr_asset()` (needs Tesseract).
 4. **Pick moments.** Start with `suggest_highlights()` (ranked, non-overlapping candidates with reasons and
-   `title_hint`; it only reads what is stored). Look up specific things with `transcript_search()` or `search_asset()`.
+   `title_hint`; it only reads what is stored). To skim the whole spoken content, page `transcript_digest()` (one entry
+   per minute: words, silence, activity, first words, key terms; two pages for 2 hours). Look up specific things with
+   `transcript_search()` or `search_asset()`.
    Check a candidate with `what_is_happening()` (everything known around one time), `transcript_range()` (the words of
    one span) or `get_contact_sheet()` / `get_frame()` (pictures). The tool proposes, you decide.
    To tighten a long recording, `find_dead_stretches()` returns the waits (little speech and a quiet screen for at
@@ -53,10 +55,10 @@ Take the asset id from `added` (or `list_assets()`). Then the cheap signals and 
 {"asset": "a_0123456789abcdef", "prepare": true}
 ```
 
-If the goal is speech-driven (a stream, a lecture), transcribe once (about 17 minutes for 2.5 h; the call blocks):
+If the goal is speech-driven (a stream, a lecture), transcribe once (about 10 minutes per hour with the default `small.en`; the call blocks). Pass `vocabulary` with the names the speaker uses (project, product and people names, read from the README or the recording title) or they come out as near-misses:
 
 ```call transcribe_asset
-{"asset": "a_0123456789abcdef"}
+{"asset": "a_0123456789abcdef", "vocabulary": ["Kokoro", "OpenRouter"]}
 ```
 
 Rank candidates. Ask for more than you need and drop the weak ones:
@@ -112,7 +114,7 @@ To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 
 - **One MCP result stays under 64 KB.** Tools that can return per-item data page it: `analyze_audio()` (`regions`, limit
   200, max 500), `get_transcript()` (`segments`, about 28 KB a page), `transcript_range()`, `transcript_search()`,
-  `search_asset()`, `get_ocr()`. `media_report()` and `timeline_index()` shrink themselves and say how in `notices`.
+  `transcript_digest()`, `search_asset()`, `get_ocr()`. `media_report()` and `timeline_index()` shrink themselves and say how in `notices`.
 - A paged result has `next_cursor`, `truncated` and `notices`. While `next_cursor` is not null, call again with the
   SAME arguments plus `cursor`. Each item appears exactly once. A cursor is refused (`request.invalid`) after the
   data was re-made: start over without it.
@@ -123,7 +125,7 @@ To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 
 | Step | 2.5 h recording | Note |
 | --- | --- | --- |
-| `transcribe_asset()` | about 17 min | Blocks. Needs the optional extra (`uv sync --extra transcribe`, or the Docker image built with `WITH_TRANSCRIPTION=1`); without it, making a transcript fails with `extra.transcription_missing` and nothing else breaks. Run it once; a current transcript is returned as is (`made` false), even without the extra. |
+| `transcribe_asset()` | about 10 min per hour | Blocks. Needs the optional extra (`uv sync --extra transcribe`, or the Docker image built with `WITH_TRANSCRIPTION=1`); without it, making a transcript fails with `extra.transcription_missing` and nothing else breaks. Run it once; a current transcript is returned as is (`made` false), even without the extra. |
 | `analyze_audio()` | about 30 s | Cached next to the video. |
 | `media_report()` with `prepare` | seconds to minutes | Loudness and silence are quick, audio classes take minutes. |
 | `prepare_asset()` | minutes per hour | Only for visual work. |
@@ -162,7 +164,7 @@ The full list is in `docs/errors.md`.
 
 ## Do not
 
-- Do not read a whole transcript (`get_transcript()` on hours is dozens of pages). Search, or read a range.
+- Do not read a whole transcript (`get_transcript()` on hours is dozens of pages). Skim it with `transcript_digest()`, search, or read a range.
 - Do not poll tightly. A render takes minutes: wait 10 to 30 seconds or more between `render_queue_status()` calls.
 - Do not apply a plan blind: always `dry_run` first. It writes nothing and returns the whole resulting timeline.
 - Do not do dozens of single edits for a reel: one `apply_plan()`.
