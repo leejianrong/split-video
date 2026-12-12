@@ -66,6 +66,7 @@ from split_video import (
     transcript_search,
 )
 from split_video import captions as captions_module
+from split_video import condensed_plan as condensed_engine
 from split_video import preview_range as preview_range_module
 from split_video.editor.cache import ClassificationCache
 from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out
@@ -1241,6 +1242,59 @@ def create_server(
         "message", "hint"}]}`: fix them all and call again. A stale `base_revision` is a revision_conflict error.
         Returns project, revision, action, clips, duration, per-track summary, warnings and plan_hash."""
         return await run(lambda: edit_plan.apply_plan(media, store, plan, dry_run=dry_run, base_revision=base_revision))
+
+    @server.tool(annotations=_REPLACES_PROJECT)
+    async def condensed_plan(
+        asset: str,
+        keep: list[dict[str, Any]],
+        target_seconds: float,
+        project: str,
+        dead_mode: str = "cut",
+        dead_stretches: list[dict[str, Any]] | None = None,
+        dead_preset: str = dead_stretches.DEFAULT_PRESET,
+        order: str = "source",
+        tolerance_seconds: float | None = None,
+        mode: str = "create",
+        base_revision: int | None = None,
+        replace_unconditionally: bool = False,
+        apply: bool = False,
+    ) -> dict[str, Any]:
+        """Build a condensed edit plan for the library asset `asset` from the spans YOU chose to keep (`keep`:
+        `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
+        default it is a DRY RUN that writes nothing: read `target` (`difference` = output minus target, `status`
+        on_target / over_target / under_target: over or under is a warning, never an error), `totals` (asset, kept,
+        cut, cut_dead, sped_up (always 0: clip speed is not in the engine yet), output), every kept span in `spans`
+        with its source and output times, `dropped` (spans outside the asset or under 0.1 s) and `warnings`; `plan` is
+        the edit plan itself. Then call again with `apply=true` to create the timeline `project` (the same as
+        apply_plan on `plan`; `mode` create or replace, replace needs `base_revision` or
+        `replace_unconditionally`), which renders like any timeline. Keep spans are clipped to the asset and, with
+        `order` "source" (default), sorted and merged when they overlap or touch ("given" keeps your order). Dead
+        stretches (`dead_mode` "cut", default: remove them from inside the kept spans, splitting a span; "keep":
+        leave them in) come from find_dead_stretches with `dead_preset`, or from `dead_stretches` (`[{start,
+        end}]`) if you give them; without a transcript or scenes they are skipped with a warning. A tool error for
+        bad arguments, an unknown asset, an invalid plan (plan_invalid with every problem), a stale revision, or
+        nothing left to keep (code plan.empty)."""
+
+        def build() -> dict[str, Any]:
+            return condensed_engine.build_condensed_plan(
+                media,
+                store,
+                asset,
+                keep,
+                target_seconds,
+                project,
+                dead_mode=dead_mode,
+                dead_stretches=dead_stretches,
+                dead_preset=dead_preset,
+                order=order,
+                tolerance_seconds=tolerance_seconds,
+                mode=mode,
+                base_revision=base_revision,
+                replace_unconditionally=replace_unconditionally,
+                apply=apply,
+            )
+
+        return await run(build)
 
     @server.tool(annotations=_READ_ONLY)
     async def get_edit_plan_schema() -> dict[str, Any]:

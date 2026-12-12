@@ -1052,6 +1052,208 @@
         "title": "ClipOut",
         "type": "object"
       },
+      "CondensedPlanIn": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision"
+          },
+          "dead_mode": {
+            "default": "cut",
+            "title": "Dead Mode",
+            "type": "string"
+          },
+          "dead_preset": {
+            "default": "default",
+            "title": "Dead Preset",
+            "type": "string"
+          },
+          "dead_stretches": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SpanIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead Stretches"
+          },
+          "keep": {
+            "items": {
+              "$ref": "#/components/schemas/SpanIn"
+            },
+            "minItems": 1,
+            "title": "Keep",
+            "type": "array"
+          },
+          "mode": {
+            "default": "create",
+            "title": "Mode",
+            "type": "string"
+          },
+          "order": {
+            "default": "source",
+            "title": "Order",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "replace_unconditionally": {
+            "default": false,
+            "title": "Replace Unconditionally",
+            "type": "boolean"
+          },
+          "target_seconds": {
+            "title": "Target Seconds",
+            "type": "number"
+          },
+          "tolerance_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance Seconds"
+          }
+        },
+        "required": [
+          "project",
+          "keep",
+          "target_seconds"
+        ],
+        "title": "CondensedPlanIn",
+        "type": "object"
+      },
+      "CondensedPlanOut": {
+        "description": "`condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md.",
+        "properties": {
+          "applied": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied"
+          },
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "dead_stretches": {
+            "additionalProperties": true,
+            "title": "Dead Stretches",
+            "type": "object"
+          },
+          "dropped": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "order": {
+            "title": "Order",
+            "type": "string"
+          },
+          "plan": {
+            "additionalProperties": true,
+            "title": "Plan",
+            "type": "object"
+          },
+          "plan_check": {
+            "additionalProperties": true,
+            "title": "Plan Check",
+            "type": "object"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "spans": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "target": {
+            "additionalProperties": true,
+            "title": "Target",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "project",
+          "dry_run",
+          "order",
+          "target",
+          "totals",
+          "spans",
+          "dropped",
+          "dead_stretches",
+          "warnings",
+          "plan",
+          "plan_check",
+          "applied"
+        ],
+        "title": "CondensedPlanOut",
+        "type": "object"
+      },
       "CoveredOut": {
         "properties": {
           "end": {
@@ -5307,6 +5509,25 @@
         "title": "SilenceOut",
         "type": "object"
       },
+      "SpanIn": {
+        "additionalProperties": true,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "SpanIn",
+        "type": "object"
+      },
       "SpanOut": {
         "properties": {
           "end": {
@@ -6971,6 +7192,114 @@
           }
         },
         "summary": "What Is Happening"
+      }
+    },
+    "/api/v1/assets/{asset_id}/condensed-plan": {
+      "post": {
+        "description": "Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the\nrecording's dead stretches out of them (`dead_mode` \"cut\", the default, or \"keep\"; `dead_stretches` replaces\nthe lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.\nOver or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to\nkeep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision.",
+        "operationId": "post_condensed_plan_api_v1_assets__asset_id__condensed_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CondensedPlanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CondensedPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Post Condensed Plan"
       }
     },
     "/api/v1/assets/{asset_id}/contact-sheet": {
