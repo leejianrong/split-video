@@ -63,7 +63,7 @@ returns (`name`, `output`, `duration`, `preset`, `fit`, `width`, `height`, `fps`
 - Timelines are read when the batch is queued: editing one afterwards does not change a render already queued.
 - The queue lives in memory in the server (or MCP) process; batch ids are good until restart.
 
-## Export modes: segments, timeline, highlights
+## Export modes: segments, timeline, highlights, clips
 
 Splitting is an export mode, not a separate tool: the old `split-video export`, MCP `export` and `POST /api/v1/export` are gone (404), replaced by `segments` mode. One operation writes the files of a mode as a batch on this queue
 (`src/split_video/export_modes.py`), so it has the same concurrency limit, states, cancel and failure isolation, and
@@ -72,14 +72,15 @@ the same answer plus `mode`. Poll and cancel with the render-queue calls above.
 | Surface | Call |
 | --- | --- |
 | HTTP | `POST /api/v1/compose/export` `{"mode": ..., ...}` |
-| CLI | `split-video compose export MODE [--video F] [--project NAME] [--timelines A,B] [--only 1,3] [--manifest] [--preset P] [--fit F] [--captions S] [--output-dir D] [--overwrite] [--concurrency N] [--json]` (waits, exit 1 if any file failed) |
-| MCP | `export_project(mode, video?, project?, timelines?, only?, preset?, ...)` returns at once |
+| CLI | `split-video compose export MODE [--video F] [--project NAME] [--timelines A,B] [--clips FILE] [--only 1,3] [--manifest] [--preset P] [--fit F] [--captions S] [--output-dir D] [--overwrite] [--concurrency N] [--json]` (waits, exit 1 if any file failed) |
+| MCP | `export_project(mode, video?, project?, timelines?, clips?, only?, preset?, ...)` returns at once |
 
 | `mode` | Needs | Writes |
 | --- | --- | --- |
 | `segments` | `video` | Each included segment of the recording's main track as its own file in `<video>_split/`, named by its `export_name`, else its label made safe for a filename (`Song 2.mp4`; the same label twice becomes `Song`, `Song (2)`), else the numbered default (`NN - <video>`). A stream copy (`precise` re-encodes, `output_format` forces a container) unless a preset, size, fit or captions is given: then each segment is rendered to `.mp4` (its clip's crop and gain kept). When the recording's timeline has a canvas and no preset or size is given, the canvas's preset is used, so the segments are rendered at it; preset `original` opts out and keeps the stream copy. `only` names segments and overrides the include flags. `manifest: true` (CLI `--manifest`) also writes `manifest.json` (source, `precise`, one entry per file) beside the files when the export is queued. |
 | `timeline` | `project` (a timeline), or `video` (its own timeline) | The whole timeline as one `<project>.mp4` (a recording's name without its extension), in the root, beside the video for `video`, or in `output_dir`; `output` renames it. Every clip plays, whatever `included` says. It never overwrites a source file. |
 | `highlights` | `timelines` | Each listed timeline as a vertical short `<name>.mp4`: preset `vertical-1080`, fit `crop`, the `shorts` captions when a clip's asset has a transcript (`captions: "off"` or any option you pass wins). |
+| `clips` | `video`, `clips` | A list of spans of the recording, each as a vertical short in `<video>_shorts/` (or `output_dir`), with the defaults of `highlights`. Nothing is stored in a project: each short is a one-clip timeline made for the render. `clips` is `[{start, end, title?}]` in seconds of the video; the `clips` of `find_clips` (`GET /assets/{id}/clips`, `split-video clips --json`) work as they are and extra keys are ignored (CLI: `--clips FILE`, `-` for stdin, a list or an object with `clips`). A file is named after its content: `title`, else the first six words of `text` / `excerpt`, else `clip-N`, made filename-safe (lower case ASCII letters, digits and hyphens, at most 60 characters); two clips with the same name get `-2`, `-3`, so one call never overwrites itself. One call queues all of them (at most 50), and each is its own job with its own `progress`. A span outside the video fails alone. |
 
 **What "accepted highlight" means.** Project data has no accepted flag. `suggest_highlights` returns candidates and an
 [edit plan](edit-plan.md) turns one into a timeline; a highlight is accepted when its timeline is in `timelines`. The

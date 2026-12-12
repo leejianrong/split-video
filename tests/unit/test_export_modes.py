@@ -339,3 +339,90 @@ def test_concurrency_is_bounded_and_cancel_stops_the_rest(store, media, jobs, fa
     cancelled = cancel_renders(jobs, batch_id=batch["batch_id"])
     assert cancelled["counts"]["cancelled"] == 3 and cancelled["finished"]
     fakes.release.set()
+
+
+# --- mode clips (SPL-161) ---------------------------------------------------------------------------------------
+
+
+def test_clip_names_are_content_based_safe_and_unique():
+    specs = [
+        {"title": "Here's the thing about caching!"},
+        {"title": "Here's the thing about caching!"},
+        {"title": "HERE'S the thing about caching"},
+        {"excerpt": "Why does  this fail? Because of the cache and more words"},
+        {"text": "über café: 100% done / now"},
+        {"title": "///"},
+        {"title": "x" * 200},
+    ]
+    names = export_modes.clip_names(specs)
+    assert names[:3] == [
+        "heres-the-thing-about-caching.mp4",
+        "heres-the-thing-about-caching-2.mp4",
+        "heres-the-thing-about-caching-3.mp4",
+    ]
+    assert names[3] == "why-does-this-fail-because-of.mp4"
+    assert names[4] == "uber-cafe-100-done-now.mp4"
+    assert names[5] == "clip-6.mp4"
+    assert len(names[6]) <= export_modes.MAX_NAME_CHARS + 4 and len(set(names)) == len(names)
+    assert all(n.endswith(".mp4") and "/" not in n and " " not in n for n in names)
+
+
+def test_clips_are_rendered_as_shorts_in_one_batch_named_after_their_titles(store, media, jobs, fakes, monkeypatch):
+    seen = []
+    real = export_modes.render_work
+
+    def spy(timeline, *args, **kwargs):
+        clip = timeline.tracks[0].clips[0]
+        seen.append((clip.in_point, clip.out_point, clip.start))
+        return real(timeline, *args, **kwargs)
+
+    monkeypatch.setattr(export_modes, "render_work", spy)
+    clips = [
+        {"start": 1.0, "end": 9.5, "title": "Why it works", "rank": 1, "score": 0.9},  # find_clips keys are ignored
+        {"start": 20.0, "end": 31.25, "title": "Why it works"},
+        {"start": 40.0, "end": 55.0, "excerpt": "Hello there, my friends"},
+    ]
+    batch = export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=clips)
+    assert batch["mode"] == "clips" and batch["total"] == 3
+    done = _wait(jobs, batch)
+    assert _states(done) == ["done"] * 3
+    outputs = [j["output"] for j in done["jobs"]]
+    assert outputs == ["why-it-works.mp4", "why-it-works-2.mp4", "hello-there-my-friends.mp4"]
+    assert all(media.exists("gig_shorts/" + name) for name in outputs)
+    assert [j["progress"] for j in done["jobs"]] == [1.0, 1.0, 1.0]  # each clip reports its own progress
+    assert sorted(seen) == [(1.0, 9.5, 0.0), (20.0, 31.25, 0.0), (40.0, 55.0, 0.0)]
+    result = done["jobs"][0]["result"]
+    assert (result["preset"], result["fit"], result["width"], result["height"]) == ("vertical-1080", "crop", 1080, 1920)
+
+
+def test_a_bad_clip_fails_alone_and_an_existing_file_is_kept(store, media, jobs, fakes):
+    media.write_bytes("gig_shorts/kept.mp4", b"old")
+    clips = [
+        {"start": 1.0, "end": 5.0, "title": "Kept"},
+        {"start": 5.0, "end": 3.0, "title": "Backwards"},
+        {"start": 50.0, "end": 90.0, "title": "Past the end"},
+        {"start": "x", "end": 3.0, "title": "Words"},
+        {"start": 2.0, "end": 6.0, "title": "Fine"},
+    ]
+    done = _wait(jobs, export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=clips))
+    assert _states(done) == ["failed", "failed", "failed", "failed", "done"]
+    assert done["jobs"][0]["error"]["code"] == "render.output_exists" and media.read("gig_shorts/kept.mp4") == b"old"
+    assert "start and end" in done["jobs"][1]["error"]["message"]
+    assert "60" in done["jobs"][2]["error"]["message"]
+    assert "number of seconds" in done["jobs"][3]["error"]["message"]
+    replaced = export_modes.submit_export(
+        jobs, store, media, "clips", video="gig.mp4", clips=clips[:1], overwrite=True, output_dir="out"
+    )
+    assert _states(_wait(jobs, replaced)) == ["done"] and media.exists("out/kept.mp4")
+
+
+def test_clips_mode_needs_a_video_and_a_list_within_the_batch_limit(store, media, jobs, fakes):
+    good = [{"start": 0.0, "end": 5.0}]
+    with pytest.raises(export_modes.ExportError, match="video"):
+        export_modes.submit_export(jobs, store, media, "clips", clips=good)
+    for bad in (None, [], "x", [3]):
+        with pytest.raises(export_modes.ExportError, match="clips"):
+            export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=bad)
+    many = [{"start": 0.0, "end": 1.0}] * 51
+    with pytest.raises(export_modes.ExportError, match="at most 50"):
+        export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=many)

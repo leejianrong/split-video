@@ -859,126 +859,53 @@ export type CleanupResultOut = {
 };
 
 /**
- * ClipOut
+ * ClipSentenceOut
  */
-export type ClipOut = {
-    /**
-     * Asset
-     */
-    asset: string;
-    /**
-     * Brightness
-     */
-    brightness: number;
-    /**
-     * Color
-     */
-    color: string;
-    /**
-     * Contrast
-     */
-    contrast: number;
-    crop?: CropBox | null;
-    /**
-     * Duration
-     */
-    duration: number;
-    /**
-     * End
-     */
-    end: number;
-    /**
-     * Fit
-     */
-    fit?: string;
-    /**
-     * Font Size
-     */
-    font_size: number;
-    /**
-     * Gain
-     */
-    gain: number;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * In Point
-     */
-    in_point: number;
-    /**
-     * Included
-     */
-    included?: boolean;
-    /**
-     * Index
-     */
-    index: number;
+export type ClipSentenceOut = {
     /**
      * Kind
      */
     kind: string;
     /**
-     * Label
-     */
-    label?: string;
-    /**
-     * Label Color
-     */
-    label_color?: string | null;
-    /**
-     * Muted
-     */
-    muted: boolean;
-    /**
-     * Opacity
-     */
-    opacity: number;
-    /**
-     * Out Point
-     */
-    out_point: number;
-    /**
-     * Saturation
-     */
-    saturation: number;
-    /**
-     * Scale
-     */
-    scale: number;
-    /**
-     * Source
-     */
-    source: string;
-    /**
-     * Source Duration
-     */
-    source_duration: number | null;
-    /**
-     * Start
-     */
-    start: number;
-    /**
      * Text
      */
     text: string;
+};
+
+/**
+ * ClipsOut
+ *
+ * `clips.find_clips` (version 1); documented in docs/shorts.md.
+ */
+export type ClipsOut = {
     /**
-     * Transition
+     * Asset
      */
-    transition: string;
+    asset: string;
     /**
-     * Transition Duration
+     * Clips
      */
-    transition_duration: number;
+    clips: Array<SplitVideoEditorClipsClipOut>;
     /**
-     * X
+     * Notes
      */
-    x: number;
+    notes: Array<string>;
     /**
-     * Y
+     * Params
      */
-    y: number;
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -1396,6 +1323,35 @@ export type EvidenceOut = {
 };
 
 /**
+ * ExportClip
+ *
+ * One short of `POST /compose/export` mode `clips`: a span of the video and what names its file (`title`, else
+ * the first words of `text` or `excerpt`, else `clip-N`). Other keys, such as those `find_clips` returns, are ignored.
+ */
+export type ExportClip = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Excerpt
+     */
+    excerpt?: string | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
  * ExportRequest
  *
  * `POST /compose/export`: one export operation with a mode. The render options are those of a single render
@@ -1423,6 +1379,10 @@ export type ExportRequest = {
      * Captions
      */
     captions?: string | boolean | null;
+    /**
+     * Clips
+     */
+    clips?: Array<ExportClip> | null;
     /**
      * Fit
      */
@@ -4327,7 +4287,7 @@ export type TrackOut = {
     /**
      * Clips
      */
-    clips: Array<ClipOut>;
+    clips: Array<SplitVideoEditorComposeClipOut>;
     /**
      * Hidden
      */
@@ -4812,6 +4772,183 @@ export type WordOut = {
     word: string;
 };
 
+/**
+ * ClipOut
+ */
+export type SplitVideoEditorClipsClipOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    ending: ClipSentenceOut;
+    /**
+     * Excerpt
+     */
+    excerpt: string;
+    hook: ClipSentenceOut;
+    /**
+     * Rank
+     */
+    rank: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Score Parts
+     */
+    score_parts: {
+        [key: string]: number;
+    };
+    /**
+     * Sentences
+     */
+    sentences: number;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Words
+     */
+    words: number;
+};
+
+/**
+ * ClipOut
+ */
+export type SplitVideoEditorComposeClipOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Brightness
+     */
+    brightness: number;
+    /**
+     * Color
+     */
+    color: string;
+    /**
+     * Contrast
+     */
+    contrast: number;
+    crop?: CropBox | null;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Fit
+     */
+    fit?: string;
+    /**
+     * Font Size
+     */
+    font_size: number;
+    /**
+     * Gain
+     */
+    gain: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * In Point
+     */
+    in_point: number;
+    /**
+     * Included
+     */
+    included?: boolean;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label?: string;
+    /**
+     * Label Color
+     */
+    label_color?: string | null;
+    /**
+     * Muted
+     */
+    muted: boolean;
+    /**
+     * Opacity
+     */
+    opacity: number;
+    /**
+     * Out Point
+     */
+    out_point: number;
+    /**
+     * Saturation
+     */
+    saturation: number;
+    /**
+     * Scale
+     */
+    scale: number;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Duration
+     */
+    source_duration: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Transition
+     */
+    transition: string;
+    /**
+     * Transition Duration
+     */
+    transition_duration: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+};
+
 export type AnalyzeApiV1AnalyzePostData = {
     body?: never;
     path?: never;
@@ -5152,6 +5289,73 @@ export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponses = {
 };
 
 export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponse = WhatIsHappeningApiV1AssetsAssetIdAtGetResponses[keyof WhatIsHappeningApiV1AssetsAssetIdAtGetResponses];
+
+export type GetClipsApiV1AssetsAssetIdClipsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Count
+         */
+        count?: number;
+        /**
+         * Min Seconds
+         */
+        min_seconds?: number;
+        /**
+         * Max Seconds
+         */
+        max_seconds?: number;
+        /**
+         * Target Seconds
+         */
+        target_seconds?: number | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/clips';
+};
+
+export type GetClipsApiV1AssetsAssetIdClipsGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetClipsApiV1AssetsAssetIdClipsGetError = GetClipsApiV1AssetsAssetIdClipsGetErrors[keyof GetClipsApiV1AssetsAssetIdClipsGetErrors];
+
+export type GetClipsApiV1AssetsAssetIdClipsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClipsOut;
+};
+
+export type GetClipsApiV1AssetsAssetIdClipsGetResponse = GetClipsApiV1AssetsAssetIdClipsGetResponses[keyof GetClipsApiV1AssetsAssetIdClipsGetResponses];
 
 export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostData = {
     body: CondensedPlanIn;
