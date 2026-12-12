@@ -497,6 +497,36 @@ export type CaptionStylesOut = {
 };
 
 /**
+ * ChapterOut
+ */
+export type ChapterOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Start
+     */
+    start: number | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * ClassificationRegionOut
  */
 export type ClassificationRegionOut = {
@@ -741,6 +771,99 @@ export type CropBox = {
 };
 
 /**
+ * DeadSignalsOut
+ */
+export type DeadSignalsOut = {
+    /**
+     * Activity Max
+     */
+    activity_max: number | null;
+    /**
+     * Activity Mean
+     */
+    activity_mean: number | null;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Word Count
+     */
+    word_count: number | null;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number | null;
+};
+
+/**
+ * DeadSpanOut
+ */
+export type DeadSpanOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    signals: DeadSignalsOut;
+    /**
+     * Start
+     */
+    start: number;
+};
+
+/**
+ * DeadStretchesOut
+ *
+ * `dead_stretches.find_dead_stretches` (version 1); documented in docs/analysis.md.
+ */
+export type DeadStretchesOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Preset
+     */
+    preset: string;
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Spans
+     */
+    spans: Array<DeadSpanOut>;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * DetectRequest
  */
 export type DetectRequest = {
@@ -758,6 +881,62 @@ export type DetectResponse = {
      * Silences
      */
     silences: Array<SilenceIntervalOut>;
+};
+
+/**
+ * DigestChunkOut
+ */
+export type DigestChunkOut = {
+    /**
+     * Activity
+     */
+    activity: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Words
+     */
+    words: number;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number;
+};
+
+/**
+ * DigestSignalsOut
+ */
+export type DigestSignalsOut = {
+    /**
+     * Activity
+     */
+    activity: boolean;
+    /**
+     * Silence
+     */
+    silence: boolean;
 };
 
 /**
@@ -2124,6 +2303,10 @@ export type ProjectListOut = {
  */
 export type ProjectOut = {
     canvas: CanvasOut;
+    /**
+     * Chapters
+     */
+    chapters?: Array<ChapterOut>;
     /**
      * Duration
      */
@@ -3559,7 +3742,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3570,6 +3757,52 @@ export type TranscribeStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * TranscriptDigestOut
+ *
+ * One page of the transcript digest (`transcript_digest.transcript_digest`).
+ */
+export type TranscriptDigestOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chunk Seconds
+     */
+    chunk_seconds: number;
+    /**
+     * Chunks
+     */
+    chunks: Array<DigestChunkOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    /**
+     * Notices
+     */
+    notices: Array<string>;
+    range: RangeBoundsOut;
+    signals: DigestSignalsOut;
+    /**
+     * Total Chunks
+     */
+    total_chunks: number;
+    /**
+     * Total Words
+     */
+    total_words: number;
 };
 
 /**
@@ -3610,6 +3843,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
@@ -4426,6 +4663,73 @@ export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses = 
 };
 
 export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponse = GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses[keyof GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Preset
+         */
+        preset?: string;
+        /**
+         * Min Seconds
+         */
+        min_seconds?: number | null;
+        /**
+         * Max Words Per Minute
+         */
+        max_words_per_minute?: number | null;
+        /**
+         * Max Activity
+         */
+        max_activity?: number | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/dead-stretches';
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetError = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeadStretchesOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponse = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses];
 
 export type GetFrameApiV1AssetsAssetIdFrameGetData = {
     body?: never;
@@ -5685,6 +5989,73 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 };
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Chunk Seconds
+         */
+        chunk_seconds?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Text Chars
+         */
+        text_chars?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/digest';
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetError = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TranscriptDigestOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponse = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses];
 
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;

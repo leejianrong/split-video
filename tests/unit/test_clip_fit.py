@@ -31,13 +31,13 @@ def test_a_version_3_file_migrates_with_neutral_main_track_placement_and_no_fit(
             {"id": "t", "kind": "video", "magnetic": False, "clips": [overlay]},
         ],
     }
-    assert timeline.FORMAT_VERSION == 4
+    assert timeline.FORMAT_VERSION == 5
     migrated = timeline.from_dict(data)
     main, over = migrated.tracks[0].clips[0], migrated.tracks[1].clips[0]
     assert (main.x, main.scale, main.opacity, main.fit) == (0.5, 1.0, 1.0, "default")
     assert (over.x, over.scale, over.opacity) == (0.2, 0.5, 0.4)  # an overlay keeps what it showed
     assert (
-        timeline.to_dict(migrated)["version"] == 4 and "fit" not in timeline.to_dict(migrated)["tracks"][0]["clips"][0]
+        timeline.to_dict(migrated)["version"] == 5 and "fit" not in timeline.to_dict(migrated)["tracks"][0]["clips"][0]
     )
 
 

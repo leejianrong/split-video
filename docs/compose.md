@@ -300,3 +300,8 @@ split-video ops-schema                                                          
 
 Over HTTP it is `POST /api/v1/compose/projects/{name}/ops?dry_run=` (schema at `GET /api/v1/schemas/edit-ops`); MCP has
 `apply_ops` and `get_edit_ops_schema`. The ops, error codes and examples are in [docs/edit-ops.md](edit-ops.md).
+
+**Chapters.** The project's chapters (`add_chapter`, `set_chapter`, `remove_chapter`; see `docs/edit-ops.md`) are saved
+as an optional `chapters` list, `{id, title, asset, at}` each, written only when there are some. Adding it made the
+file format version 5; a version 4 file loads as it is (no chapters) and is written back as version 5. A build that
+only knows version 4 ignores the list and drops it on its next save.

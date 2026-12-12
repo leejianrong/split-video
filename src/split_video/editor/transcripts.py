@@ -16,7 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from split_video import assets, transcribe, transcript_search
+from split_video import assets, transcribe, transcript_digest, transcript_search
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
 from split_video.job_work import TRANSCRIBE_STEPS, transcribe_work
@@ -27,8 +27,11 @@ from split_video.timeline import TimelineError
 
 
 class TranscribeRequest(BaseModel):
-    model: str = transcribe.DEFAULT_MODEL  # a faster-whisper model name: base.en, small.en, base, small, ...
+    model: str | None = (
+        None  # a faster-whisper model name: small.en (default for a new transcript), base.en, base, small, ...
+    )
     language: str | None = None  # e.g. "en"; unset detects it (a `.en` model is English anyway)
+    vocabulary: list[str] | None = None  # names and terms in the speech, e.g. ["Kokoro"]; a hint to the model
     force: bool = False  # redo even if a current transcript made with this model exists
 
 
@@ -58,6 +61,7 @@ class TranscriptOut(BaseModel):
     model: str
     language: str
     language_probability: float
+    vocabulary: list[str] = []  # the hint it was made with; empty for one made without (or before hints existed)
     duration: float
     vad: bool
     segments: list[TranscriptSegmentOut]
@@ -125,6 +129,39 @@ class TranscriptSearchOut(BaseModel):
     next_cursor: str | None
 
 
+class DigestChunkOut(BaseModel):
+    index: int  # position of the chunk in the whole recording, from 0
+    start: float
+    end: float
+    words: int
+    words_per_minute: int
+    silence_share: float | None  # 0..1; null without a silence scan
+    activity: float | None  # mean screen activity 0..1; null without scene analysis
+    text: str  # the first words said
+    key_terms: list[str]
+
+
+class DigestSignalsOut(BaseModel):
+    silence: bool
+    activity: bool
+
+
+class TranscriptDigestOut(BaseModel):
+    """One page of the transcript digest (`transcript_digest.transcript_digest`)."""
+
+    asset: str
+    duration: float
+    chunk_seconds: float
+    range: RangeBoundsOut
+    total_chunks: int
+    total_words: int
+    signals: DigestSignalsOut
+    count: int
+    chunks: list[DigestChunkOut]
+    next_cursor: str | None
+    notices: list[str]
+
+
 def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
     router = APIRouter()
     ctx_dep = Depends(make_context_dependency(provider))
@@ -148,14 +185,26 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             raise HTTPException(status_code=422, detail=f"{asset.path} has no audio track to transcribe")
         try:
             if not transcribe.reusable(
-                ctx.media, asset, model=request.model, language=request.language, force=request.force
+                ctx.media,
+                asset,
+                model=request.model,
+                language=request.language,
+                vocabulary=request.vocabulary,
+                force=request.force,
             ):
                 transcribe.require_available()
         except transcribe.TranscriptionUnavailableError as exc:
             raise api_error(501, exc) from None
         job_id = jobs.submit(
             TRANSCRIPTION,
-            transcribe_work(ctx.media, asset.id, model=request.model, language=request.language, force=request.force),
+            transcribe_work(
+                ctx.media,
+                asset.id,
+                model=request.model,
+                language=request.language,
+                vocabulary=request.vocabulary,
+                force=request.force,
+            ),
             label=asset.path,
             total=TRANSCRIBE_STEPS,
             owner=ctx.principal.id,
@@ -236,5 +285,35 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             case_sensitive=case_sensitive,
         )
         return TranscriptSearchOut(**found)
+
+    @router.get("/assets/{asset_id}/transcript/digest", response_model=TranscriptDigestOut)
+    def digest_transcript(
+        asset_id: str,
+        start: float | None = None,
+        end: float | None = None,
+        chunk_seconds: float | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        text_chars: int | None = None,
+        ctx: RequestContext = ctx_dep,
+    ) -> TranscriptDigestOut:
+        """A bounded digest of the whole transcript: fixed windows (`chunk_seconds`, default 60, 10 to 3600) each
+        with `start`, `end`, `words`, `words_per_minute`, `silence_share` and `activity` (null when that signal was
+        never computed), the first `text_chars` characters said (default 160) and `key_terms`. At most `limit`
+        chunks per page (default 60, at most 200, and about 28 KB) and a `next_cursor` to pass back until it is null;
+        read a chunk in full with `GET /assets/{id}/transcript?start=&end=&limit=`. 404 without a transcript; 422 for
+        a bad span, chunk size, limit or cursor."""
+        found = read(
+            transcript_digest.transcript_digest,
+            asset_id,
+            ctx,
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
+        )
+        return TranscriptDigestOut(**found)
 
     return router

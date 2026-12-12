@@ -1,5 +1,45 @@
 {
   "$defs": {
+    "add_chapter": {
+      "additionalProperties": false,
+      "description": "Add a chapter (a titled point of the finished video). Give where as `at`, seconds in the finished video, or as `source_at`, a second of the recording: that form survives cuts and re-timing, so use it when picking chapters from the transcript (`chapters.add_chapter`).",
+      "properties": {
+        "asset": {
+          "description": "With `source_at`: the recording's asset id. Optional when the main track shows only one.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Seconds into the finished video; it must fall inside a main-track clip.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "description": "Id for the new chapter, so later ops in this batch can name it (letters, digits, `_`, `-`, `.`). Generated deterministically from the batch and this op's position when absent; the result reports it.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "op": {
+          "const": "add_chapter",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "source_at": {
+          "description": "Seconds into the recording the chapter starts at.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "title": {
+          "description": "The chapter title, at most 100 characters.",
+          "maxLength": 100,
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "title"
+      ],
+      "type": "object"
+    },
     "add_clip": {
       "additionalProperties": false,
       "allOf": [
@@ -178,6 +218,93 @@
       ],
       "type": "object"
     },
+    "cut_words": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "spans"
+              ]
+            },
+            {
+              "required": [
+                "start_time"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "Delete spoken words from the main track by transcript: the video under them is cut out, clips are split where needed and the gap closes (`timeline_service.cut_words`).",
+      "properties": {
+        "asset": {
+          "description": "Asset id whose stored transcript the spans are in (default: the one asset the main track uses).",
+          "type": "string"
+        },
+        "end_time": {
+          "description": "Where the shortcut span ends (given with `start_time`).",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "op": {
+          "const": "cut_words",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "pad": {
+          "default": 0.03,
+          "description": "Seconds added to both edges of a cut so it does not clip a syllable; never reaches past the middle of the gap to a word that stays.",
+          "maximum": 0.25,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "spans": {
+          "description": "What to delete, one object per span, as many as you like (each run of neighbouring words is one cut). A span is `{start, end}` in SOURCE seconds (a word is in it when its middle is) or `{first_word, last_word}`, inclusive indexes into the transcript's word list (the `word` of a transcript_search hit).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "end": {
+                "description": "Span end, source seconds.",
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "first_word": {
+                "description": "Index of the first word to delete.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "last_word": {
+                "description": "Index of the last word to delete (inclusive).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "start": {
+                "description": "Span start, source seconds.",
+                "minimum": 0.0,
+                "type": "number"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "start_time": {
+          "description": "Shortcut for one more `{start, end}` span: where it starts.",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch); a magnetic track, default: the main video track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
     "move_clip": {
       "additionalProperties": false,
       "description": "Move a clip within its magnetic track (`timeline_service.move_clip`).",
@@ -259,6 +386,26 @@
       ],
       "type": "object"
     },
+    "remove_chapter": {
+      "additionalProperties": false,
+      "description": "Delete a chapter (`chapters.remove_chapter`).",
+      "properties": {
+        "chapter": {
+          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "op": {
+          "const": "remove_chapter",
+          "description": "The operation.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "chapter"
+      ],
+      "type": "object"
+    },
     "remove_clip": {
       "additionalProperties": false,
       "description": "Remove a clip (`timeline_service.remove_clip`).",
@@ -321,6 +468,66 @@
       "required": [
         "op",
         "ratio"
+      ],
+      "type": "object"
+    },
+    "set_chapter": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "title"
+              ]
+            },
+            {
+              "required": [
+                "at"
+              ]
+            },
+            {
+              "required": [
+                "source_at"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "Retitle a chapter, or move it to another time or moment (`chapters.set_chapter`).",
+      "properties": {
+        "asset": {
+          "description": "With `source_at`: the recording's asset id.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Seconds into the finished video; it must fall inside a main-track clip.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "chapter": {
+          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "op": {
+          "const": "set_chapter",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "source_at": {
+          "description": "Seconds into the recording.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "title": {
+          "description": "The new title, at most 100 characters.",
+          "maxLength": 100,
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "chapter"
       ],
       "type": "object"
     },
@@ -884,10 +1091,22 @@
             "$ref": "#/$defs/set_track_flags"
           },
           {
+            "$ref": "#/$defs/cut_words"
+          },
+          {
             "$ref": "#/$defs/set_canvas"
           },
           {
             "$ref": "#/$defs/stack_layout"
+          },
+          {
+            "$ref": "#/$defs/add_chapter"
+          },
+          {
+            "$ref": "#/$defs/set_chapter"
+          },
+          {
+            "$ref": "#/$defs/remove_chapter"
           }
         ]
       },
