@@ -1866,6 +1866,36 @@ export type MakeItemIn = {
 };
 
 /**
+ * MarkerOut
+ */
+export type MarkerOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Start
+     */
+    start: number | null;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * MissingOut
  */
 export type MissingOut = {
@@ -2748,6 +2778,10 @@ export type ProjectOut = {
      * Loudness
      */
     loudness?: number | null;
+    /**
+     * Markers
+     */
+    markers?: Array<MarkerOut>;
     /**
      * Name
      */

@@ -114,6 +114,46 @@
       ],
       "type": "object"
     },
+    "add_marker": {
+      "additionalProperties": false,
+      "description": "Add a named marker on the timeline. Give where as `at`, seconds in the finished video, or as `source_at`, a second of the recording: that form survives cuts and re-timing (`markers.add_marker`).",
+      "properties": {
+        "asset": {
+          "description": "With `source_at`: the recording's asset id. Optional when the main track shows only one.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Seconds into the finished video; it must fall inside a main-track clip.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "description": "Id for the new marker, so later ops in this batch can name it (letters, digits, `_`, `-`, `.`). Generated deterministically from the batch and this op's position when absent; the result reports it.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "name": {
+          "description": "The marker's name, at most 100 characters.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "op": {
+          "const": "add_marker",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "source_at": {
+          "description": "Seconds into the recording the marker sits at.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "name"
+      ],
+      "type": "object"
+    },
     "add_redaction": {
       "additionalProperties": false,
       "description": "Hide a span of a recording in every render and preview: `blur` or `box` a `region` of the picture, or `mute` or `bleep` the sound (`redactions.add_redaction`). It is anchored to the recording (`asset`, `start` and `end` seconds into it), so it follows its content through cuts and moves. A mute or bleep silences everything heard in the span and removes its captions.",
@@ -541,6 +581,26 @@
       ],
       "type": "object"
     },
+    "remove_marker": {
+      "additionalProperties": false,
+      "description": "Delete a marker (`markers.remove_marker`).",
+      "properties": {
+        "marker": {
+          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "op": {
+          "const": "remove_marker",
+          "description": "The operation.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "marker"
+      ],
+      "type": "object"
+    },
     "remove_redaction": {
       "additionalProperties": false,
       "description": "Delete a redaction (`redactions.remove_redaction`).",
@@ -918,6 +978,66 @@
       "required": [
         "op",
         "target"
+      ],
+      "type": "object"
+    },
+    "set_marker": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "name"
+              ]
+            },
+            {
+              "required": [
+                "at"
+              ]
+            },
+            {
+              "required": [
+                "source_at"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "Rename a marker, or move it to another time or moment (`markers.set_marker`).",
+      "properties": {
+        "asset": {
+          "description": "With `source_at`: the recording's asset id.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Seconds into the finished video; it must fall inside a main-track clip.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "marker": {
+          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "name": {
+          "description": "The new name, at most 100 characters.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "op": {
+          "const": "set_marker",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "source_at": {
+          "description": "Seconds into the recording.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "marker"
       ],
       "type": "object"
     },
@@ -1329,6 +1449,15 @@
           },
           {
             "$ref": "#/$defs/remove_chapter"
+          },
+          {
+            "$ref": "#/$defs/add_marker"
+          },
+          {
+            "$ref": "#/$defs/set_marker"
+          },
+          {
+            "$ref": "#/$defs/remove_marker"
           },
           {
             "$ref": "#/$defs/add_redaction"

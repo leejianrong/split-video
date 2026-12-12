@@ -1234,7 +1234,9 @@ def apply_plan(
     expected = 0 if mode == "create" else base  # None: replace_unconditionally
     if mode == "replace":  # the canvas is an output setting, not part of the clips the plan describes
         kept = store.load_timeline(name)
-        project = replace(project, canvas=kept.canvas, chapters=kept.chapters, redactions=kept.redactions)
+        project = replace(
+            project, canvas=kept.canvas, chapters=kept.chapters, markers=kept.markers, redactions=kept.redactions
+        )
     if dry_run:
         current = store.load_timeline(name).revision if store.timeline_exists(name) else 0
         store_module.check_base_revision("timeline project", name, current, expected)

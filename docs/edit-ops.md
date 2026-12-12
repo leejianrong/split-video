@@ -127,6 +127,9 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `add_chapter` | `id`, `title` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows one recording) | A chapter of the finished video. It is stored as a moment of the recording, so it follows its content when clips are cut, trimmed or moved. |
 | `set_chapter` | `chapter`, any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
 | `remove_chapter` | `chapter` | Delete a chapter. |
+| `add_marker` | `id`, `name` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows only one) | Add a named marker (a flag for "fix this", "good take"). Markers are not exported. |
+| `set_marker` | `marker`, any of `name`, `at`, `source_at` (+ `asset`) | Rename a marker or move it. |
+| `remove_marker` | `marker` | Delete a marker. |
 | `add_redaction` | `id`, `asset`, `start`, `end` (seconds into the recording), `kind` (`blur`, `box`, `mute`, `bleep`), `region` (`{x, y, w, h}`, required for `blur` and `box`, not allowed for `mute` and `bleep`) | Hide a span of a recording in every render and preview. See [redactions](redactions.md). |
 | `remove_redaction` | `redaction` | Delete a redaction. |
 | `stack_layout` | `clip` (a main-track media clip), `bottom` (a crop `{x,y,w,h}`), optional `top` (crop, default the whole frame), `top_share` (0.2..0.8), `track` (an existing video track for the bottom region), `id` (of the new bottom clip) | A stacked 9:16 short from one clip: sets the canvas to 9:16, crops and places `clip` as the upper region and adds the same span as a muted clip on an overlay track, cropped to `bottom` and placed below. Each region is trimmed around its centre to its box's shape. Results: `ids.clip`, `ids.bottom_clip`, `ids.track`. See compose.md, "Webcam in a screen recording". Errors: `ops.stack.not_main_clip` (the clip is not a media clip on the main track), `ops.stack.invalid` (`top_share` out of range), `plan.clip.crop_invalid`. |
@@ -332,6 +335,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.cut_words.no_transcript` / `ops.cut_words.asset_required` / `ops.cut_words.asset_not_on_track` | The asset has no stored transcript; `asset` omitted while the track uses several; no clip of the track plays that asset. |
 | `ops.cut_words.track_not_magnetic` / `ops.cut_words.pad_invalid` / `ops.cut_words.not_on_timeline` | `track` is a free track; `pad` outside 0..0.25; none of the words is in the part of the source the track plays. |
 | `ops.cut_silences.no_scan` / `ops.cut_silences.setting_invalid` / `ops.cut_silences.no_media` | `cut_silences` where no asset has a stored silence scan; `min_silence` or `keep` out of range; the track has no media. A free track is `ops.cut_words.track_not_magnetic`. |
+| `ops.marker.name` / `ops.marker.anchor` / `ops.marker.not_found` | `add_marker` / `set_marker`: a blank or over-long `name`; `at` or `source_at` missing, both given, or `at` where no main-track clip plays; an unknown marker id. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
 | `ops.chapter.title` / `ops.chapter.anchor` / `ops.chapter.not_found` | `add_chapter` / `set_chapter`: a blank or over-long `title`; `at` or `source_at` missing, both given, or an `at` with no main-track clip under it (and no single recording for `source_at`); a `chapter` id the project does not have. |
@@ -424,6 +428,16 @@ any more has `status: "removed"` and `start: null`: it stays in the file (undoin
 out of what is published. Pick chapters from the transcript by `source_at`, before or after deciding what to keep.
 Replacing a project with a plan (`"mode": "replace"`) keeps its chapters. Clip speed is not in the model yet; when it
 lands the chapter times follow it.
+
+### Markers
+
+`add_marker`, `set_marker` and `remove_marker` keep the project's markers (the timeline view shows them as `markers`:
+`id`, `name`, `asset`, `at`, `start`, `status`, in order of time). They are stored and re-timed exactly like chapters:
+anchored to `at` seconds into an `asset`, so cutting, trimming or moving clips moves them with their content, and a
+marker whose moment was cut is `removed` until the cut is undone. Markers are flags for the editor and never reach the
+export. Replacing a project with a plan keeps its markers. They are saved in the project file (format version 10; a
+version 9 file loads unchanged, a build that only knows version 9 drops the markers when it saves). Snapping the
+playhead to markers is the editor's job: the ruler reads `markers[].start`.
 
 ### The YouTube chapter list
 

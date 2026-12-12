@@ -126,6 +126,15 @@ class ChapterOut(BaseModel):
     status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
 
 
+class MarkerOut(BaseModel):
+    id: str
+    name: str
+    asset: str  # the recording the marker is anchored to
+    at: float  # seconds into that recording
+    start: float | None  # seconds into the finished video; null when its moment was cut
+    status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
+
+
 class RegionOut(BaseModel):
     x: float
     y: float
@@ -180,6 +189,7 @@ class ProjectOut(BaseModel):
     canvas: CanvasOut
     loudness: float | None = None  # LUFS the export is normalised to; null = levels as mixed
     chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
+    markers: list[MarkerOut] = []  # in order of time in the finished video; removed ones last
     redactions: list[RedactionOut] = []  # hidden in every render and preview (docs/redactions.md)
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
     tracks: list[TrackOut]
