@@ -162,3 +162,70 @@ def test_replacing_a_project_by_plan_keeps_its_chapters(world):
     }
     edit_plan.apply_plan(world.media, world.store, plan)
     assert [c.id for c in world.store.load_timeline(NAME).chapters] == ["x"]
+
+
+# --- the YouTube list (SPL-154) -------------------------------------------------------------------------------------
+
+
+def _add(w, *items):
+    ops(w, *[{"op": "add_chapter", "title": t, "at": a} for t, a in items])
+
+
+def test_a_valid_list_starts_at_zero_has_three_chapters_and_is_paste_ready(world):
+    seed(world)
+    _add(world, ("Intro", 0), ("Setting up", 20), ("The bug", 61), ("Wrap up", 75))
+    out = chapters.export(world.store.load_timeline(NAME))
+    assert out["ok"] and out["problems"] == []
+    assert out["text"] == "0:00 Intro\n0:20 Setting up\n1:01 The bug\n1:15 Wrap up"
+    assert [c["duration"] for c in out["chapters"]] == [20, 41, 14, 15]
+
+
+def test_the_first_chapter_must_be_at_zero_and_an_intro_title_fixes_it(world):
+    seed(world)
+    _add(world, ("A", 15), ("B", 40), ("C", 70))
+    bare = chapters.export(world.store.load_timeline(NAME))
+    assert not bare["ok"] and [p["code"] for p in bare["problems"]] == ["chapters.first_not_zero"]
+    fixed = chapters.export(world.store.load_timeline(NAME), intro_title="Intro")
+    assert fixed["ok"] and fixed["text"].splitlines()[0] == "0:00 Intro"
+
+
+def test_fewer_than_three_chapters_is_reported(world):
+    seed(world)
+    _add(world, ("A", 0), ("B", 30))
+    assert [p["code"] for p in chapters.export(world.store.load_timeline(NAME))["problems"]] == ["chapters.too_few"]
+    assert chapters.export(world.store.load_timeline(NAME))["text"] == "0:00 A\n0:30 B"  # still printed
+
+
+def test_a_chapter_under_ten_seconds_is_named(world):
+    seed(world)
+    _add(world, ("A", 0), ("Blink", 20), ("C", 26), ("D", 60))
+    problems = chapters.export(world.store.load_timeline(NAME))["problems"]
+    assert [(p["code"], p["chapter"]) for p in problems] == [("chapters.too_short", "Blink")]
+    assert "6s" in problems[0]["message"]
+
+
+def test_the_last_chapter_counts_to_the_end_of_the_video(world):
+    seed(world)  # 90 s
+    _add(world, ("A", 0), ("B", 30), ("Tail", 85))
+    problems = chapters.export(world.store.load_timeline(NAME))["problems"]
+    assert [(p["code"], p["chapter"]) for p in problems] == [("chapters.too_short", "Tail")]
+
+
+def test_two_chapters_in_one_second_are_reported(world):
+    seed(world)
+    _add(world, ("A", 0), ("B", 20.2), ("C", 20.8), ("D", 60))
+    assert "chapters.same_second" in [p["code"] for p in chapters.export(world.store.load_timeline(NAME))["problems"]]
+
+
+def test_cut_chapters_are_left_out_and_listed(world):
+    t = seed(world)
+    _add(world, ("A", 0), ("B", 40), ("C", 70), ("D", 80))
+    ops(world, {"op": "remove_clip", "clip": t.tracks[0].clips[1].id})
+    out = chapters.export(world.store.load_timeline(NAME))
+    assert [c["title"] for c in out["chapters"]] == ["A", "C", "D"] and len(out["dropped"]) == 1
+
+
+def test_hour_long_videos_use_hours_everywhere():
+    assert chapters.timestamp(75, hours=False) == "1:15"
+    assert chapters.timestamp(75, hours=True) == "0:01:15"
+    assert chapters.timestamp(3725.9, hours=True) == "1:02:05"
