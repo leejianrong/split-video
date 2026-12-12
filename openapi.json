@@ -788,6 +788,51 @@
         "title": "CaptionStylesOut",
         "type": "object"
       },
+      "ChapterOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "asset",
+          "at",
+          "start",
+          "status"
+        ],
+        "title": "ChapterOut",
+        "type": "object"
+      },
       "ClassificationRegionOut": {
         "properties": {
           "bucket": {
@@ -1254,6 +1299,34 @@
         "title": "CondensedPlanOut",
         "type": "object"
       },
+      "CornerEvidence": {
+        "properties": {
+          "box": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corner": {
+            "title": "Corner",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "corner",
+          "score"
+        ],
+        "title": "CornerEvidence",
+        "type": "object"
+      },
       "CoveredOut": {
         "properties": {
           "end": {
@@ -1498,6 +1571,94 @@
           "silences"
         ],
         "title": "DetectResponse",
+        "type": "object"
+      },
+      "DigestChunkOut": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "key_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          },
+          "words_per_minute": {
+            "title": "Words Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "words",
+          "words_per_minute",
+          "silence_share",
+          "activity",
+          "text",
+          "key_terms"
+        ],
+        "title": "DigestChunkOut",
+        "type": "object"
+      },
+      "DigestSignalsOut": {
+        "properties": {
+          "activity": {
+            "title": "Activity",
+            "type": "boolean"
+          },
+          "silence": {
+            "title": "Silence",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "silence",
+          "activity"
+        ],
+        "title": "DigestSignalsOut",
         "type": "object"
       },
       "EvidenceOut": {
@@ -3061,6 +3222,77 @@
         "title": "OpsResultOut",
         "type": "object"
       },
+      "OverlayRegionOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "corner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corner"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/RegionEvidence"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "next": {
+            "title": "Next",
+            "type": "string"
+          },
+          "overlay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "screen_region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset",
+          "found",
+          "confidence",
+          "evidence",
+          "times",
+          "next"
+        ],
+        "title": "OverlayRegionOut",
+        "type": "object"
+      },
       "PlaceRequest": {
         "properties": {
           "start": {
@@ -3450,6 +3682,17 @@
             "title": "Label",
             "type": "string"
           },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3457,6 +3700,20 @@
           "pix_fmt": {
             "title": "Pix Fmt",
             "type": "string"
+          },
+          "safe_area": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safe Area"
           },
           "video_codec": {
             "title": "Video Codec",
@@ -3636,6 +3893,14 @@
         "properties": {
           "canvas": {
             "$ref": "#/components/schemas/CanvasOut"
+          },
+          "chapters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
           },
           "duration": {
             "title": "Duration",
@@ -3983,6 +4248,63 @@
           "probability"
         ],
         "title": "RangeWordOut",
+        "type": "object"
+      },
+      "RegionBox": {
+        "properties": {
+          "h": {
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "RegionBox",
+        "type": "object"
+      },
+      "RegionEvidence": {
+        "properties": {
+          "analysis_size": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Analysis Size",
+            "type": "array"
+          },
+          "corners": {
+            "items": {
+              "$ref": "#/components/schemas/CornerEvidence"
+            },
+            "title": "Corners",
+            "type": "array"
+          },
+          "frames": {
+            "title": "Frames",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "corners",
+          "frames",
+          "analysis_size"
+        ],
+        "title": "RegionEvidence",
         "type": "object"
       },
       "RegisterAssetRequest": {
@@ -4622,6 +4944,21 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           },
           "width": {
             "anyOf": [
@@ -5964,9 +6301,29 @@
             "title": "Language"
           },
           "model": {
-            "default": "base.en",
-            "title": "Model",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary"
           }
         },
         "title": "TranscribeRequest",
@@ -5983,6 +6340,81 @@
           "job_id"
         ],
         "title": "TranscribeStartResponse",
+        "type": "object"
+      },
+      "TranscriptDigestOut": {
+        "description": "One page of the transcript digest (`transcript_digest.transcript_digest`).",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "chunk_seconds": {
+            "title": "Chunk Seconds",
+            "type": "number"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/DigestChunkOut"
+            },
+            "title": "Chunks",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeBoundsOut"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/DigestSignalsOut"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          },
+          "total_words": {
+            "title": "Total Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset",
+          "duration",
+          "chunk_seconds",
+          "range",
+          "total_chunks",
+          "total_words",
+          "signals",
+          "count",
+          "chunks",
+          "next_cursor",
+          "notices"
+        ],
+        "title": "TranscriptDigestOut",
         "type": "object"
       },
       "TranscriptOut": {
@@ -6022,6 +6454,14 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "vocabulary": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Vocabulary",
+            "type": "array"
           }
         },
         "required": [
@@ -8688,6 +9128,118 @@
         "summary": "Search Ocr"
       }
     },
+    "/api/v1/assets/{asset_id}/overlay-region": {
+      "get": {
+        "description": "Propose the box of a baked-in overlay (webcam) and the recording without it, as crops (fractions of\nthe frame). `found: false` is a normal answer; confirm a proposal with the asset's frame first.",
+        "operationId": "overlay_region_api_v1_assets__asset_id__overlay_region_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "samples",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "title": "Samples",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayRegionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Overlay Region"
+      }
+    },
     "/api/v1/assets/{asset_id}/proxy": {
       "get": {
         "description": "The proxy video (H.264 MP4, Range requests answered with 206). 404 until the proxy job has run, and\nfor ever for an audio-only asset (the message says so).",
@@ -10274,6 +10826,172 @@
           }
         },
         "summary": "Get Transcript"
+      }
+    },
+    "/api/v1/assets/{asset_id}/transcript/digest": {
+      "get": {
+        "description": "A bounded digest of the whole transcript: fixed windows (`chunk_seconds`, default 60, 10 to 3600) each\nwith `start`, `end`, `words`, `words_per_minute`, `silence_share` and `activity` (null when that signal was\nnever computed), the first `text_chars` characters said (default 160) and `key_terms`. At most `limit`\nchunks per page (default 60, at most 200, and about 28 KB) and a `next_cursor` to pass back until it is null;\nread a chunk in full with `GET /assets/{id}/transcript?start=&end=&limit=`. 404 without a transcript; 422 for\na bad span, chunk size, limit or cursor.",
+        "operationId": "digest_transcript_api_v1_assets__asset_id__transcript_digest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chunk_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chunk Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "text_chars",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text Chars"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptDigestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Digest Transcript"
       }
     },
     "/api/v1/assets/{asset_id}/transcript/search": {

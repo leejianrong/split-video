@@ -497,6 +497,36 @@ export type CaptionStylesOut = {
 };
 
 /**
+ * ChapterOut
+ */
+export type ChapterOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Start
+     */
+    start: number | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * ClassificationRegionOut
  */
 export type ClassificationRegionOut = {
@@ -814,6 +844,21 @@ export type CondensedPlanOut = {
 };
 
 /**
+ * CornerEvidence
+ */
+export type CornerEvidence = {
+    box?: RegionBox | null;
+    /**
+     * Corner
+     */
+    corner: string;
+    /**
+     * Score
+     */
+    score: number;
+};
+
+/**
  * CoveredOut
  */
 export type CoveredOut = {
@@ -972,6 +1017,62 @@ export type DetectResponse = {
      * Silences
      */
     silences: Array<SilenceIntervalOut>;
+};
+
+/**
+ * DigestChunkOut
+ */
+export type DigestChunkOut = {
+    /**
+     * Activity
+     */
+    activity: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Words
+     */
+    words: number;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number;
+};
+
+/**
+ * DigestSignalsOut
+ */
+export type DigestSignalsOut = {
+    /**
+     * Activity
+     */
+    activity: boolean;
+    /**
+     * Silence
+     */
+    silence: boolean;
 };
 
 /**
@@ -1939,6 +2040,39 @@ export type OpsResultOut = {
 };
 
 /**
+ * OverlayRegionOut
+ */
+export type OverlayRegionOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    evidence: RegionEvidence;
+    /**
+     * Found
+     */
+    found: boolean;
+    /**
+     * Next
+     */
+    next: string;
+    overlay?: RegionBox | null;
+    screen_region?: RegionBox | null;
+    /**
+     * Times
+     */
+    times: Array<number>;
+};
+
+/**
  * PlaceRequest
  */
 export type PlaceRequest = {
@@ -2183,6 +2317,10 @@ export type PresetOut = {
      */
     label: string;
     /**
+     * Max Seconds
+     */
+    max_seconds?: number | null;
+    /**
      * Name
      */
     name: string;
@@ -2190,6 +2328,12 @@ export type PresetOut = {
      * Pix Fmt
      */
     pix_fmt: string;
+    /**
+     * Safe Area
+     */
+    safe_area?: {
+        [key: string]: number;
+    } | null;
     /**
      * Video Codec
      */
@@ -2295,6 +2439,10 @@ export type ProjectListOut = {
  */
 export type ProjectOut = {
     canvas: CanvasOut;
+    /**
+     * Chapters
+     */
+    chapters?: Array<ChapterOut>;
     /**
      * Duration
      */
@@ -2487,6 +2635,46 @@ export type RangeWordOut = {
      * Word
      */
     word: string;
+};
+
+/**
+ * RegionBox
+ */
+export type RegionBox = {
+    /**
+     * H
+     */
+    h: number;
+    /**
+     * W
+     */
+    w: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+};
+
+/**
+ * RegionEvidence
+ */
+export type RegionEvidence = {
+    /**
+     * Analysis Size
+     */
+    analysis_size: Array<number>;
+    /**
+     * Corners
+     */
+    corners: Array<CornerEvidence>;
+    /**
+     * Frames
+     */
+    frames: number;
 };
 
 /**
@@ -2793,6 +2981,12 @@ export type RenderStatusOut = {
      * Status
      */
     status: string;
+    /**
+     * Warnings
+     */
+    warnings?: Array<{
+        [key: string]: unknown;
+    }> | null;
     /**
      * Width
      */
@@ -3699,7 +3893,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3710,6 +3908,52 @@ export type TranscribeStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * TranscriptDigestOut
+ *
+ * One page of the transcript digest (`transcript_digest.transcript_digest`).
+ */
+export type TranscriptDigestOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chunk Seconds
+     */
+    chunk_seconds: number;
+    /**
+     * Chunks
+     */
+    chunks: Array<DigestChunkOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    /**
+     * Notices
+     */
+    notices: Array<string>;
+    range: RangeBoundsOut;
+    signals: DigestSignalsOut;
+    /**
+     * Total Chunks
+     */
+    total_chunks: number;
+    /**
+     * Total Words
+     */
+    total_words: number;
 };
 
 /**
@@ -3750,6 +3994,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
@@ -5113,6 +5361,61 @@ export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses = {
 
 export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponse = SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses[keyof SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses];
 
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Samples
+         */
+        samples?: number;
+    };
+    url: '/api/v1/assets/{asset_id}/overlay-region';
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetError = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: OverlayRegionOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponse = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses];
+
 export type GetProxyApiV1AssetsAssetIdProxyGetData = {
     body?: never;
     path: {
@@ -5891,6 +6194,73 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 };
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Chunk Seconds
+         */
+        chunk_seconds?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Text Chars
+         */
+        text_chars?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/digest';
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetError = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TranscriptDigestOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponse = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses];
 
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;
