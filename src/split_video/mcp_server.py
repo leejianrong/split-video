@@ -41,6 +41,7 @@ from pydantic import ValidationError
 from split_video import (
     agent_guide,
     assets,
+    chapters,
     contact_sheet,
     dead_stretches,
     edit_ops,
@@ -56,17 +57,21 @@ from split_video import (
     preview,
     project,
     proxy,
+    reframe,
     render_queue,
     scenes,
     search,
     sections,
+    speech_cleanup,
     time_index,
     timeline,
     timeline_service,
     transcribe,
+    transcript_digest,
     transcript_search,
 )
 from split_video import captions as captions_module
+from split_video import condensed_plan as condensed_engine
 from split_video import preview_range as preview_range_module
 from split_video.editor.cache import ClassificationCache
 from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out
@@ -532,6 +537,17 @@ def create_server(
         return timeline_result(name, await run(timeline_service.create_project, store, name))
 
     @server.tool(annotations=_READ_ONLY)
+    async def export_chapters(name: str, intro_title: str | None = None) -> dict[str, Any]:
+        """The timeline project `name`'s chapters as a paste-ready YouTube list: `text` (one "m:ss title" line per
+        chapter), `chapters` (start, timestamp, title, duration) and `problems`. `ok` is false while YouTube would
+        ignore the list: first chapter not at 0:00, fewer than 3, one under 10 s or two in the same second; each
+        problem says which chapter. `intro_title` adds a chapter at 0:00 with that title if the first starts later.
+        Chapters whose moment was cut are left out and listed in `dropped`. Add and move chapters with apply_ops
+        (add_chapter, set_chapter, remove_chapter). Nothing is uploaded."""
+        project_ = await run(timeline_service.load_existing, store, name, media)
+        return chapters.export(project_, intro_title)
+
+    @server.tool(annotations=_READ_ONLY)
     async def show_timeline(name: str | None = None, video: str | None = None) -> dict[str, Any]:
         """The timeline's tracks and clips: sources, in/out points, where each starts, transitions. Give the
         project's `name`, or `video` (a recording in the workspace) for that recording's own timeline, the one the
@@ -622,18 +638,26 @@ def create_server(
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def transcribe_asset(
-        asset: str, model: str = transcribe.DEFAULT_MODEL, language: str | None = None, force: bool = False
+        asset: str,
+        model: str | None = None,
+        language: str | None = None,
+        vocabulary: list[str] | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Transcribe the speech of the library asset with id `asset` (from list_assets) into words with start and end
         times, stored with the asset; read them with transcript_range and
         transcript_search (or get_transcript for the whole of a short one). Runs locally (faster-whisper on the CPU) and
-        before this returns: about 7 minutes per hour of audio on a 16-core CPU with the default `model` "base.en" (17 minutes
-        for 2.5 h; English; "small.en" is more careful and 3 times slower; "base" or "small" handle other languages,
-        with `language` a code like "fr", or unset to detect it). The first use downloads the model (140 MB) into the workspace. If a current
-        transcript from this model exists nothing is redone unless `force`. Returns `model`, `language`,
+        before this returns: about 10 minutes per hour of audio on a 16-core CPU with the default `model` "small.en" (English;
+        "base.en" is 5 times faster and less careful on technical words; "base" or "small" handle other languages, with
+        `language` a code like "fr", or unset to detect it). The first use downloads the model (464 MB for small.en)
+        into the workspace. Pass `vocabulary`, the names and terms the speaker uses (project, product and people
+        names, e.g. ["Kokoro", "OpenRouter"]): without it such words come out as near-misses. If a current
+        transcript exists nothing is redone unless `force`, or a `model` or a different `vocabulary` is given. Returns `model`, `language`,
         `duration`, `segments` and `words` (counts) and `made` (false when the stored one was current). Without the
         optional faster-whisper package a transcript that needs making is a tool error saying how to install it (a current stored one is returned, `made` false)."""
-        return await run(transcribe.transcribe, media, asset, model=model, language=language, force=force)
+        return await run(
+            transcribe.transcribe, media, asset, model=model, language=language, vocabulary=vocabulary, force=force
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_transcript(
@@ -683,6 +707,35 @@ def create_server(
             cursor=cursor,
             granularity=granularity,
             max_chars=max_chars,
+        )
+
+    @server.tool(name="transcript_digest", annotations=_READ_ONLY)
+    async def digest_transcript(
+        asset: str,
+        start: float | None = None,
+        end: float | None = None,
+        chunk_seconds: float | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        text_chars: int | None = None,
+    ) -> dict[str, Any]:
+        """Skim the whole transcript of the library asset `asset` in a few calls: fixed time windows (`chunk_seconds`,
+        default 60, 10 to 3600), each with `start`, `end`, `words`, `words_per_minute`, `silence_share` (0..1) and
+        `activity` (mean screen activity 0..1; both null when never computed, see `signals` and `notices`), the first
+        `text_chars` characters said (default 160) and `key_terms`. A page holds at most `limit` chunks (default 60,
+        max 200, about 28 KB): a 2 hour recording is two pages. While `next_cursor` is not null call again with the
+        same arguments plus `cursor`. It does not judge or summarise: read a chunk you care about with
+        transcript_range(start, end). Without a transcript this is a tool error: run transcribe_asset."""
+        return await run(
+            transcript_digest.transcript_digest,
+            media,
+            asset,
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
         )
 
     @server.tool(name="transcript_search", annotations=_READ_ONLY)
@@ -741,6 +794,22 @@ def create_server(
             raise ToolError(str(exc)) from None
         info = {k: v for k, v in frame.info().items() if k != "bytes"}
         return [Image(data=frame.data, format=frame.format), json.dumps(info)]
+
+    @server.tool(annotations=_READ_ONLY)
+    async def find_overlay_region(
+        asset: str, start: float | None = None, end: float | None = None, samples: int = reframe.SAMPLES
+    ) -> dict[str, Any]:
+        """Propose where a webcam (or other overlay) is baked into the screen recording `asset`: looks at `samples`
+        frames (2..12) between `start` and `end` seconds (default: the middle 90 %) for a bordered box that stays put
+        in one corner. Returns `found`, `corner`, `confidence` (0..1), `overlay` (the box) and `screen_region` (the
+        recording without it), both as crops `{x,y,w,h}` (fractions of the source frame) you can pass to
+        set_clip_crop or the stack_layout edit op, plus `evidence` (a score per corner) and `times`. It only
+        proposes: confirm with get_frame (source "original") before applying it. `found: false` is a normal answer;
+        then look at a frame and give the region yourself."""
+        try:
+            return await run(reframe.find_overlay_region, media, asset, start=start, end=end, samples=samples)
+        except (reframe.RegionError, frames.FrameError) as exc:
+            raise ToolError(str(exc)) from None
 
     @server.tool(annotations=_READ_ONLY)
     async def preview_frame(
@@ -1281,6 +1350,59 @@ def create_server(
         Returns project, revision, action, clips, duration, per-track summary, warnings and plan_hash."""
         return await run(lambda: edit_plan.apply_plan(media, store, plan, dry_run=dry_run, base_revision=base_revision))
 
+    @server.tool(annotations=_REPLACES_PROJECT)
+    async def condensed_plan(
+        asset: str,
+        keep: list[dict[str, Any]],
+        target_seconds: float,
+        project: str,
+        dead_mode: str = "cut",
+        dead_stretches: list[dict[str, Any]] | None = None,
+        dead_preset: str = dead_stretches.DEFAULT_PRESET,
+        order: str = "source",
+        tolerance_seconds: float | None = None,
+        mode: str = "create",
+        base_revision: int | None = None,
+        replace_unconditionally: bool = False,
+        apply: bool = False,
+    ) -> dict[str, Any]:
+        """Build a condensed edit plan for the library asset `asset` from the spans YOU chose to keep (`keep`:
+        `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
+        default it is a DRY RUN that writes nothing: read `target` (`difference` = output minus target, `status`
+        on_target / over_target / under_target: over or under is a warning, never an error), `totals` (asset, kept,
+        cut, cut_dead, sped_up (always 0: clip speed is not in the engine yet), output), every kept span in `spans`
+        with its source and output times, `dropped` (spans outside the asset or under 0.1 s) and `warnings`; `plan` is
+        the edit plan itself. Then call again with `apply=true` to create the timeline `project` (the same as
+        apply_plan on `plan`; `mode` create or replace, replace needs `base_revision` or
+        `replace_unconditionally`), which renders like any timeline. Keep spans are clipped to the asset and, with
+        `order` "source" (default), sorted and merged when they overlap or touch ("given" keeps your order). Dead
+        stretches (`dead_mode` "cut", default: remove them from inside the kept spans, splitting a span; "keep":
+        leave them in) come from find_dead_stretches with `dead_preset`, or from `dead_stretches` (`[{start,
+        end}]`) if you give them; without a transcript or scenes they are skipped with a warning. A tool error for
+        bad arguments, an unknown asset, an invalid plan (plan_invalid with every problem), a stale revision, or
+        nothing left to keep (code plan.empty)."""
+
+        def build() -> dict[str, Any]:
+            return condensed_engine.build_condensed_plan(
+                media,
+                store,
+                asset,
+                keep,
+                target_seconds,
+                project,
+                dead_mode=dead_mode,
+                dead_stretches=dead_stretches,
+                dead_preset=dead_preset,
+                order=order,
+                tolerance_seconds=tolerance_seconds,
+                mode=mode,
+                base_revision=base_revision,
+                replace_unconditionally=replace_unconditionally,
+                apply=apply,
+            )
+
+        return await run(build)
+
     @server.tool(annotations=_READ_ONLY)
     async def get_edit_plan_schema() -> dict[str, Any]:
         """The JSON Schema (draft 2020-12) of the edit plan that apply_plan takes, `schema_version` 1: every field,
@@ -1301,7 +1423,8 @@ def create_server(
         `{"schema_version": 1, "project": "<name>", "ops": [{"op": "add_clip", "id": "c1", "asset": "a_...", "in": 0,
         "out": 10}, {"op": "set_transition", "clip": "c1", "transition": "crossfade", "duration": 1}, ...]}`; the ops
         are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip, set_transition, set_clip_properties (incl. `crop`), add_text_clip,
-        set_text_properties, add_track, remove_track, move_track, place_clip, set_canvas (the output ratio), set_track_flags (lock, hide or mute a
+        set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), set_canvas (the output ratio), set_track_flags (lock, hide or mute a
+        set_text_properties, add_track, remove_track, move_track, place_clip, set_canvas (the output ratio), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
         track); call get_edit_ops_schema for every field
         (strict: unknown ops and fields are errors). Clips and tracks are addressed by id (show_timeline lists them);
         give a creating op (add_clip, add_text_clip, add_track) an `id` and later ops in the batch can use it. Indexes
@@ -1333,6 +1456,76 @@ def create_server(
             )
 
         return await run(apply)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def find_cleanup_candidates(
+        asset: str,
+        fillers: list[str] | None = None,
+        contextual: list[str] | None = None,
+        kinds: list[str] | None = None,
+        min_probability: float = speech_cleanup.DEFAULT_MIN_PROBABILITY,
+        min_confidence: float = speech_cleanup.DEFAULT_MIN_CONFIDENCE,
+        pause: float = speech_cleanup.DEFAULT_PAUSE,
+        restart_pause: float = speech_cleanup.DEFAULT_RESTART_PAUSE,
+        start: float | None = None,
+        end: float | None = None,
+    ) -> dict[str, Any]:
+        """Find filler words, repeated words and false starts in the stored transcript of the library asset `asset`,
+        as spans to REVIEW (nothing is changed). Each candidate has `kind` (filler | repeat | false_start), `text`,
+        source seconds `start` / `end`, `first_word` / `last_word` (what cut_words takes), `confidence`, `reason`,
+        `context_before` / `context_after` and the pauses around it. Fillers: um, uh, er, ah, hmm always; `you know`
+        and `like` only when set off by punctuation or pauses; `fillers` / `contextual` replace those lists. Words below
+        `min_probability` are never flagged (whisper invents low-probability words over silence). Whisper often drops
+        fillers when it transcribes, so none found (see `notes`) may only mean it left them out. Drop the candidates
+        you want to keep, then pass the rest to apply_cleanup. Without a transcript this is a tool error: run
+        transcribe_asset."""
+        return await run(
+            speech_cleanup.find_candidates,
+            media,
+            asset,
+            fillers=fillers,
+            contextual=contextual,
+            kinds=kinds,
+            min_probability=min_probability,
+            min_confidence=min_confidence,
+            pause=pause,
+            restart_pause=restart_pause,
+            start=start,
+            end=end,
+        )
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def apply_cleanup(
+        project: str,
+        selection: list[dict[str, Any]] | None = None,
+        silences: dict[str, Any] | None = None,
+        asset: str | None = None,
+        pad: float | None = None,
+        dry_run: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply a REVIEWED cleanup to the timeline project `project` as ONE edit (one revision, one undo step, all or
+        none). `selection` is the candidates of find_cleanup_candidates you kept (each with `first_word` and
+        `last_word`, or a plain `{start, end}` in source seconds); they are cut with cut_words. `silences`
+        (`{}` for the defaults, or `{"min_silence": 1.0, "keep": 0.25}`) also removes the stored silences inside the
+        main track's clips, keeping `keep` seconds each side; it needs a stored silence scan (media_report with prepare=true). `asset` says
+        whose transcript the selection is in (default: the one asset of the main track). `dry_run=true` writes
+        nothing: the result's `cleanup` lists what would go and `output_seconds_saved`. `base_revision` (from
+        show_timeline) fails with revision_conflict if the timeline moved on. Returns the apply_ops result plus
+        `cleanup` {words, silences, source_seconds, output_seconds_saved, duration_before, duration_after, warnings}.
+        Undo is one step."""
+        return await run(
+            speech_cleanup.apply_cleanup,
+            media,
+            store,
+            project,
+            selection,
+            silences,
+            asset=asset,
+            pad=pad,
+            dry_run=dry_run,
+            base_revision=base_revision,
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_edit_ops_schema() -> dict[str, Any]:

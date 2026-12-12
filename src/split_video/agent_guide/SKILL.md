@@ -23,7 +23,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    - Music / applause / speech regions: `analyze_audio()` (takes the `video` PATH, e.g. "stream.mp4", not an asset id; about 30 s for 2.5 h; cached, so a repeat is instant).
    - Slide or screen changes: `analyze_scenes()`; text on screen: `ocr_asset()` (needs Tesseract).
 4. **Pick moments.** Start with `suggest_highlights()` (ranked, non-overlapping candidates with reasons and
-   `title_hint`; it only reads what is stored). Look up specific things with `transcript_search()` or `search_asset()`.
+   `title_hint`; it only reads what is stored). To skim the whole spoken content, page `transcript_digest()` (one entry
+   per minute: words, silence, activity, first words, key terms; two pages for 2 hours). Look up specific things with
+   `transcript_search()` or `search_asset()`.
    Check a candidate with `what_is_happening()` (everything known around one time), `transcript_range()` (the words of
    one span) or `get_contact_sheet()` / `get_frame()` (pictures). The tool proposes, you decide.
    To tighten a long recording, `find_dead_stretches()` returns the waits (little speech and a quiet screen for at
@@ -33,6 +35,11 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    Shorts): minutes-long `{start, end, title_hint, opening, signals, score, rank}` sections, with the dead stretches as
    their own "(quiet stretch)" sections to drop. Read the `opening` and a `transcript_range()` of the ones you consider,
    then keep the ones you choose; `target_seconds` makes them coarser or finer.
+   To hit a target length (a 15 minute cut of a long recording) choose the spans yourself, then call
+   `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
+   spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
+   (over or under is a warning, not an error), `totals` (`sped_up` is always 0, speed is not built yet), every kept
+   span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline.
 5. **Plan.** Write one edit plan and call `apply_plan()` with `dry_run` true, read `warnings` and the returned
    `timeline`, then call it again with `dry_run` false. The schema is `get_edit_plan_schema()`; unknown fields are errors.
 6. **Vertical.** For a short, make a timeline with the one clip, then `set_clip_crop()` with `aspect` "9:16" (it does the
@@ -40,7 +47,7 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
 7. **Captions.** Burned in at render time from the transcript, so `transcribe_asset()` must have run:
    `captions` on `render_timeline()` / `queue_renders()`; styles are in `list_caption_styles()`.
 8. **Render.** `queue_renders()` for several outputs (returns at once), then `render_queue_status()` and, if needed,
-   `cancel_renders()`. `list_export_presets()` lists the presets (`youtube-1080p`, `vertical-1080`, ...).
+   `cancel_renders()`. `list_export_presets()` lists the presets (`youtube-1080p`, `vertical-1080`, `shorts`, `reels`, ...); `shorts` and `reels` keep captions inside the platform's safe area and a render over their length limit carries a warning with code preset.over_length. For a screen recording with a baked-in webcam, `find_overlay_region()` proposes the webcam box (check it with `get_frame()`), and the `stack_layout` op turns a highlight's clip into a 9:16 short with the screen above and the webcam below.
    `render_timeline()` is the blocking single render.
 
 ## Worked example: a highlights reel plus 3 vertical shorts
@@ -57,10 +64,10 @@ Take the asset id from `added` (or `list_assets()`). Then the cheap signals and 
 {"asset": "a_0123456789abcdef", "prepare": true}
 ```
 
-If the goal is speech-driven (a stream, a lecture), transcribe once (about 17 minutes for 2.5 h; the call blocks):
+If the goal is speech-driven (a stream, a lecture), transcribe once (about 10 minutes per hour with the default `small.en`; the call blocks). Pass `vocabulary` with the names the speaker uses (project, product and people names, read from the README or the recording title) or they come out as near-misses:
 
 ```call transcribe_asset
-{"asset": "a_0123456789abcdef"}
+{"asset": "a_0123456789abcdef", "vocabulary": ["Kokoro", "OpenRouter"]}
 ```
 
 Rank candidates. Ask for more than you need and drop the weak ones:
@@ -116,7 +123,7 @@ To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 
 - **One MCP result stays under 64 KB.** Tools that can return per-item data page it: `analyze_audio()` (`regions`, limit
   200, max 500), `get_transcript()` (`segments`, about 28 KB a page), `transcript_range()`, `transcript_search()`,
-  `search_asset()`, `get_ocr()`. `media_report()` and `timeline_index()` shrink themselves and say how in `notices`.
+  `transcript_digest()`, `search_asset()`, `get_ocr()`. `media_report()` and `timeline_index()` shrink themselves and say how in `notices`.
 - A paged result has `next_cursor`, `truncated` and `notices`. While `next_cursor` is not null, call again with the
   SAME arguments plus `cursor`. Each item appears exactly once. A cursor is refused (`request.invalid`) after the
   data was re-made: start over without it.
@@ -127,7 +134,7 @@ To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 
 | Step | 2.5 h recording | Note |
 | --- | --- | --- |
-| `transcribe_asset()` | about 17 min | Blocks. Needs the optional extra (`uv sync --extra transcribe`, or the Docker image built with `WITH_TRANSCRIPTION=1`); without it, making a transcript fails with `extra.transcription_missing` and nothing else breaks. Run it once; a current transcript is returned as is (`made` false), even without the extra. |
+| `transcribe_asset()` | about 10 min per hour | Blocks. Needs the optional extra (`uv sync --extra transcribe`, or the Docker image built with `WITH_TRANSCRIPTION=1`); without it, making a transcript fails with `extra.transcription_missing` and nothing else breaks. Run it once; a current transcript is returned as is (`made` false), even without the extra. |
 | `analyze_audio()` | about 30 s | Cached next to the video. |
 | `media_report()` with `prepare` | seconds to minutes | Loudness and silence are quick, audio classes take minutes. |
 | `prepare_asset()` | minutes per hour | Only for visual work. |
@@ -166,7 +173,7 @@ The full list is in `docs/errors.md`.
 
 ## Do not
 
-- Do not read a whole transcript (`get_transcript()` on hours is dozens of pages). Search, or read a range.
+- Do not read a whole transcript (`get_transcript()` on hours is dozens of pages). Skim it with `transcript_digest()`, search, or read a range.
 - Do not poll tightly. A render takes minutes: wait 10 to 30 seconds or more between `render_queue_status()` calls.
 - Do not apply a plan blind: always `dry_run` first. It writes nothing and returns the whole resulting timeline.
 - Do not do dozens of single edits for a reel: one `apply_plan()`.
@@ -179,6 +186,12 @@ The full list is in `docs/errors.md`.
 ## Also available
 
 `propose_splits()` (silence-based song splitting for `list_videos()` paths; apply true REPLACES saved splits),
-`apply_ops()` (a batch of edits to a timeline, `dry_run` too), `timeline_index()`, `visual_search()`, `ocr_search()`.
+`apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `cut_silences` to remove stored silences inside the clips (keeps a gap each side), `find_cleanup_candidates()` (fillers, repeats, false starts in the transcript, for you to review) and `apply_cleanup()` (the kept candidates plus silences as ONE edit, one undo, `dry_run` reports seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
+`apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
 CLI: `split-video agent-guide` prints this guide; the MCP server serves it as the resource `guide://agent` and as
 prompts `highlights_workflow`, `vertical_short`, `recover_from_error`.
+
+
+## Chapters
+
+Pick chapters from the transcript with `apply_ops`: `{"op": "add_chapter", "title": "...", "source_at": 1234.5}` (a second of the recording, so they survive every cut) and call `export_chapters(name, intro_title="Intro")` for the paste-ready YouTube list. `ok: false` lists what YouTube would ignore it for (first chapter not at 0:00, fewer than 3, one under 10 s); fix those with `set_chapter` / `remove_chapter` and ask again. A chapter whose span you cut appears under `dropped`, not in the list.

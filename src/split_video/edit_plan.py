@@ -73,6 +73,8 @@ class Field:
     const: Any = None
     # An object field with known members (`crop`): their types are checked here, their VALUES by the owning rule.
     properties: tuple[Field, ...] | None = None
+    # An array field whose elements are objects with these members (`cut_words` `spans`).
+    items: tuple[Field, ...] | None = None
 
 
 def _range(name: str) -> dict[str, float]:
@@ -234,6 +236,8 @@ def _field_schema(f: Field) -> dict[str, Any]:
     if f.properties is not None:
         body.update(_object_schema(f.properties))
         body["type"] = [f.type, "null"] if f.nullable else f.type
+    if f.items is not None:
+        body["items"] = _object_schema(f.items)
     return body
 
 
@@ -450,6 +454,16 @@ def _check_object(
         if f.properties is not None:
             before = len(report.errors)
             _check_object(value, f.properties, where, report, ns, ranges=False)
+            if len(report.errors) > before:
+                continue
+        if f.items is not None:
+            before = len(report.errors)
+            for n, element in enumerate(value):
+                where_n = _pointer(*_split(where), str(n))
+                if not isinstance(element, dict):
+                    report.error(where_n, f"{ns}.field.type", "each element must be an object", "")
+                else:
+                    _check_object(element, f.items, where_n, report, ns)
             if len(report.errors) > before:
                 continue
         if f.const is not None and value != f.const:
@@ -1134,7 +1148,8 @@ def apply_plan(
     base = base_revision if base_revision is not None else doc.get("base_revision")
     expected = 0 if mode == "create" else base  # None: replace_unconditionally
     if mode == "replace":  # the canvas is an output setting, not part of the clips the plan describes
-        project = replace(project, canvas=store.load_timeline(name).canvas)
+        kept = store.load_timeline(name)
+        project = replace(project, canvas=kept.canvas, chapters=kept.chapters)
     if dry_run:
         current = store.load_timeline(name).revision if store.timeline_exists(name) else 0
         store_module.check_base_revision("timeline project", name, current, expected)

@@ -189,8 +189,9 @@ def transcribe_work(
     media: MediaStore,
     asset_id: str,
     *,
-    model: str = transcribe.DEFAULT_MODEL,
+    model: str | None = None,
     language: str | None = None,
+    vocabulary: list[str] | None = None,
     force: bool = False,
 ) -> Callable[[JobContext], dict[str, Any]]:
     """Transcribe the asset (`transcribe.transcribe`). Progress counts thousandths of the audio; the result is the
@@ -203,7 +204,14 @@ def transcribe_work(
 
         ctx.progress(0, TRANSCRIBE_STEPS)
         return transcribe.transcribe(
-            media, asset_id, model=model, language=language, force=force, on_progress=on_progress, cancel=ctx
+            media,
+            asset_id,
+            model=model,
+            language=language,
+            vocabulary=vocabulary,
+            force=force,
+            on_progress=on_progress,
+            cancel=ctx,
         )
 
     return work

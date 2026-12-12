@@ -497,6 +497,110 @@ export type CaptionStylesOut = {
 };
 
 /**
+ * ChapterExportOut
+ */
+export type ChapterExportOut = {
+    /**
+     * Chapters
+     */
+    chapters: Array<ChapterLineOut>;
+    /**
+     * Dropped
+     */
+    dropped: Array<string>;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Problems
+     */
+    problems: Array<ChapterProblemOut>;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * ChapterLineOut
+ */
+export type ChapterLineOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Id
+     */
+    id: string | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Timestamp
+     */
+    timestamp: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ChapterOut
+ */
+export type ChapterOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Start
+     */
+    start: number | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ChapterProblemOut
+ */
+export type ChapterProblemOut = {
+    /**
+     * Chapter
+     */
+    chapter: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
  * ClassificationRegionOut
  */
 export type ClassificationRegionOut = {
@@ -552,6 +656,196 @@ export type ClassificationResponse = {
     thresholds: {
         [key: string]: number;
     };
+};
+
+/**
+ * CleanupCandidateOut
+ */
+export type CleanupCandidateOut = {
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Context After
+     */
+    context_after: string;
+    /**
+     * Context Before
+     */
+    context_before: string;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * First Word
+     */
+    first_word: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Last Word
+     */
+    last_word: number;
+    /**
+     * Pause After
+     */
+    pause_after: number | null;
+    /**
+     * Pause Before
+     */
+    pause_before: number | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * CleanupCandidatesOut
+ */
+export type CleanupCandidatesOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Candidates
+     */
+    candidates: Array<CleanupCandidateOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Settings
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * CleanupRequest
+ */
+export type CleanupRequest = {
+    /**
+     * Asset
+     */
+    asset?: string | null;
+    /**
+     * Pad
+     */
+    pad?: number | null;
+    /**
+     * Selection
+     *
+     * The candidates to remove, as returned by cleanup-candidates (first_word and last_word are used) or plain {start, end} source-second spans.
+     */
+    selection?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Also cut silences (settings as for the cut_silences op; {} takes the defaults).
+     */
+    silences?: SilenceSettings | null;
+    /**
+     * Track
+     */
+    track?: string | null;
+};
+
+/**
+ * CleanupResultOut
+ */
+export type CleanupResultOut = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Applied
+     */
+    applied: number;
+    /**
+     * Cleanup
+     */
+    cleanup: {
+        [key: string]: unknown;
+    };
+    /**
+     * Clips
+     */
+    clips: number;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Meta
+     */
+    meta?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Ops
+     */
+    ops: number;
+    /**
+     * Ops Hash
+     */
+    ops_hash: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Results
+     */
+    results: Array<OpResultOut>;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Timeline
+     */
+    timeline?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Tracks
+     */
+    tracks: Array<PlanTrackOut>;
+    /**
+     * Warnings
+     */
+    warnings: Array<PlanIssueOut>;
 };
 
 /**
@@ -675,6 +969,157 @@ export type ClipOut = {
      * Y
      */
     y: number;
+};
+
+/**
+ * CondensedPlanIn
+ */
+export type CondensedPlanIn = {
+    /**
+     * Apply
+     */
+    apply?: boolean;
+    /**
+     * Base Revision
+     */
+    base_revision?: number | null;
+    /**
+     * Dead Mode
+     */
+    dead_mode?: string;
+    /**
+     * Dead Preset
+     */
+    dead_preset?: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches?: Array<SpanIn> | null;
+    /**
+     * Keep
+     */
+    keep: Array<SpanIn>;
+    /**
+     * Mode
+     */
+    mode?: string;
+    /**
+     * Order
+     */
+    order?: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Replace Unconditionally
+     */
+    replace_unconditionally?: boolean;
+    /**
+     * Target Seconds
+     */
+    target_seconds: number;
+    /**
+     * Tolerance Seconds
+     */
+    tolerance_seconds?: number | null;
+};
+
+/**
+ * CondensedPlanOut
+ *
+ * `condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md.
+ */
+export type CondensedPlanOut = {
+    /**
+     * Applied
+     */
+    applied: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches: {
+        [key: string]: unknown;
+    };
+    /**
+     * Dropped
+     */
+    dropped: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Order
+     */
+    order: string;
+    /**
+     * Plan
+     */
+    plan: {
+        [key: string]: unknown;
+    };
+    /**
+     * Plan Check
+     */
+    plan_check: {
+        [key: string]: unknown;
+    };
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Spans
+     */
+    spans: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Target
+     */
+    target: {
+        [key: string]: unknown;
+    };
+    /**
+     * Totals
+     */
+    totals: {
+        [key: string]: number;
+    };
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Warnings
+     */
+    warnings: Array<{
+        [key: string]: string;
+    }>;
+};
+
+/**
+ * CornerEvidence
+ */
+export type CornerEvidence = {
+    box?: RegionBox | null;
+    /**
+     * Corner
+     */
+    corner: string;
+    /**
+     * Score
+     */
+    score: number;
 };
 
 /**
@@ -836,6 +1281,62 @@ export type DetectResponse = {
      * Silences
      */
     silences: Array<SilenceIntervalOut>;
+};
+
+/**
+ * DigestChunkOut
+ */
+export type DigestChunkOut = {
+    /**
+     * Activity
+     */
+    activity: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Words
+     */
+    words: number;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number;
+};
+
+/**
+ * DigestSignalsOut
+ */
+export type DigestSignalsOut = {
+    /**
+     * Activity
+     */
+    activity: boolean;
+    /**
+     * Silence
+     */
+    silence: boolean;
 };
 
 /**
@@ -1803,6 +2304,39 @@ export type OpsResultOut = {
 };
 
 /**
+ * OverlayRegionOut
+ */
+export type OverlayRegionOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    evidence: RegionEvidence;
+    /**
+     * Found
+     */
+    found: boolean;
+    /**
+     * Next
+     */
+    next: string;
+    overlay?: RegionBox | null;
+    screen_region?: RegionBox | null;
+    /**
+     * Times
+     */
+    times: Array<number>;
+};
+
+/**
  * PlaceRequest
  */
 export type PlaceRequest = {
@@ -2047,6 +2581,10 @@ export type PresetOut = {
      */
     label: string;
     /**
+     * Max Seconds
+     */
+    max_seconds?: number | null;
+    /**
      * Name
      */
     name: string;
@@ -2054,6 +2592,12 @@ export type PresetOut = {
      * Pix Fmt
      */
     pix_fmt: string;
+    /**
+     * Safe Area
+     */
+    safe_area?: {
+        [key: string]: number;
+    } | null;
     /**
      * Video Codec
      */
@@ -2159,6 +2703,10 @@ export type ProjectListOut = {
  */
 export type ProjectOut = {
     canvas: CanvasOut;
+    /**
+     * Chapters
+     */
+    chapters?: Array<ChapterOut>;
     /**
      * Duration
      */
@@ -2351,6 +2899,46 @@ export type RangeWordOut = {
      * Word
      */
     word: string;
+};
+
+/**
+ * RegionBox
+ */
+export type RegionBox = {
+    /**
+     * H
+     */
+    h: number;
+    /**
+     * W
+     */
+    w: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+};
+
+/**
+ * RegionEvidence
+ */
+export type RegionEvidence = {
+    /**
+     * Analysis Size
+     */
+    analysis_size: Array<number>;
+    /**
+     * Corners
+     */
+    corners: Array<CornerEvidence>;
+    /**
+     * Frames
+     */
+    frames: number;
 };
 
 /**
@@ -2657,6 +3245,12 @@ export type RenderStatusOut = {
      * Status
      */
     status: string;
+    /**
+     * Warnings
+     */
+    warnings?: Array<{
+        [key: string]: unknown;
+    }> | null;
     /**
      * Width
      */
@@ -3359,6 +3953,35 @@ export type SilenceOut = {
 };
 
 /**
+ * SilenceSettings
+ */
+export type SilenceSettings = {
+    /**
+     * Keep
+     */
+    keep?: number | null;
+    /**
+     * Min Silence
+     */
+    min_silence?: number | null;
+};
+
+/**
+ * SpanIn
+ */
+export type SpanIn = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Start
+     */
+    start: number;
+    [key: string]: unknown;
+};
+
+/**
  * SpanOut
  */
 export type SpanOut = {
@@ -3679,7 +4302,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3690,6 +4317,52 @@ export type TranscribeStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * TranscriptDigestOut
+ *
+ * One page of the transcript digest (`transcript_digest.transcript_digest`).
+ */
+export type TranscriptDigestOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chunk Seconds
+     */
+    chunk_seconds: number;
+    /**
+     * Chunks
+     */
+    chunks: Array<DigestChunkOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    /**
+     * Notices
+     */
+    notices: Array<string>;
+    range: RangeBoundsOut;
+    signals: DigestSignalsOut;
+    /**
+     * Total Chunks
+     */
+    total_chunks: number;
+    /**
+     * Total Words
+     */
+    total_words: number;
 };
 
 /**
@@ -3730,6 +4403,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
@@ -4405,6 +5082,60 @@ export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponses = {
 
 export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponse = WhatIsHappeningApiV1AssetsAssetIdAtGetResponses[keyof WhatIsHappeningApiV1AssetsAssetIdAtGetResponses];
 
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostData = {
+    body: CondensedPlanIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/condensed-plan';
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostError = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors];
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CondensedPlanOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponse = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses];
+
 export type GetContactSheetApiV1AssetsAssetIdContactSheetGetData = {
     body?: never;
     path: {
@@ -5038,6 +5769,61 @@ export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses = {
 };
 
 export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponse = SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses[keyof SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Samples
+         */
+        samples?: number;
+    };
+    url: '/api/v1/assets/{asset_id}/overlay-region';
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetError = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: OverlayRegionOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponse = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses];
 
 export type GetProxyApiV1AssetsAssetIdProxyGetData = {
     body?: never;
@@ -5889,6 +6675,158 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
 
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Fillers
+         *
+         * Replace the default hesitation list (repeat the key).
+         */
+        fillers?: Array<string> | null;
+        /**
+         * Contextual
+         *
+         * Replace the contextual fillers (you know, like).
+         */
+        contextual?: Array<string> | null;
+        /**
+         * Min Probability
+         */
+        min_probability?: number;
+        /**
+         * Min Confidence
+         */
+        min_confidence?: number;
+        /**
+         * Pause
+         */
+        pause?: number;
+        /**
+         * Restart Pause
+         */
+        restart_pause?: number;
+        /**
+         * Kinds
+         *
+         * Only these kinds: filler, repeat, false_start.
+         */
+        kinds?: Array<string> | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/cleanup-candidates';
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetError = CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors[keyof CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetErrors];
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CleanupCandidatesOut;
+};
+
+export type CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponse = CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses[keyof CleanupCandidatesApiV1AssetsAssetIdTranscriptCleanupCandidatesGetResponses];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Chunk Seconds
+         */
+        chunk_seconds?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Text Chars
+         */
+        text_chars?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/digest';
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetError = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TranscriptDigestOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponse = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses];
+
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;
     path: {
@@ -6359,6 +7297,112 @@ export type GetProjectApiV1ComposeProjectsNameGetResponses = {
 };
 
 export type GetProjectApiV1ComposeProjectsNameGetResponse = GetProjectApiV1ComposeProjectsNameGetResponses[keyof GetProjectApiV1ComposeProjectsNameGetResponses];
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Intro Title
+         */
+        intro_title?: string | null;
+    };
+    url: '/api/v1/compose/projects/{name}/chapters/export';
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetError = ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors[keyof ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors];
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChapterExportOut;
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponse = ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses[keyof ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses];
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostData = {
+    body: CleanupRequest;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Dry Run
+         */
+        dry_run?: boolean;
+    };
+    url: '/api/v1/compose/projects/{name}/cleanup';
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * The batch has problems; they are in `errors`. Nothing was written.
+     */
+    422: OpsInvalidOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostError = ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors[keyof ApplyCleanupApiV1ComposeProjectsNameCleanupPostErrors];
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CleanupResultOut;
+};
+
+export type ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponse = ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses[keyof ApplyCleanupApiV1ComposeProjectsNameCleanupPostResponses];
 
 export type AddClipApiV1ComposeProjectsNameClipsPostData = {
     body: AddClipRequest;
