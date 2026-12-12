@@ -55,6 +55,7 @@ Over HTTP the same pages come from `GET /api/v1/assets/{id}/transcript?limit=&cu
 MCP has `transcript_range` and `transcript_search`. All three return the same JSON.
 A page holds at most 500 items (searches 200); a segment overlapping the start of
 the range is included whole. Searching three hours of speech takes milliseconds.
+Filler words, repeats and false starts in a transcript can be listed and cut: see [cleanup](cleanup.md).
 ### Skim a whole transcript (`transcript-digest`)
 
 An hour of speech is about 10 000 words, too much to read to find where to look. `transcript-digest` cuts the recording

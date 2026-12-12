@@ -14,6 +14,7 @@ from typer.core import TyperGroup
 
 from split_video import (
     captions_cli,
+    cleanup_cli,
     cli_errors,
     compose_cli,
     condensed_plan_cli,
@@ -326,6 +327,7 @@ condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
+cleanup_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)
