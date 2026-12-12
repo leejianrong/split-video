@@ -334,6 +334,12 @@ _register(
     "highlights (with `timelines`, the names of the accepted highlights' timelines).",
 )
 _register(
+    "region.invalid",
+    "A region request is unusable: the time range or sample count of find_overlay_region is out of range, or a "
+    "stacked layout's top_share is.",
+    "Use `start` < `end` inside the asset's duration, `samples` from 2 to 12, and `top_share` from 0.2 to 0.8.",
+)
+_register(
     "render.size_invalid",
     "The output size is not usable.",
     "Give both width and height (or a preset), as even whole numbers within limits, e.g. `1080x1920`.",

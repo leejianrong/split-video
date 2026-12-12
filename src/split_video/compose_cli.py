@@ -770,6 +770,8 @@ def render_cmd(
         typer.echo(json.dumps(timeline_service.render_result(name, filename, project, used), indent=2))
     else:
         console.print(f"[green]Rendered[/green] {filename}")
+        for warning in used.get("warnings", []):
+            console.print(f"[yellow]Warning[/yellow] ({warning['code']}): {warning['message']}", highlight=False)
         if used.get("captions"):
             report = used["captions"]
             console.print(

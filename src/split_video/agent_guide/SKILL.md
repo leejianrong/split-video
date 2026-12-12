@@ -33,7 +33,7 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
 7. **Captions.** Burned in at render time from the transcript, so `transcribe_asset()` must have run:
    `captions` on `render_timeline()` / `queue_renders()`; styles are in `list_caption_styles()`.
 8. **Render.** `queue_renders()` for several outputs (returns at once), then `render_queue_status()` and, if needed,
-   `cancel_renders()`. `list_export_presets()` lists the presets (`youtube-1080p`, `vertical-1080`, ...).
+   `cancel_renders()`. `list_export_presets()` lists the presets (`youtube-1080p`, `vertical-1080`, `shorts`, `reels`, ...); `shorts` and `reels` keep captions inside the platform's safe area and a render over their length limit carries a warning with code preset.over_length. For a screen recording with a baked-in webcam, `find_overlay_region()` proposes the webcam box (check it with `get_frame()`), and the `stack_layout` op turns a highlight's clip into a 9:16 short with the screen above and the webcam below.
    `render_timeline()` is the blocking single render.
 
 ## Worked example: a highlights reel plus 3 vertical shorts

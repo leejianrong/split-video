@@ -17,6 +17,7 @@ from split_video import (
     presets,
     preview_range,
     project,
+    reframe,
     split_model,
     timeline_service,
 )
@@ -149,6 +150,7 @@ def _samples() -> dict[str, BaseException]:
         "render.no_clips": TimelineError("the timeline has no clips to render"),
         "render.request_invalid": RenderRequestError("each render request needs a project"),
         "export.invalid": ExportError("unknown export mode 'x'"),
+        "region.invalid": reframe.RegionError("samples must be between 2 and 12"),
         "render.size_invalid": TimelineError("size must look like 1080x1920, not '5'"),
         "ffmpeg.missing": FfmpegNotFoundError("'ffmpeg' not found on PATH; please install ffmpeg."),
         "ffmpeg.failed": ExtractError("ffmpeg failed rendering 'x.mp4'"),

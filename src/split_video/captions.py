@@ -348,12 +348,12 @@ def _display(text: str, style: CaptionStyle) -> str:
     return text.upper() if style.uppercase else text
 
 
-def row_limit(style: CaptionStyle, width: int, height: int) -> int:
+def row_limit(style: CaptionStyle, width: int, height: int, side_margin: float = SIDE_MARGIN) -> int:
     """Characters per row: the style's limit, lowered to what fits the frame's width (text width is estimated from
     the font size, wider for bold and upper-case text; a row always has room for at least 8 characters)."""
     px = style.font_size * height
     advance = (0.62 if style.bold else 0.55) * (1.1 if style.uppercase else 1.0) * px
-    usable = width * (1 - 2 * SIDE_MARGIN)
+    usable = width * (1 - 2 * side_margin)
     return max(8, min(style.max_chars, int(usable / advance)))
 
 
@@ -372,9 +372,11 @@ def _rows(words: list[Word], style: CaptionStyle, limit: int) -> list[list[Word]
     return rows if len(rows) <= style.max_lines else None
 
 
-def make_lines(words: list[Word], style: CaptionStyle, width: int, height: int) -> list[Line]:
+def make_lines(
+    words: list[Word], style: CaptionStyle, width: int, height: int, side_margin: float = SIDE_MARGIN
+) -> list[Line]:
     """Group one clip's words into lines (see the module docstring for the rules)."""
-    limit = row_limit(style, width, height)
+    limit = row_limit(style, width, height, side_margin)
     lines: list[Line] = []
     current: list[Word] = []
 
@@ -505,18 +507,37 @@ def _alignment(position: str) -> int:
     return {"top": 8, "middle": 5, "bottom": 2}[position]
 
 
-def document(evs: list[tuple[float, float, str]], style: CaptionStyle, width: int, height: int, font: str) -> str:
-    """The ASS file for `evs` at the output size, in `font` (a family name)."""
+def safe_margins(safe_area: dict[str, float] | None) -> tuple[float, float, float]:
+    """(top, bottom, side) margins, fractions of the frame, that keep text inside a platform's safe area
+    (`presets.ExportPreset.safe_area`: `top`, `bottom`, `left`, `right`). Captions are centred, so the side margin
+    is the larger of the two sides. Without a safe area the built-in margins apply."""
+    if not safe_area:
+        return 0.0, 0.0, SIDE_MARGIN
+    side = max(SIDE_MARGIN, safe_area.get("left", 0.0), safe_area.get("right", 0.0))
+    return safe_area.get("top", 0.0), safe_area.get("bottom", 0.0), side
+
+
+def document(
+    evs: list[tuple[float, float, str]],
+    style: CaptionStyle,
+    width: int,
+    height: int,
+    font: str,
+    safe_area: dict[str, float] | None = None,
+) -> str:
+    """The ASS file for `evs` at the output size, in `font` (a family name). `safe_area` raises the margins so the
+    text stays inside a platform's safe area."""
+    safe_top, safe_bottom, safe_side = safe_margins(safe_area)
     px = max(8, round(style.font_size * height))
     outline = max(1, round(style.outline_width * height))
     shadow = round(style.shadow * height)
     if style.position == "middle":
         margin_v = 0
     elif style.position == "top":
-        margin_v = round(max(style.margin_v, SAFE_MARGIN) * height)
+        margin_v = round(max(style.margin_v, SAFE_MARGIN, safe_top) * height)
     else:
-        margin_v = round(max(style.margin_v, SAFE_MARGIN * 0.5) * height)
-    side = round(SIDE_MARGIN * width)
+        margin_v = round(max(style.margin_v, SAFE_MARGIN * 0.5, safe_bottom) * height)
+    side = round(safe_side * width)
     border = 3 if style.box else 1
     # An opaque box: each differently coloured run of a line gets its own box and translucent ones would show the
     # overlaps as darker patches.
@@ -552,18 +573,19 @@ def build(
     width: int,
     height: int,
     font_path: str,
+    safe_area: dict[str, float] | None = None,
 ) -> Built:
     """Collect the words, break them into lines and write the ASS document. The report is the `captions` entry of the
     render result: `{style, clips_with_transcript, clips_without, words, lines, events}`."""
     style = resolve_style(req)
     groups, report = collect(project, req, load)
-    lines = [line for words in groups for line in make_lines(words, style, width, height)]
+    lines = [line for words in groups for line in make_lines(words, style, width, height, safe_margins(safe_area)[2])]
     lines.sort(key=lambda line: line.start)
     evs = events(lines, style)
     report = {"style": style.name, **report, "lines": len(lines), "events": len(evs)}
     if not evs:
         return Built(None, report)
-    return Built(document(evs, style, width, height, font_family(font_path)), report)
+    return Built(document(evs, style, width, height, font_family(font_path), safe_area), report)
 
 
 # --- ffmpeg ---------------------------------------------------------------------------------

@@ -26,6 +26,7 @@ from split_video import (
     plan_cli,
     presets_cli,
     project_cli,
+    reframe_cli,
     scenes_cli,
     search_cli,
     time_index_cli,
@@ -310,4 +311,5 @@ highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
+app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

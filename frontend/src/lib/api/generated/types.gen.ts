@@ -678,6 +678,21 @@ export type ClipOut = {
 };
 
 /**
+ * CornerEvidence
+ */
+export type CornerEvidence = {
+    box?: RegionBox | null;
+    /**
+     * Corner
+     */
+    corner: string;
+    /**
+     * Score
+     */
+    score: number;
+};
+
+/**
  * CoveredOut
  */
 export type CoveredOut = {
@@ -1710,6 +1725,39 @@ export type OpsResultOut = {
 };
 
 /**
+ * OverlayRegionOut
+ */
+export type OverlayRegionOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    evidence: RegionEvidence;
+    /**
+     * Found
+     */
+    found: boolean;
+    /**
+     * Next
+     */
+    next: string;
+    overlay?: RegionBox | null;
+    screen_region?: RegionBox | null;
+    /**
+     * Times
+     */
+    times: Array<number>;
+};
+
+/**
  * PlaceRequest
  */
 export type PlaceRequest = {
@@ -1954,6 +2002,10 @@ export type PresetOut = {
      */
     label: string;
     /**
+     * Max Seconds
+     */
+    max_seconds?: number | null;
+    /**
      * Name
      */
     name: string;
@@ -1961,6 +2013,12 @@ export type PresetOut = {
      * Pix Fmt
      */
     pix_fmt: string;
+    /**
+     * Safe Area
+     */
+    safe_area?: {
+        [key: string]: number;
+    } | null;
     /**
      * Video Codec
      */
@@ -2258,6 +2316,46 @@ export type RangeWordOut = {
      * Word
      */
     word: string;
+};
+
+/**
+ * RegionBox
+ */
+export type RegionBox = {
+    /**
+     * H
+     */
+    h: number;
+    /**
+     * W
+     */
+    w: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+};
+
+/**
+ * RegionEvidence
+ */
+export type RegionEvidence = {
+    /**
+     * Analysis Size
+     */
+    analysis_size: Array<number>;
+    /**
+     * Corners
+     */
+    corners: Array<CornerEvidence>;
+    /**
+     * Frames
+     */
+    frames: number;
 };
 
 /**
@@ -2564,6 +2662,12 @@ export type RenderStatusOut = {
      * Status
      */
     status: string;
+    /**
+     * Warnings
+     */
+    warnings?: Array<{
+        [key: string]: unknown;
+    }> | null;
     /**
      * Width
      */
@@ -4747,6 +4851,61 @@ export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses = {
 };
 
 export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponse = SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses[keyof SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Samples
+         */
+        samples?: number;
+    };
+    url: '/api/v1/assets/{asset_id}/overlay-region';
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetError = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: OverlayRegionOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponse = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses];
 
 export type GetProxyApiV1AssetsAssetIdProxyGetData = {
     body?: never;

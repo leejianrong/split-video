@@ -55,6 +55,7 @@ from split_video import (
     preview,
     project,
     proxy,
+    reframe,
     render_queue,
     scenes,
     search,
@@ -741,6 +742,22 @@ def create_server(
         return [Image(data=frame.data, format=frame.format), json.dumps(info)]
 
     @server.tool(annotations=_READ_ONLY)
+    async def find_overlay_region(
+        asset: str, start: float | None = None, end: float | None = None, samples: int = reframe.SAMPLES
+    ) -> dict[str, Any]:
+        """Propose where a webcam (or other overlay) is baked into the screen recording `asset`: looks at `samples`
+        frames (2..12) between `start` and `end` seconds (default: the middle 90 %) for a bordered box that stays put
+        in one corner. Returns `found`, `corner`, `confidence` (0..1), `overlay` (the box) and `screen_region` (the
+        recording without it), both as crops `{x,y,w,h}` (fractions of the source frame) you can pass to
+        set_clip_crop or the stack_layout edit op, plus `evidence` (a score per corner) and `times`. It only
+        proposes: confirm with get_frame (source "original") before applying it. `found: false` is a normal answer;
+        then look at a frame and give the region yourself."""
+        try:
+            return await run(reframe.find_overlay_region, media, asset, start=start, end=end, samples=samples)
+        except (reframe.RegionError, frames.FrameError) as exc:
+            raise ToolError(str(exc)) from None
+
+    @server.tool(annotations=_READ_ONLY)
     async def preview_frame(
         time: float,
         name: str | None = None,
@@ -1228,7 +1245,7 @@ def create_server(
         `{"schema_version": 1, "project": "<name>", "ops": [{"op": "add_clip", "id": "c1", "asset": "a_...", "in": 0,
         "out": 10}, {"op": "set_transition", "clip": "c1", "transition": "crossfade", "duration": 1}, ...]}`; the ops
         are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip, set_transition, set_clip_properties (incl. `crop`), add_text_clip,
-        set_text_properties, add_track, remove_track, move_track, place_clip, set_canvas (the output ratio), set_track_flags (lock, hide or mute a
+        set_text_properties, add_track, remove_track, move_track, place_clip, set_canvas (the output ratio), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
         track); call get_edit_ops_schema for every field
         (strict: unknown ops and fields are errors). Clips and tracks are addressed by id (show_timeline lists them);
         give a creating op (add_clip, add_text_clip, add_track) an `id` and later ops in the batch can use it. Indexes
