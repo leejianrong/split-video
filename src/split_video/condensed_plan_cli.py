@@ -1,0 +1,148 @@
+"""`split-video condense`: a condensed edit plan from chosen keep spans, with a dry-run report (`condensed_plan.py`).
+
+`condense TARGET --keep 2:00-5:30 --keep 40:00-44:10 --target-length 15:00 --project reel` reports what the cut would
+keep, drop and cut as dead time against the target length and writes nothing; `--apply` then creates the timeline.
+`--keep-file` reads the spans from JSON (a list of `{start, end}`, or an object with `candidates` or `spans`, so a
+`highlights --json` result works as it is; `-` is stdin). `--json` prints the same JSON as the API and the MCP tool.
+Over or under the target is a warning (exit 0); nothing left to keep exits 1 with code `plan.empty`.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.markup import escape
+
+from split_video import cli_errors, condensed_plan, dead_stretches, edit_plan
+from split_video.errors import RevisionConflictError
+from split_video.local_media_store import LocalMediaStore
+from split_video.local_store import LocalProjectStore
+from split_video.media_store import MediaError
+from split_video.timefmt import format_timestamp, parse_time
+from split_video.timeline import TimelineError
+from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
+
+console = Console()
+
+_EXPECTED = (
+    condensed_plan.CondensedPlanError,
+    dead_stretches.DeadStretchError,
+    TimelineError,
+    MediaError,
+    RevisionConflictError,
+)
+
+
+def _say(text: str) -> None:
+    console.print(text, highlight=False, soft_wrap=True)
+
+
+def _time(text: str, what: str) -> float:
+    try:
+        return parse_time(text)
+    except ValueError as exc:
+        raise typer.BadParameter(f"{what}: {exc}") from None
+
+
+def _pair(text: str) -> dict[str, float]:
+    start, sep, end = text.partition("-")
+    if not sep:
+        raise typer.BadParameter(f"{text!r} must look like START-END, for instance 2:00-5:30")
+    return {"start": _time(start, text), "end": _time(end, text)}
+
+
+def _spans_file(path: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
+    try:
+        doc = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
+    except OSError as exc:
+        raise typer.BadParameter(f"can't read {path}: {exc.strerror or exc}") from None
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter(f"{path} is not valid JSON: {exc}") from None
+    if isinstance(doc, dict):
+        doc = next((doc[k] for k in keys if isinstance(doc.get(k), list)), None)
+    if not isinstance(doc, list):
+        raise typer.BadParameter(f"{path} must hold a list of {{start, end}} spans (or an object with {keys[0]})")
+    return doc
+
+
+def condense_cmd(
+    target: str = _Target,
+    root: Path = _Root,
+    keep: list[str] = typer.Option([], "--keep", help="A span to keep, START-END (seconds or 1:23:45). Repeatable."),
+    keep_file: str | None = typer.Option(None, "--keep-file", help="JSON spans to keep (a file, or - for stdin)."),
+    target_length: str = typer.Option(..., "--target-length", help="The length to aim for (seconds or 15:00)."),
+    project: str = typer.Option(..., "--project", help="Name of the timeline project to create."),
+    dead: str = typer.Option("cut", "--dead", help="Dead stretches inside the kept spans: cut (default) or keep."),
+    dead_file: str | None = typer.Option(
+        None, "--dead-file", help="JSON dead stretches to use instead of looking them up (a file, or - for stdin)."
+    ),
+    dead_preset: str = typer.Option(
+        dead_stretches.DEFAULT_PRESET, "--dead-preset", help="Preset for the lookup: default, stream, lecture."
+    ),
+    order: str = typer.Option("source", "--order", help="source (sorted, merged; default) or given."),
+    tolerance: float | None = typer.Option(
+        None, "--tolerance", min=0, help="Seconds off target that still count as on target (5% of the target)."
+    ),
+    mode: str = typer.Option("create", "--mode", help="create (default) or replace."),
+    base_revision: int | None = typer.Option(None, "--base-revision", min=0, help="Revision a replace is based on."),
+    replace_unconditionally: bool = typer.Option(
+        False, "--replace-unconditionally", help="Replace whatever is stored."
+    ),
+    apply: bool = typer.Option(False, "--apply", help="Create the timeline. Without it nothing is written."),
+    as_json: bool = _Json,
+) -> None:
+    """Build a condensed edit plan from the spans to keep and report it against a target length (a dry run)."""
+    media = LocalMediaStore(root.resolve())
+    spans = [_pair(k) for k in keep]
+    if keep_file is not None:
+        spans += _spans_file(keep_file, ("candidates", "spans", "keep"))
+    given = None if dead_file is None else _spans_file(dead_file, ("spans", "dead_stretches"))
+    try:
+        result = condensed_plan.build_condensed_plan(
+            media,
+            LocalProjectStore(root.resolve()),
+            _asset_id(media, target),
+            spans,
+            _time(target_length, "--target-length"),
+            project,
+            dead_mode=dead,
+            dead_stretches=given,
+            dead_preset=dead_preset,
+            order=order,
+            tolerance_seconds=tolerance,
+            mode=mode,
+            base_revision=base_revision,
+            replace_unconditionally=replace_unconditionally,
+            apply=apply,
+        )
+    except edit_plan.PlanInvalidError as exc:
+        raise cli_errors.fail(exc, as_json, always_json=True) from None
+    except _EXPECTED as exc:
+        raise cli_errors.fail(exc, as_json) from None
+    if as_json:
+        typer.echo(condensed_plan.dumps(result))
+        return
+    total = result["totals"]["asset"]
+    t, tot = result["target"], result["totals"]
+    for s in result["spans"]:
+        a, b = format_timestamp(s["source_start"], total), format_timestamp(s["source_end"], total)
+        _say(f"{s['index'] + 1:>3}. {a} - {b}  {s['duration']:g}s  -> {format_timestamp(s['output_start'], total)}")
+    _say(
+        f"[bold]{tot['output']:g} s[/bold] against a {t['seconds']:g} s target ({t['difference']:+g} s, {t['status']}); "
+        f"kept {tot['kept']:g}, cut {tot['cut']:g} (dead {tot['cut_dead']:g}), sped up {tot['sped_up']:g}"
+    )
+    for w in result["warnings"]:
+        _say(f"[yellow]warning:[/yellow] {escape(w['message'])}")
+    if apply:
+        _say(f"Project {result['project']!r} {result['applied']['action']}, revision {result['applied']['revision']}")
+    else:
+        _say("[dim]dry run: nothing written, add --apply to create the timeline[/dim]")
+
+
+def register(app: typer.Typer) -> None:
+    app.command("condense")(condense_cmd)

@@ -1,0 +1,121 @@
+"""HTTP route for a condensed plan (see `condensed_plan.py` and docs/edit-plan.md).
+
+`POST /assets/{id}/condensed-plan` takes the spans an agent chose to keep (`keep`: `[{start, end}]`, for instance
+highlight candidates), a `target_seconds` and the `project` to build, and answers with the plan and a dry-run report
+(kept, cut and sped-up time, total against target, every kept span with its source and output times). It writes
+nothing unless the body says `"apply": true`, which creates (or replaces) the timeline project through the same
+`apply_plan` the plan route uses. Over or under the target is a warning. 404 for an unknown asset, 422 for bad
+arguments, an empty result (`plan.empty`) or an invalid plan, 409 for a stale revision. `If-Match` carries the revision of
+a replace (or `base_revision` in the body). The CLI (`condense`) and MCP (`condensed_plan`) return the same JSON.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from split_video import assets, condensed_plan, edit_plan
+from split_video import dead_stretches as dead_module
+from split_video.editor.context import RequestContext, make_context_dependency
+from split_video.editor.errors import api_error
+from split_video.editor.plan import invalid_response
+from split_video.editor.revisions import WRITE_RESPONSES, base_revision
+from split_video.media_store import MediaError
+from split_video.store_provider import StoreProvider
+from split_video.timeline import TimelineError
+
+
+class SpanIn(BaseModel):
+    model_config = ConfigDict(extra="allow")  # a highlight candidate has more fields (rank, score, ...)
+
+    start: float
+    end: float
+
+
+class CondensedPlanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project: str
+    keep: list[SpanIn] = Field(min_length=1)
+    target_seconds: float
+    dead_mode: str = "cut"  # cut | keep
+    dead_stretches: list[SpanIn] | None = None  # instead of looking them up with find_dead_stretches
+    dead_preset: str = "default"
+    order: str = "source"  # source | given
+    tolerance_seconds: float | None = None
+    mode: str = "create"  # create | replace
+    base_revision: int | None = None
+    replace_unconditionally: bool = False
+    apply: bool = False
+
+
+class CondensedPlanOut(BaseModel):
+    """`condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md."""
+
+    version: int
+    asset: str
+    project: str
+    dry_run: bool
+    order: str
+    target: dict[str, Any]  # {seconds, tolerance, status, difference}
+    totals: dict[str, float]  # {asset, kept, cut, cut_dead, sped_up, output}
+    spans: list[dict[str, Any]]
+    dropped: list[dict[str, Any]]
+    dead_stretches: dict[str, Any]
+    warnings: list[dict[str, str]]
+    plan: dict[str, Any]  # the edit plan, for apply_plan
+    plan_check: dict[str, Any]
+    applied: dict[str, Any] | None  # apply_plan's result when applied
+
+
+def make_router(provider: StoreProvider) -> APIRouter:
+    router = APIRouter()
+    ctx_dep = Depends(make_context_dependency(provider))
+
+    @router.post(
+        "/assets/{asset_id}/condensed-plan",
+        response_model=CondensedPlanOut,
+        responses=WRITE_RESPONSES,
+    )
+    def post_condensed_plan(
+        asset_id: str,
+        body: CondensedPlanIn,
+        base: int | None = Depends(base_revision),
+        ctx: RequestContext = ctx_dep,
+    ) -> Any:
+        """Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the
+        recording's dead stretches out of them (`dead_mode` "cut", the default, or "keep"; `dead_stretches` replaces
+        the lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.
+        Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to
+        keep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision."""
+        try:
+            asset = assets.get_asset(ctx.media, asset_id)
+        except (TimelineError, MediaError) as exc:
+            raise api_error(404, exc) from None
+        revision = base if base is not None else body.base_revision
+        try:
+            return condensed_plan.build_condensed_plan(
+                ctx.media,
+                ctx.store,
+                asset.id,
+                [s.model_dump() for s in body.keep],
+                body.target_seconds,
+                body.project,
+                dead_mode=body.dead_mode,
+                dead_stretches=None if body.dead_stretches is None else [s.model_dump() for s in body.dead_stretches],
+                dead_preset=body.dead_preset,
+                order=body.order,
+                tolerance_seconds=body.tolerance_seconds,
+                mode=body.mode,
+                base_revision=revision,
+                replace_unconditionally=body.replace_unconditionally,
+                apply=body.apply,
+            )
+        except edit_plan.PlanInvalidError as exc:
+            return invalid_response(exc)
+        except (condensed_plan.CondensedPlanError, dead_module.DeadStretchError) as exc:
+            raise api_error(422, exc) from None
+
+    return router

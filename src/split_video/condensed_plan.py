@@ -1,0 +1,355 @@
+"""A condensed plan: chosen keep spans, dead stretches and a target length become an edit plan, with a dry-run report (SPL-150).
+
+`build_condensed_plan(media, store, asset_id, keep=[{start, end}, ...], target_seconds=..., project=...)` turns the
+spans an agent chose (highlight candidates, or any `{start, end}` seconds of the recording) into ONE edit plan
+(edit_plan.py: a single video track, one clip per kept piece, in source order) and reports what it keeps and what it
+drops, against the target. It does not pick the spans. By default it asks `find_dead_stretches` for the waits and cuts
+them out of the kept spans; `dead_mode="keep"` leaves them in (they are still reported), and `dead_stretches=[...]`
+supplies the stretches instead of looking them up.
+
+The default is a DRY RUN: nothing is written, the report says what the timeline would be. With `apply=True` the same
+plan is applied (`edit_plan.apply_plan`: atomic, with `base_revision` for a replace) and the report carries the
+result as `applied`. Over or under the target is a warning, never an error.
+
+Rules, in order
+---------------
+1. Each keep span is clipped to `[0, asset duration]`; one wholly outside is dropped (`outside_asset`). A span with
+   `end <= start` is a bad argument.
+2. `order="source"` (default): spans are sorted and overlapping or touching ones merged (the merge is reported in
+   `from`). `order="given"`: the order the caller gave, nothing merged (an overlap between two spans is a warning).
+3. Dead stretches (cut mode) are removed from inside the kept spans, which splits a span in two when the stretch is in
+   its middle. Stretches outside every kept span change nothing.
+4. A piece shorter than `MIN_CLIP` (0.1 s, the shortest clip the timeline allows) is dropped (`too_short`) and listed.
+5. Nothing left is `EmptyPlanError` (code `plan.empty`): there is no plan to build.
+
+Speed-up is not in the engine yet, so `totals.sped_up` is always 0 (it is in the report so the shape will not change
+when clip speed lands).
+
+The report (version 1)
+----------------------
+    {"version": 1, "asset": "a_...", "project": "reel", "dry_run": true, "order": "source",
+     "target": {"seconds": 900.0, "tolerance": 45.0, "status": "over_target",       # or on_target, under_target
+                "difference": 63.5},                                                 # output - target
+     "totals": {"asset": 3600.0, "kept": 963.5, "cut": 2636.5, "cut_dead": 40.0, "sped_up": 0.0, "output": 963.5},
+     "spans": [{"index": 0, "source_start": 120.0, "source_end": 300.0, "duration": 180.0,
+                "output_start": 0.0, "output_end": 180.0, "from": [2, 0]}],     # `from`: indexes into `keep`
+     "dropped": [{"from": [3], "start": 10.0, "end": 10.05, "duration": 0.05, "reason": "too_short"}],
+     "dead_stretches": {"mode": "cut", "source": "found", "spans": [{"start", "end", "duration", "reason"}],
+                        "cut_seconds": 40.0, "left_in_seconds": 0.0},
+     "warnings": [{"code": "condensed.over_target", "message": "...", "hint": "..."}],
+     "plan": {...}, "plan_check": {"clips", "duration", "revision", "action", "plan_hash", "warnings"},
+     "applied": null}                                                                # apply_plan's result with apply=True
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import math
+from typing import Any
+
+from split_video import assets, edit_plan
+from split_video import dead_stretches as dead
+from split_video.media_store import MediaStore
+from split_video.store import ProjectStore
+from split_video.timeline_ops import MIN_CLIP
+
+VERSION = 1
+ORDERS = ("source", "given")
+DEAD_MODES = ("cut", "keep")
+DEFAULT_TOLERANCE = 0.05  # of the target
+_EPS = 1e-6
+_TOUCH = 1e-3  # spans closer than this are adjacent
+
+
+class CondensedPlanError(ValueError):
+    """A bad argument (a span with end <= start, a non-positive target, an unknown order). The message says what is
+    allowed."""
+
+
+class EmptyPlanError(CondensedPlanError):
+    """Nothing is left to keep after clipping, cutting dead stretches and dropping pieces that are too short."""
+
+    error_code = "plan.empty"
+
+
+def _r(value: float) -> float:
+    return round(value, 3)
+
+
+def _span(name: str, i: int, raw: Any) -> tuple[float, float]:
+    if not isinstance(raw, dict):
+        raise CondensedPlanError(f"{name}[{i}] must be an object with start and end (seconds)")
+    out = []
+    for key in ("start", "end"):
+        v = raw.get(key)
+        if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+            raise CondensedPlanError(f"{name}[{i}].{key} must be a number of seconds")
+        out.append(float(v))
+    if out[1] <= out[0]:
+        raise CondensedPlanError(
+            f"{name}[{i}] ends ({out[1]:g}) before it starts ({out[0]:g}): end must be above start"
+        )
+    return out[0], out[1]
+
+
+def _merge(spans: list[tuple[float, float, list[int]]]) -> list[tuple[float, float, list[int]]]:
+    out: list[tuple[float, float, list[int]]] = []
+    for s, e, src in sorted(spans, key=lambda x: (x[0], x[1])):
+        if out and s <= out[-1][1] + _TOUCH:
+            ps, pe, psrc = out[-1]
+            out[-1] = (ps, max(pe, e), psrc + src)
+        else:
+            out.append((s, e, list(src)))
+    return out
+
+
+def _subtract(s: float, e: float, dead: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], float]:
+    """The pieces of `[s, e]` outside every (sorted, disjoint) dead span, and the seconds removed."""
+    pieces, cursor, removed = [], s, 0.0
+    for ds, de in dead:
+        if de <= cursor or ds >= e:
+            continue
+        lo, hi = max(ds, s), min(de, e)
+        if lo > cursor:
+            pieces.append((cursor, lo))
+        removed += hi - lo
+        cursor = max(cursor, hi)
+    if cursor < e:
+        pieces.append((cursor, e))
+    return pieces, removed
+
+
+def _overlap(spans: list[tuple[float, float, list[int]]], dead: list[tuple[float, float]]) -> float:
+    return sum(max(0.0, min(e, de) - max(s, ds)) for s, e, _ in spans for ds, de in dead)
+
+
+def build_condensed_plan(
+    media: MediaStore,
+    store: ProjectStore,
+    asset_id: str,
+    keep: list[dict[str, Any]],
+    target_seconds: float,
+    project: str,
+    *,
+    dead_mode: str = "cut",
+    dead_stretches: list[dict[str, Any]] | None = None,
+    dead_preset: str = dead.DEFAULT_PRESET,
+    order: str = "source",
+    tolerance_seconds: float | None = None,
+    mode: str = "create",
+    base_revision: int | None = None,
+    replace_unconditionally: bool = False,
+    apply: bool = False,
+) -> dict[str, Any]:
+    """The condensed plan and its report (see the module docstring). Writes nothing unless `apply`.
+
+    `CondensedPlanError` for bad arguments, `EmptyPlanError` when nothing is left, `AssetNotFoundError` for an unknown
+    asset, `PlanInvalidError` when the plan is not valid (for instance `mode: create` on an existing project: fix it
+    the same way as for `apply_plan`), `RevisionConflictError` for a stale `base_revision` on apply or on the dry run
+    of a replace."""
+    if order not in ORDERS:
+        raise CondensedPlanError(f"unknown order {order!r}: valid orders are {', '.join(ORDERS)}")
+    if dead_mode not in DEAD_MODES:
+        raise CondensedPlanError(f"unknown dead_mode {dead_mode!r}: valid modes are {', '.join(DEAD_MODES)}")
+    if isinstance(target_seconds, bool) or not isinstance(target_seconds, int | float) or not target_seconds > 0:
+        raise CondensedPlanError("target_seconds must be a number above 0")
+    if not isinstance(keep, list) or not keep:
+        raise CondensedPlanError("keep must be a non-empty list of {start, end} spans")
+    tolerance = DEFAULT_TOLERANCE * target_seconds if tolerance_seconds is None else tolerance_seconds
+    if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
+        raise CondensedPlanError("tolerance_seconds must be a number, 0 or more")
+
+    asset = assets.get_asset(media, asset_id)
+    duration = asset.duration
+    warnings: list[dict[str, str]] = []
+
+    def warn(code: str, message: str, hint: str = "") -> None:
+        warnings.append({"code": code, "message": message, "hint": hint})
+
+    # 1. clip the keep spans to the asset
+    dropped: list[dict[str, Any]] = []
+    spans: list[tuple[float, float, list[int]]] = []
+    for i, raw in enumerate(keep):
+        s, e = _span("keep", i, raw)
+        if s >= duration - _EPS or e <= _EPS:
+            dropped.append(
+                {"from": [i], "start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": "outside_asset"}
+            )
+            warn(
+                "condensed.span_dropped",
+                f"keep[{i}] ({s:g}-{e:g}) is outside the asset, which is {duration:g} s long",
+                "check the times are seconds on this asset",
+            )
+            continue
+        cs, ce = max(s, 0.0), min(e, duration)
+        if cs > s + _EPS or ce < e - _EPS:
+            warn(
+                "condensed.span_clipped",
+                f"keep[{i}] ({s:g}-{e:g}) was clipped to {cs:g}-{ce:g} (the asset is {duration:g} s long)",
+            )
+        spans.append((cs, ce, [i]))
+
+    # 2. order and merge
+    if order == "source":
+        merged = _merge(spans)
+    else:
+        merged = spans
+        ordered = sorted(spans, key=lambda x: x[0])
+        for (_, pe, psrc), (ns, _, nsrc) in itertools.pairwise(ordered):
+            if ns < pe - _EPS:
+                warn(
+                    "condensed.overlap",
+                    f"keep[{psrc[0]}] and keep[{nsrc[0]}] overlap, so that part plays twice",
+                    "use order 'source' to merge overlapping spans",
+                )
+
+    # 3. dead stretches
+    dead_source = "none"
+    found_spans: list[dict[str, Any]] = []
+    if dead_stretches is not None:
+        dead_source = "given"
+        found_spans = [
+            {"start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": str(raw.get("reason", "given"))}
+            for i, raw in enumerate(dead_stretches)
+            for s, e in [_span("dead_stretches", i, raw)]
+        ]
+    else:
+        try:
+            found = dead.find_dead_stretches(media, asset.id, preset=dead_preset)
+            dead_source = "found"
+            found_spans = [{k: s[k] for k in ("start", "end", "duration", "reason")} for s in found["spans"]]
+        except dead.NoSignalsError as exc:
+            warn(
+                "condensed.dead_unavailable",
+                "dead stretches were not looked for: no transcript or screen activity is stored",
+                str(exc),
+            )
+    merged_dead = _merge([(d["start"], d["end"], []) for d in found_spans])
+    dead_pairs = [(s, e) for s, e, _ in merged_dead]
+    left_in = _overlap(merged, dead_pairs)
+    cut_dead = 0.0
+    pieces: list[tuple[float, float, list[int]]] = []
+    for s, e, src in merged:
+        if dead_mode == "cut" and dead_pairs:
+            parts, removed = _subtract(s, e, dead_pairs)
+            cut_dead += removed
+            pieces.extend((a, b, src) for a, b in parts)
+        else:
+            pieces.append((s, e, src))
+    if dead_mode == "cut":
+        left_in = 0.0
+
+    # 4. too short
+    kept: list[tuple[float, float, list[int]]] = []
+    for s, e, src in pieces:
+        if _r(e - s) < MIN_CLIP - _EPS:
+            dropped.append({"from": src, "start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": "too_short"})
+            warn(
+                "condensed.span_dropped",
+                f"a piece of keep {src} ({_r(s):g}-{_r(e):g}) is {_r(e - s):g} s, under the {MIN_CLIP:g} s a clip needs",
+                "widen the span or leave it out",
+            )
+        else:
+            kept.append((s, e, src))
+    if not kept:
+        raise EmptyPlanError(
+            "nothing is left to keep: every span was outside the asset, cut away as dead time or too short "
+            f"({len(dropped)} dropped, {_r(cut_dead):g} s cut as dead stretches)"
+        )
+
+    # the report's spans, with output times
+    report_spans, clips, cursor = [], [], 0.0
+    for k, (s, e, src) in enumerate(kept):
+        s, e = _r(s), _r(e)
+        length = _r(e - s)
+        report_spans.append(
+            {
+                "index": k,
+                "source_start": s,
+                "source_end": e,
+                "duration": length,
+                "output_start": _r(cursor),
+                "output_end": _r(cursor + length),
+                "from": src,
+            }
+        )
+        clips.append({"asset": asset.id, "in": s, "out": e})
+        cursor += length
+    total = _r(cursor)
+
+    difference = _r(total - target_seconds)
+    if abs(difference) <= tolerance + _EPS:
+        status = "on_target"
+    elif difference > 0:
+        status = "over_target"
+        warn(
+            "condensed.over_target",
+            f"the cut is {total:g} s, {difference:g} s over the {target_seconds:g} s target",
+            "drop a span, tighten a span or cut dead stretches; the plan is valid as it is",
+        )
+    else:
+        status = "under_target"
+        warn(
+            "condensed.under_target",
+            f"the cut is {total:g} s, {-difference:g} s under the {target_seconds:g} s target",
+            "add a span or widen one; the plan is valid as it is",
+        )
+
+    plan: dict[str, Any] = {
+        "schema_version": edit_plan.SCHEMA_VERSION,
+        "project": project,
+        "mode": mode,
+        "tracks": [{"kind": "video", "clips": clips}],
+        "meta": {"by": "condensed_plan", "asset": asset.id, "target_seconds": target_seconds},
+    }
+    if base_revision is not None:
+        plan["base_revision"] = base_revision
+    if replace_unconditionally:
+        plan["replace_unconditionally"] = True
+
+    checked = edit_plan.apply_plan(media, store, plan, dry_run=True, base_revision=base_revision)
+    plan_check = {k: checked[k] for k in ("clips", "duration", "revision", "action", "plan_hash", "warnings")}
+    for w in checked["warnings"]:
+        warn(w["code"], w["message"], w.get("hint", ""))
+    applied = edit_plan.apply_plan(media, store, plan, base_revision=base_revision) if apply else None
+
+    return {
+        "version": VERSION,
+        "asset": asset.id,
+        "project": project,
+        "dry_run": not apply,
+        "order": order,
+        "target": {
+            "seconds": _r(float(target_seconds)),
+            "tolerance": _r(float(tolerance)),
+            "status": status,
+            "difference": difference,
+        },
+        "totals": {
+            "asset": _r(duration),
+            "kept": total,
+            "cut": _r(max(0.0, duration - total)),
+            "cut_dead": _r(cut_dead),
+            "sped_up": 0.0,  # clip speed is not in the engine yet (SPL-121)
+            "output": total,
+        },
+        "spans": report_spans,
+        "dropped": dropped,
+        "dead_stretches": {
+            "mode": dead_mode,
+            "source": dead_source,
+            "spans": found_spans,
+            "cut_seconds": _r(cut_dead),
+            "left_in_seconds": _r(left_in),
+        },
+        "warnings": warnings,
+        "plan": plan,
+        "plan_check": plan_check,
+        "applied": applied,
+    }
+
+
+def dumps(doc: dict[str, Any]) -> str:
+    """The document as the CLI's `--json` prints it: compact JSON."""
+    return json.dumps(doc, separators=(",", ":"), ensure_ascii=False)

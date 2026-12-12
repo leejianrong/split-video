@@ -678,6 +678,142 @@ export type ClipOut = {
 };
 
 /**
+ * CondensedPlanIn
+ */
+export type CondensedPlanIn = {
+    /**
+     * Apply
+     */
+    apply?: boolean;
+    /**
+     * Base Revision
+     */
+    base_revision?: number | null;
+    /**
+     * Dead Mode
+     */
+    dead_mode?: string;
+    /**
+     * Dead Preset
+     */
+    dead_preset?: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches?: Array<SpanIn> | null;
+    /**
+     * Keep
+     */
+    keep: Array<SpanIn>;
+    /**
+     * Mode
+     */
+    mode?: string;
+    /**
+     * Order
+     */
+    order?: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Replace Unconditionally
+     */
+    replace_unconditionally?: boolean;
+    /**
+     * Target Seconds
+     */
+    target_seconds: number;
+    /**
+     * Tolerance Seconds
+     */
+    tolerance_seconds?: number | null;
+};
+
+/**
+ * CondensedPlanOut
+ *
+ * `condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md.
+ */
+export type CondensedPlanOut = {
+    /**
+     * Applied
+     */
+    applied: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches: {
+        [key: string]: unknown;
+    };
+    /**
+     * Dropped
+     */
+    dropped: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Order
+     */
+    order: string;
+    /**
+     * Plan
+     */
+    plan: {
+        [key: string]: unknown;
+    };
+    /**
+     * Plan Check
+     */
+    plan_check: {
+        [key: string]: unknown;
+    };
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Spans
+     */
+    spans: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Target
+     */
+    target: {
+        [key: string]: unknown;
+    };
+    /**
+     * Totals
+     */
+    totals: {
+        [key: string]: number;
+    };
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Warnings
+     */
+    warnings: Array<{
+        [key: string]: string;
+    }>;
+};
+
+/**
  * CoveredOut
  */
 export type CoveredOut = {
@@ -3228,6 +3364,21 @@ export type SilenceOut = {
 };
 
 /**
+ * SpanIn
+ */
+export type SpanIn = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Start
+     */
+    start: number;
+    [key: string]: unknown;
+};
+
+/**
  * SpanOut
  */
 export type SpanOut = {
@@ -4273,6 +4424,60 @@ export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponses = {
 };
 
 export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponse = WhatIsHappeningApiV1AssetsAssetIdAtGetResponses[keyof WhatIsHappeningApiV1AssetsAssetIdAtGetResponses];
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostData = {
+    body: CondensedPlanIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/condensed-plan';
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostError = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors];
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CondensedPlanOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponse = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses];
 
 export type GetContactSheetApiV1AssetsAssetIdContactSheetGetData = {
     body?: never;
