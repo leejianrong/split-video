@@ -105,10 +105,11 @@
         class:selected={selected === tab.id}
         onclick={() => (selected = tab.id)}
         onkeydown={(e) => onkeydown(e, tab.id)}
-        >{#if variant === 'rail' && tab.icon}<Icon name={tab.icon} size={20} />{/if}<span
-          >{tab.label}</span
-        ></button
       >
+        {#if variant === 'rail' && tab.icon}<Icon name={tab.icon} size={20} />{/if}<span>
+          {tab.label}
+        </span>
+      </button>
     {/each}
   </div>
 {/snippet}

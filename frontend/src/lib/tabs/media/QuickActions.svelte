@@ -112,9 +112,9 @@
               </Button>
             {:else if view.state === 'cancelled'}
               <span class="muted state">Cancelled</span>
-              <Button size="sm" variant="ghost" onclick={() => quickActions.run(def.id, target)}
-                >Run again</Button
-              >
+              <Button size="sm" variant="ghost" onclick={() => quickActions.run(def.id, target)}>
+                Run again
+              </Button>
             {/if}
           </div>
           {#if view.state === 'running' || view.state === 'queued' || view.state === 'submitting'}

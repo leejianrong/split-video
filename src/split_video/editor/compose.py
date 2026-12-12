@@ -111,6 +111,15 @@ class CanvasOut(BaseModel):
     needs_reframe: list[str]  # ids of main-track clips whose picture is not this shape (fit or crop them)
 
 
+class ChapterOut(BaseModel):
+    id: str
+    title: str
+    asset: str  # the recording the chapter is anchored to
+    at: float  # seconds into that recording
+    start: float | None  # seconds into the finished video; null when its moment was cut
+    status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
+
+
 class HistoryOut(BaseModel):
     can_undo: bool
     can_redo: bool
@@ -124,6 +133,7 @@ class ProjectOut(BaseModel):
     revision: int = 0
     duration: float
     canvas: CanvasOut
+    chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
     tracks: list[TrackOut]
 
@@ -342,6 +352,8 @@ class RenderStatusOut(BaseModel):
     # Caption report once finished (null when no captions were asked for): style, clips_with_transcript,
     # clips_without (clip ids), words, lines, events.
     captions: dict[str, Any] | None = None
+    # Warnings of a finished render (absent when none): `{code, message, ...}`, e.g. `preset.over_length`.
+    warnings: list[dict[str, Any]] | None = None
 
 
 def project_out(media: MediaStore, name: str, project: Project, history: HistoryState | None = None) -> ProjectOut:
@@ -822,6 +834,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             height=summary.get("height"),
             fps=summary.get("fps"),
             captions=summary.get("captions"),
+            warnings=summary.get("warnings"),
             error="cancelled" if job.state == "cancelled" else job.error,
         )
 

@@ -1,0 +1,179 @@
+"""Chapters of the finished video (SPL-153).
+
+A chapter is a title at a moment of a recording (`timeline.Chapter`: an asset and a second into it). Where it
+falls in the finished video is not stored: `resolve` finds the main-track clip that shows that moment and gives
+`clip.start + (moment - clip.in_point)`. So a chapter moves with its content when clips before it are cut,
+reordered or trimmed, and an agent can pick chapters from the transcript (source times) before it has decided
+what to keep. A moment no clip shows any more (its span was cut) is `removed`: it stays in the file, so undoing
+the cut brings it back, and it is left out of the chapter list that is published (`published`).
+
+Clip speed (SPL-121) is not in the model yet; when it lands the one line that maps a source second to a timeline
+second (`_timeline_time`) is where it goes.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import Any
+
+from split_video.split_model import main_track_index
+from split_video.timeline import Chapter, Clip, Project, ms
+from split_video.timeline_ops import RuleViolation
+
+MAX_TITLE_LENGTH = 100  # YouTube shows about this much of a chapter title
+STATUS_OK = "ok"
+STATUS_REMOVED = "removed"
+
+
+@dataclass(frozen=True)
+class ResolvedChapter:
+    id: str
+    title: str
+    asset: str
+    at: float  # seconds into the asset
+    start: float | None  # seconds into the finished video; None when the moment was cut
+    status: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "asset": self.asset,
+            "at": ms(self.at),
+            "start": None if self.start is None else ms(self.start),
+            "status": self.status,
+        }
+
+
+def _main_clips(project: Project) -> list[Clip]:
+    index = main_track_index(project)
+    if index is None:
+        return []
+    return [c for c in project.tracks[index].clips if c.kind == "media"]
+
+
+def _timeline_time(clip: Clip, source_time: float) -> float:
+    return clip.start + (source_time - clip.in_point)
+
+
+def _shows(clip: Clip, asset: str, source_time: float) -> bool:
+    return clip.asset == asset and clip.in_point <= source_time < clip.out_point
+
+
+def timeline_time_of(project: Project, asset: str, source_time: float) -> float | None:
+    """Where `source_time` of `asset` is in the finished video: the first main-track clip showing it, else None."""
+    for clip in _main_clips(project):
+        if _shows(clip, asset, source_time):
+            return _timeline_time(clip, source_time)
+    return None
+
+
+def source_moment_at(project: Project, timeline_time: float) -> tuple[str, float] | None:
+    """The `(asset, source second)` the finished video shows at `timeline_time`, else None (past the end, or a gap)."""
+    for clip in _main_clips(project):
+        if clip.start <= timeline_time < clip.end:
+            return clip.asset, clip.in_point + (timeline_time - clip.start)
+    return None
+
+
+def resolve(project: Project) -> list[ResolvedChapter]:
+    """Every chapter with its place in the finished video: those still shown in order of time, then the removed ones
+    in the order they were added."""
+    shown: list[ResolvedChapter] = []
+    removed: list[ResolvedChapter] = []
+    for c in project.chapters:
+        start = timeline_time_of(project, c.asset, c.at)
+        (shown if start is not None else removed).append(
+            ResolvedChapter(c.id, c.title, c.asset, c.at, start, STATUS_OK if start is not None else STATUS_REMOVED)
+        )
+    shown.sort(key=lambda r: (r.start or 0.0, r.id))
+    return shown + removed
+
+
+def published(project: Project) -> list[ResolvedChapter]:
+    """The chapters that are in the finished video, in order: what a chapter list is made from."""
+    return [r for r in resolve(project) if r.status == STATUS_OK]
+
+
+# --- editing ---------------------------------------------------------------------------------------------------
+
+
+def _title(title: str) -> str:
+    title = " ".join(title.split())
+    if not title:
+        raise RuleViolation("chapter_title", "a chapter needs a title")
+    if len(title) > MAX_TITLE_LENGTH:
+        raise RuleViolation("chapter_title", f"a chapter title is at most {MAX_TITLE_LENGTH} characters")
+    return title
+
+
+def _anchor(project: Project, at: float | None, asset: str | None, source_at: float | None) -> tuple[str, float]:
+    """The `(asset, source second)` a chapter is given either as a time in the finished video (`at`) or as a moment
+    of a recording (`asset` and `source_at`; `asset` may be left out when the main track shows one recording)."""
+    if (at is None) == (source_at is None):
+        raise RuleViolation("chapter_anchor", "give either `at` (seconds in the finished video) or `source_at`")
+    if at is not None:
+        found = source_moment_at(project, at)
+        if found is None:
+            raise RuleViolation("chapter_anchor", f"the main track shows nothing at {at:g}s: pick a time inside a clip")
+        return found
+    assert source_at is not None
+    if source_at < 0:
+        raise RuleViolation("chapter_anchor", "`source_at` can't be negative")
+    if asset is None:
+        assets_shown = {c.asset for c in _main_clips(project)}
+        if len(assets_shown) != 1:
+            raise RuleViolation(
+                "chapter_anchor", "name the `asset`: the main track does not show exactly one recording"
+            )
+        asset = next(iter(assets_shown))
+    return asset, source_at
+
+
+def add_chapter(
+    project: Project,
+    chapter_id: str,
+    title: str,
+    *,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+) -> Project:
+    """Add a chapter. A moment that no clip shows yet is allowed when given as `source_at` (it is `removed` until a clip
+    shows it); a time in the finished video (`at`) must fall inside a main-track clip."""
+    where_asset, where = _anchor(project, at, asset, source_at)
+    chapter = Chapter(chapter_id, _title(title), where_asset, where)
+    return replace(project, chapters=(*project.chapters, chapter))
+
+
+def _find(project: Project, chapter_id: str) -> Chapter:
+    for c in project.chapters:
+        if c.id == chapter_id:
+            return c
+    raise RuleViolation("chapter_not_found", f"no chapter {chapter_id!r}")
+
+
+def set_chapter(
+    project: Project,
+    chapter_id: str,
+    *,
+    title: str | None = None,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+) -> Project:
+    """Change a chapter's title and/or move it (to a time in the finished video, or a moment of a recording)."""
+    current = _find(project, chapter_id)
+    if title is None and at is None and source_at is None:
+        raise RuleViolation("chapter_anchor", "nothing to change: give `title`, `at` or `source_at`")
+    new_title = current.title if title is None else _title(title)
+    new_asset, new_at = current.asset, current.at
+    if at is not None or source_at is not None:
+        new_asset, new_at = _anchor(project, at, asset, source_at)
+    changed = Chapter(chapter_id, new_title, new_asset, new_at)
+    return replace(project, chapters=tuple(changed if c.id == chapter_id else c for c in project.chapters))
+
+
+def remove_chapter(project: Project, chapter_id: str) -> Project:
+    _find(project, chapter_id)
+    return replace(project, chapters=tuple(c for c in project.chapters if c.id != chapter_id))

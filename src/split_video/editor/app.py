@@ -40,6 +40,7 @@ from split_video.editor.errors import (
     ERROR_RESPONSE,
     ApiError,
     ApiErrorOut,
+    api_error,
     api_error_handler,
     validation_error_handler,
 )
@@ -59,6 +60,7 @@ from split_video.editor.presets import make_router as make_presets_router
 from split_video.editor.preview import make_router as make_preview_router
 from split_video.editor.preview_range import make_router as make_preview_range_router
 from split_video.editor.proxies import make_router as make_proxies_router
+from split_video.editor.reframe import make_router as make_reframe_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
 from split_video.editor.scenes import make_router as make_scenes_router
 from split_video.editor.schemas import (
@@ -242,6 +244,10 @@ def create_app(
 
     app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+
+    @app.exception_handler(PermissionError)
+    async def not_writable(request: Request, exc: PermissionError) -> Response:
+        return await api_error_handler(request, api_error(403, exc))
 
     @app.exception_handler(RevisionConflictError)
     async def revision_conflict(request: Request, exc: RevisionConflictError) -> Response:
@@ -560,6 +566,7 @@ def create_app(
     app.include_router(make_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_ops_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_presets_router(), prefix=API_PREFIX, **guard)
+    app.include_router(make_reframe_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_caption_styles_router(), prefix=API_PREFIX, **guard)
     default_openapi = app.openapi
 
