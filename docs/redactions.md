@@ -56,6 +56,13 @@ spoken one a `mute` (or `bleep`); both are widened by `pad` seconds. The text sc
 where, so `region` defaults to the whole frame: pass the box of the terminal pane to hide less. Apply the ops with
 `apply_ops`; confirming a finding does not redact anything by itself.
 
+One call does both: `POST /api/v1/compose/projects/{name}/redact-secrets` (body `{asset, pad?, region?, screen_kind?,
+spoken?}`, `If-Match`, `?dry_run=true`), CLI `split-video redact-secrets PROJECT --asset ASSET [--region x,y,w,h]
+[--pad S] [--screen-kind blur|box] [--spoken mute|bleep] [--base-revision N] [--dry-run] [--json]` and MCP
+`redact_secrets_in_project`. They apply the confirmed findings as ONE edit (one revision, one undo step) and return the
+`apply_ops` result plus `redacted` `{asset, count, by_kind, pad, finding_revision}`. With nothing confirmed it is a 422
+(`secret_scan` error) rather than an empty edit.
+
 ## File format
 
 The project file's version is 7. `redactions` is written only when there are some. A build that only knows version 6

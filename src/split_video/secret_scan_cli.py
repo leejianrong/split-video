@@ -19,9 +19,10 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from split_video import secret_scan
+from split_video import cli_errors, edit_ops, redact_secrets, redactions, secret_scan
 from split_video.compose_cli import _fail
 from split_video.local_media_store import LocalMediaStore
+from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaError
 from split_video.timeline import TimelineError
 from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
@@ -96,7 +97,62 @@ def secrets_review_cmd(
     _show(doc, as_json)
 
 
+def redact_secrets_cmd(
+    project_name: str = typer.Argument(..., metavar="PROJECT", help="The timeline project to redact."),
+    asset: str = typer.Option(
+        ..., "--asset", help="The recording (path or asset id) whose confirmed findings to redact."
+    ),
+    pad: float = typer.Option(redactions.DEFAULT_PAD, "--pad", help="Seconds added each side of a finding."),
+    region: str = typer.Option("", "--region", help="x,y,w,h as fractions of the frame for picture redactions."),
+    screen_kind: str = typer.Option("blur", "--screen-kind", help="blur or box."),
+    spoken: str = typer.Option("mute", "--spoken", help="mute or bleep."),
+    base_revision: int | None = _Base,
+    dry_run: bool = typer.Option(False, "--dry-run", help="Describe what would be redacted without writing."),
+    root: Path = _Root,
+    as_json: bool = _Json,
+) -> None:
+    """Redact the CONFIRMED findings of ASSET in PROJECT as one undoable edit."""
+    box = None
+    if region:
+        try:
+            x, y, w, h = (float(v) for v in region.split(","))
+        except ValueError:
+            raise typer.BadParameter("--region must be x,y,w,h as four numbers") from None
+        box = {"x": x, "y": y, "w": w, "h": h}
+    root = root.resolve()
+    media = LocalMediaStore(root)
+    store = LocalProjectStore(root)
+    try:
+        result = redact_secrets.apply_confirmed(
+            media,
+            store,
+            project_name,
+            _asset_id(media, asset),
+            pad=pad,
+            region=box,
+            screen_kind=screen_kind,
+            spoken=spoken,
+            dry_run=dry_run,
+            base_revision=base_revision,
+        )
+    except edit_ops.OpsInvalidError as exc:
+        raise cli_errors.fail(exc, as_json, always_json=True) from None
+    except (redactions.RuleViolation, secret_scan.SecretScanError) as exc:
+        raise cli_errors.fail(exc, as_json) from None
+    except (TimelineError, MediaError) as exc:
+        raise _fail(exc, as_json)
+    if as_json:
+        typer.echo(json.dumps(result, indent=2))
+        return
+    r = result["redacted"]
+    label = "would redact" if dry_run else "redacted"
+    console.print(
+        f"Project {result['project']!r}: {label} {r['count']} spans {r['by_kind']}, revision {result['revision']}"
+    )
+
+
 def register(app: typer.Typer) -> None:
     app.command("secrets")(secrets_cmd)
     app.command("secrets-scan")(secrets_scan_cmd)
     app.command("secrets-review")(secrets_review_cmd)
+    app.command("redact-secrets")(redact_secrets_cmd)

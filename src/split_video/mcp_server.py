@@ -58,6 +58,7 @@ from split_video import (
     project,
     proxy,
     publish_metadata,
+    redact_secrets,
     reframe,
     render_queue,
     scenes,
@@ -1381,6 +1382,38 @@ def create_server(
         `dismissed` (a false alarm) or `flagged` (undecided). All or nothing. `base_revision` guards the write (stale:
         revision_conflict). Returns the new document."""
         return await run(secret_scan.review, media, asset, ids, status, base_revision=base_revision)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def redact_secrets_in_project(
+        project: str,
+        asset: str,
+        pad: float = 1.0,
+        region: dict[str, float] | None = None,
+        screen_kind: str = "blur",
+        spoken: str = "mute",
+        dry_run: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Redact the CONFIRMED findings of library asset `asset` (get_secret_findings, review_secrets) in timeline
+        project `project` as ONE edit (one revision, one undo step, all or none). A screen finding becomes a
+        `blur` (or `box`) of `region` ({x, y, w, h} fractions of the frame; the scan knows when a secret was on
+        screen, not where, so the default is the whole frame: pass the terminal pane to hide less); a spoken one a
+        `mute` (or `bleep`). Each is widened by `pad` seconds. Flagged and dismissed findings are left alone and
+        nothing confirmed is an error. `dry_run=true` writes nothing. `base_revision` (from show_timeline) guards
+        the write. Returns the apply_ops result plus `redacted` {asset, count, by_kind, pad, finding_revision}."""
+        return await run(
+            redact_secrets.apply_confirmed,
+            media,
+            store,
+            project,
+            asset,
+            pad=pad,
+            region=region,
+            screen_kind=screen_kind,
+            spoken=spoken,
+            dry_run=dry_run,
+            base_revision=base_revision,
+        )
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def review_highlight(

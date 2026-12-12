@@ -14,11 +14,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from split_video import secret_scan
+from split_video import edit_ops, redact_secrets, redactions, secret_scan
+from split_video.editor.compose import _http as http_error
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
+from split_video.editor.ops import OPS_RESPONSES, OpsResultOut, invalid_response
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision
 from split_video.errors import RevisionConflictError
 from split_video.media_store import MediaError
@@ -59,6 +61,20 @@ class ScanIn(BaseModel):
 class ReviewIn(BaseModel):
     ids: list[str]
     status: str
+
+
+class RedactSecretsRequest(BaseModel):
+    asset: str = Field(description="The library asset whose confirmed findings are redacted.")
+    pad: float = Field(default=redactions.DEFAULT_PAD, description="Seconds added each side of a finding.")
+    region: dict[str, float] | None = Field(
+        default=None, description="{x, y, w, h} fractions of the frame for picture redactions; default the whole frame."
+    )
+    screen_kind: str = "blur"  # blur or box
+    spoken: str = "mute"  # mute or bleep
+
+
+class RedactSecretsResultOut(OpsResultOut):
+    redacted: dict[str, Any]  # asset, count, by_kind, pad, finding_revision
 
 
 def make_router(provider: StoreProvider) -> APIRouter:
@@ -113,5 +129,43 @@ def make_router(provider: StoreProvider) -> APIRouter:
             raise api_error(404, exc) from None
         except (TimelineError, MediaError) as exc:
             raise api_error(422, exc) from None
+
+    @router.post(
+        "/compose/projects/{name}/redact-secrets",
+        response_model=RedactSecretsResultOut,
+        response_model_exclude_none=True,
+        responses=OPS_RESPONSES,
+    )
+    def redact_secrets_route(
+        name: str,
+        body: RedactSecretsRequest,
+        dry_run: bool = False,
+        base: int | None = Depends(base_revision),
+        ctx: RequestContext = ctx_dep,
+    ) -> Any:
+        """Redact the CONFIRMED findings of `asset` in the project as ONE edit (one revision, one undo step): picture
+        findings become a blur or box, spoken ones a mute or bleep, each widened by `pad`. Flagged and dismissed
+        findings are left alone. `dry_run=true` writes nothing. 422 carries the ops report, 409 a stale `If-Match`."""
+        try:
+            return redact_secrets.apply_confirmed(
+                ctx.media,
+                ctx.store,
+                name,
+                body.asset,
+                pad=body.pad,
+                region=body.region,
+                screen_kind=body.screen_kind,
+                spoken=body.spoken,
+                dry_run=dry_run,
+                base_revision=base,
+            )
+        except edit_ops.OpsInvalidError as exc:
+            return invalid_response(exc)
+        except RevisionConflictError:
+            raise
+        except (redactions.RuleViolation, secret_scan.SecretScanError, MediaError) as exc:
+            raise api_error(422, exc) from None
+        except TimelineError as exc:
+            raise http_error(exc) from None
 
     return router
