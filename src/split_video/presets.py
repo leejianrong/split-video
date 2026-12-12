@@ -49,16 +49,45 @@ class ExportPreset:
     audio_sample_rate: int
     container: str
     faststart: bool
+    # Platform limits (SPL-160). `max_seconds`: the longest video the platform takes (None: no limit); a longer
+    # render still works and carries a `preset.over_length` warning. `safe_area`: fractions of the frame (`top`,
+    # `bottom`, `left`, `right`) the platform's own UI covers; burned-in captions stay inside it.
+    max_seconds: float | None = None
+    safe_area: dict[str, float] | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
-def _preset(name, label, description, width, height, fps=30, x264_preset="veryfast", crf=20, audio_bitrate="192k"):
+def _preset(
+    name,
+    label,
+    description,
+    width,
+    height,
+    fps=30,
+    x264_preset="veryfast",
+    crf=20,
+    audio_bitrate="192k",
+    max_seconds=None,
+    safe_area=None,
+):
     return ExportPreset(
         name, label, description, width, height, fps, "libx264", x264_preset, crf, "yuv420p",
-        "aac", audio_bitrate, 48000, "mp4", True,
+        "aac", audio_bitrate, 48000, "mp4", True, max_seconds, safe_area,
     )  # fmt: skip
+
+
+# Platform limits are data, not logic: change them here when a platform changes. Sources (checked December 2026):
+# YouTube Shorts take up to 3 minutes since October 2024 (YouTube Help, "Upload YouTube Shorts"). Instagram has raised
+# the Reels upload cap more than once (3 minutes in 2025, longer since, and published guides disagree), but Reels over
+# 90 seconds are the ones the platform stops recommending, so 90 s is the conservative limit used here.
+# The safe areas are the usual published guidance: the caption/profile/audio strip covers about the bottom 20% of a
+# vertical frame, the like/comment/share column the right ~14%, the status bar and search/tabs the top ~8%.
+SHORTS_MAX_SECONDS = 180.0
+REELS_MAX_SECONDS = 90.0
+SHORTS_SAFE_AREA = {"top": 0.08, "bottom": 0.20, "left": 0.06, "right": 0.14}
+REELS_SAFE_AREA = {"top": 0.10, "bottom": 0.22, "left": 0.06, "right": 0.14}
 
 
 PRESETS: dict[str, ExportPreset] = {
@@ -73,6 +102,24 @@ PRESETS: dict[str, ExportPreset] = {
             "Portrait 1080x1920 at 30 fps, for Shorts, Reels and TikTok.",
             1080,
             1920,
+        ),
+        _preset(
+            "shorts",
+            "YouTube Shorts",
+            "Portrait 1080x1920 at 30 fps for YouTube Shorts (up to 3 minutes); captions keep clear of the Shorts UI.",
+            1080,
+            1920,
+            max_seconds=SHORTS_MAX_SECONDS,
+            safe_area=SHORTS_SAFE_AREA,
+        ),
+        _preset(
+            "reels",
+            "Instagram Reels",
+            "Portrait 1080x1920 at 30 fps for Instagram Reels (90 s or less); captions keep clear of the Reels UI.",
+            1080,
+            1920,
+            max_seconds=REELS_MAX_SECONDS,
+            safe_area=REELS_SAFE_AREA,
         ),
         _preset("square-1080", "Square 1080x1080", "Square 1080x1080 at 30 fps, for feed posts.", 1080, 1080),
         _preset(
@@ -137,6 +184,22 @@ def canvas_preset(preset: str | None, width: int | None, height: int | None, can
     """The preset to resolve: the one asked for, else (when no size was given either) the one the project's canvas
     stands for, else None (the first clip's size). Explicit options always win over the canvas."""
     return preset if preset is not None or width is not None or height is not None else canvas
+
+
+def length_warnings(preset: ExportPreset | None, seconds: float) -> list[dict]:
+    """`[{"code": "preset.over_length", "message", "max_seconds", "seconds"}]` when a render of `seconds` is longer
+    than the preset's platform limit, else []. A warning, never an error: the file is still written."""
+    if preset is None or preset.max_seconds is None or seconds <= preset.max_seconds + 0.05:
+        return []
+    return [
+        {
+            "code": "preset.over_length",
+            "message": f"{seconds:g} s is longer than the {preset.max_seconds:g} s limit of {preset.label}; "
+            "trim the timeline or the platform may reject or not recommend it",
+            "max_seconds": preset.max_seconds,
+            "seconds": round(seconds, 3),
+        }
+    ]
 
 
 def listing() -> dict:

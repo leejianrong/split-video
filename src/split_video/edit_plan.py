@@ -73,6 +73,8 @@ class Field:
     const: Any = None
     # An object field with known members (`crop`): their types are checked here, their VALUES by the owning rule.
     properties: tuple[Field, ...] | None = None
+    # An array field whose elements are objects with these members (`cut_words` `spans`).
+    items: tuple[Field, ...] | None = None
 
 
 def _range(name: str) -> dict[str, float]:
@@ -234,6 +236,8 @@ def _field_schema(f: Field) -> dict[str, Any]:
     if f.properties is not None:
         body.update(_object_schema(f.properties))
         body["type"] = [f.type, "null"] if f.nullable else f.type
+    if f.items is not None:
+        body["items"] = _object_schema(f.items)
     return body
 
 
@@ -450,6 +454,16 @@ def _check_object(
         if f.properties is not None:
             before = len(report.errors)
             _check_object(value, f.properties, where, report, ns, ranges=False)
+            if len(report.errors) > before:
+                continue
+        if f.items is not None:
+            before = len(report.errors)
+            for n, element in enumerate(value):
+                where_n = _pointer(*_split(where), str(n))
+                if not isinstance(element, dict):
+                    report.error(where_n, f"{ns}.field.type", "each element must be an object", "")
+                else:
+                    _check_object(element, f.items, where_n, report, ns)
             if len(report.errors) > before:
                 continue
         if f.const is not None and value != f.const:

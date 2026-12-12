@@ -92,7 +92,7 @@ def test_an_unknown_preset_lists_the_valid_names():
         resolve_export("tiktok", None, None)
     assert isinstance(caught.value, TimelineError)
     assert str(caught.value) == (
-        "unknown preset 'tiktok'; valid presets: draft-720, square-1080, vertical-1080, youtube-1080p"
+        "unknown preset 'tiktok'; valid presets: draft-720, reels, shorts, square-1080, vertical-1080, youtube-1080p"
     )
 
 

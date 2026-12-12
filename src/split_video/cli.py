@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import threading
 import webbrowser
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
 from rich.console import Console
 from rich.table import Table
+from typer.core import TyperGroup
 
 from split_video import (
     captions_cli,
     cli_errors,
     compose_cli,
+    condensed_plan_cli,
     contact_sheet_cli,
+    dead_stretches_cli,
     frames_cli,
     highlight_review_cli,
     highlights_cli,
@@ -26,6 +29,7 @@ from split_video import (
     plan_cli,
     presets_cli,
     project_cli,
+    reframe_cli,
     scenes_cli,
     search_cli,
     time_index_cli,
@@ -48,7 +52,18 @@ from split_video.naming import build_manifest, segment_filename, write_manifest
 from split_video.segments import compute_segments
 from split_video.timefmt import format_timestamp
 
-app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+class _ReportedGroup(TyperGroup):
+    """The root group: a write into a read-only folder from any command is reported like every other failure."""
+
+    def invoke(self, ctx):  # type: ignore[no-untyped-def]
+        try:
+            return super().invoke(ctx)
+        except PermissionError as exc:
+            raise cli_errors.fail(exc) from None
+
+
+app = typer.Typer(add_completion=False, no_args_is_help=True, cls=_ReportedGroup)
 console = Console()
 error_console = Console(stderr=True)
 
@@ -189,7 +204,7 @@ def split(
                 "silence_padding": silence_padding,
                 "precise": precise,
             },
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(UTC),
         )
         manifest_path = write_manifest(manifest_data, resolved_output_dir)
         console.print(f"Wrote manifest to '{manifest_path}'")
@@ -306,8 +321,11 @@ search_cli.register(app)
 time_index_cli.register(app)
 media_report_cli.register(app)
 highlights_cli.register(app)
+dead_stretches_cli.register(app)
+condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
+app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

@@ -58,7 +58,7 @@ split-video compose render mix --captions classic --caption-range 10-40 --overwr
 ```
 
 **Export presets** name a destination instead of codec flags: `youtube-1080p` (1920x1080, 30 fps),
-`vertical-1080` (1080x1920, 30 fps), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
+`vertical-1080` (1080x1920, 30 fps), `shorts` and `reels` (also 1080x1920 at 30 fps, with a length limit and a caption safe area, below), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
 encoder and lower quality, for quick review renders). All are mp4 with H.264/AAC and `+faststart`; `split-video presets`
 (or `--json`) shows every setting. Precedence for the frame size is `--size` over `--preset` over the first clip's,
 and without a preset renders are as before. When a clip's aspect differs from the frame, `--fit letterbox` (default)
@@ -232,6 +232,34 @@ keeps the first clip's size. Switching keeps every clip, and so does an `apply-p
 `show_timeline` return `canvas: {ratio, preset, needs_reframe}`, where `needs_reframe` lists the main-track clips whose
 picture (after their crop) is not the canvas's shape and that have no `fit` of their own, so the export letterboxes or
 crops them as it is told to.
+
+**Shorts and Reels presets.** `shorts` (YouTube Shorts, up to 180 s) and `reels` (Instagram Reels, 90 s) are 1080x1920 like
+`vertical-1080` and add two fields shown by `split-video presets --json`, `GET /api/v1/presets` and `list_export_presets`:
+`max_seconds` and `safe_area` (`top`, `bottom`, `left`, `right`, fractions of the frame the platform's own interface
+covers). A render longer than `max_seconds` still finishes; its result (CLI `--json`, the job result, MCP) carries
+`warnings: [{"code": "preset.over_length", "message", "max_seconds", "seconds"}]` and the CLI prints it. Burned-in
+captions with such a preset are kept inside the safe area: the text sits above the bottom margin (below the top one for
+`--caption-position top`) and its rows are shortened to the width between the side margins. The limits are data at the top of
+`presets.py`, with their source: Shorts have taken 3 minutes since October 2024; Instagram has raised the Reels upload
+cap more than once and published guides disagree, so `reels` uses 90 s, the length past which Reels are no longer
+recommended. Change the table if a platform changes. Highlight exports still default to `vertical-1080`; pass `preset: shorts`
+to get the safe area.
+
+**Webcam in a screen recording, and the stacked 9:16 layout.** A recording with a webcam baked into a corner is split
+with the clip's own `crop` (fractions of the source frame, so previews and exports agree). `split-video overlay-region
+<video|asset> [--start --end --samples] [--json]`, `GET /api/v1/assets/{id}/overlay-region` and the MCP tool
+`find_overlay_region` return the same JSON: `found`, `corner`, `confidence`, `overlay` (the webcam box), `screen_region`
+(the larger rectangle of the recording without it) as `{x,y,w,h}` crops, `evidence` (a score and box per corner, the frame
+count) and the sampled `times`. It samples frames and looks for a bordered box that stays put in a corner. It only
+proposes: check it with `get_frame` (`source` original) before applying it, and when `found` is false give the
+region yourself. To drop the webcam: `set_clip_properties` with `crop` = `screen_region`. To make a vertical short, the
+`stack_layout` op (`apply-ops`, `apply_ops`, `POST .../ops`) takes a main-track clip (the highlight's span), a `top`
+region (default the whole frame), a `bottom` region, optionally `top_share` (0.2..0.8 of the height; default the top
+region's height at full width, kept between 0.3 and 0.6) and `track`. It sets the canvas to 9:16, crops and places the
+clip as the upper part, and adds the same span on an overlay track (a new one unless `track` is given), muted, cropped
+to the lower region. Each region is trimmed around its centre to its box's aspect, so nothing is stretched. It uses only
+the clip fields that already exist (`crop`, `x`, `y`, `scale`), so the project format is unchanged. Render with
+`--preset shorts` (or `vertical-1080`); preview with `preview-frame` shows the same picture.
 
 **Per-clip fit and main-track placement (format version 4).** A media clip's optional `fit` (`letterbox` or `crop`;
 absent is `default`, the render's fit) is saved only when set. The main track now honours `x`, `y`, `scale` and
