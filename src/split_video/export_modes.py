@@ -37,7 +37,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from split_video import captions, project, timeline_service, transcribe
@@ -250,7 +250,7 @@ def _segments_items(
             [Segment(index=i + 1, start=a, end=b) for i, (a, b) in enumerate(plan.segments)],
             plan.filenames,
             {"precise": precise},
-            datetime.now(timezone.utc),
+            datetime.now(UTC),
         )
         media.write_bytes(media.join(folder, "manifest.json"), manifest_text(data).encode())
     index = main_track_index(timeline)
