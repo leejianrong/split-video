@@ -156,11 +156,22 @@ timeline (`--video`).
   `ops.cut_words.sliver_dropped`). Overlay and audio tracks are **not** cut (warning `ops.cut_words.other_tracks`).
   Like every batch it is one undo step.
 - **Report.** `results[].detail` of the op lists each cut (`words`, `text`, `first_word`, `last_word`, `source_start`,
-  `source_end`, `source_seconds`, `requested`, `snap`) and the totals `removed_words`, `source_seconds`,
+  `source_end`, `source_seconds`, `requested`, `snap`, `snap_seconds`) and the totals `max_snap_seconds`,
+  `join_fade_seconds`, `removed_words`, `source_seconds`,
   `output_seconds_saved`, `duration_before`, `duration_after`. Run it with `dry_run` first to read it before anything
   is saved. `timeline_service.cut_words(...)` is the single-edit form and returns `(project, report)`.
-- **Not done.** No audio crossfade is added at the join (the pad and the word-boundary snap are all there is); a click
-  on a cut inside continuous sound is possible.
+- **Snap.** The cut always starts and ends in the gap next to a word: a span that lands inside a word takes the whole
+  word, and the pad stays inside the gap. `snap` is the signed move of each edge from the span you asked for;
+  `snap_seconds` is the larger of the two, `max_snap_seconds` the largest over all cuts, so a plan shows how far it
+  moved your span before anything is saved.
+- **Join fade.** Two clips of one recording that do not continue each other (every cut by words or silence) are
+  joined with a 20 ms audio fade: the end of the clip before fades out and the start of the next fades in
+  (`render.JOIN_FADE_SECONDS`, at most a quarter of a short clip), so the sound passes through zero at the join instead
+  of jumping between two waveforms (a click). It is a fade pair, not an overlapping crossfade, so the join does not
+  change the duration and picture and sound stay in sync. It happens at render time, on the main track only, and
+  changes no file format; contiguous clips, clips of different recordings and `crossfade` transitions are untouched.
+  `join_fade_seconds` in the report says what will be applied. The test `test_a_cut_between_words_has_no_click_with_the_join_fade`
+  renders a generated tone with and without it and compares the step at the join.
 
 Refusals (`ops.cut_words.*`, below): spans outside the transcript, spans that hold no word, no transcript, an asset the
 track does not use, a free track, a track that is locked.
