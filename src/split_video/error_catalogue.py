@@ -597,7 +597,6 @@ def _roles() -> dict[str, tuple[type, ...]]:
                 dead_stretches.NoSignalsError,
                 sections.NoSignalsError,
             ),
-            "analysis_missing": (search.SearchNotFoundError, highlights.NoSignalsError, dead_stretches.NoSignalsError),
             "unknown_job": (jobs.UnknownJobError, render_queue.UnknownBatchError),
             "job_failed": (jobs.JobFailedError,),
             "render_request": (render_queue.RenderQueueError, render_queue.RenderRequestError),
