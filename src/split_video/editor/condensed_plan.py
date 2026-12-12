@@ -34,6 +34,16 @@ class SpanIn(BaseModel):
     end: float
 
 
+class JoinIn(BaseModel):
+    """One join that differs from the default: the one before span `at` of the report (from 1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    at: int
+    transition: str  # cut | crossfade
+    duration: float | None = None  # crossfade seconds; default: the plan's `transition_duration`
+
+
 class CondensedPlanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -49,6 +59,9 @@ class CondensedPlanIn(BaseModel):
     base_revision: int | None = None
     replace_unconditionally: bool = False
     apply: bool = False
+    transition: str = "cut"  # how every join between spans goes: cut | crossfade
+    transition_duration: float = 0.5  # crossfade seconds
+    joins: list[JoinIn] | None = None  # per-join overrides
 
 
 class CondensedPlanOut(BaseModel):
@@ -68,6 +81,10 @@ class CondensedPlanOut(BaseModel):
     plan: dict[str, Any]  # the edit plan, for apply_plan
     plan_check: dict[str, Any]
     applied: dict[str, Any] | None  # apply_plan's result when applied
+
+
+def _join(join: JoinIn) -> dict[str, Any]:
+    return join.model_dump(exclude_none=True)
 
 
 def make_router(provider: StoreProvider) -> APIRouter:
@@ -112,6 +129,9 @@ def make_router(provider: StoreProvider) -> APIRouter:
                 base_revision=revision,
                 replace_unconditionally=body.replace_unconditionally,
                 apply=body.apply,
+                transition=body.transition,
+                transition_duration=body.transition_duration,
+                joins=None if body.joins is None else [_join(j) for j in body.joins],
             )
         except edit_plan.PlanInvalidError as exc:
             return invalid_response(exc)

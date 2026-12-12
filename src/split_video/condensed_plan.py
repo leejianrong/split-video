@@ -22,6 +22,15 @@ Rules, in order
 4. A piece shorter than `MIN_CLIP` (0.1 s, the shortest clip the timeline allows) is dropped (`too_short`) and listed.
 5. Nothing left is `EmptyPlanError` (code `plan.empty`): there is no plan to build.
 
+6. Joins. Every join between two output spans (a jump cut: two kept spans, or the two sides of a cut dead stretch)
+   is a plain cut by default. `transition="crossfade"` makes every join a crossfade of `transition_duration` seconds
+   (default 0.5), and `joins=[{"at": k, "transition": "cut" | "crossfade", "duration": s}]` overrides the one before
+   span `k` of the report (k from 1; the first span has nothing before it). A crossfade overlaps the end of the span
+   before with the start of this one, so each one makes the output its `duration` shorter than the kept time, and it
+   is shortened to half of the shorter neighbour when it would not fit (`condensed.transition_shortened`).
+   The edit plan the report carries has `transition` / `transition_duration` on the clips that crossfade, which is
+   what the render shows.
+
 Speed-up is not in the engine yet, so `totals.sped_up` is always 0 (it is in the report so the shape will not change
 when clip speed lands).
 
@@ -32,7 +41,8 @@ The report (version 1)
                 "difference": 63.5},                                                 # output - target
      "totals": {"asset": 3600.0, "kept": 963.5, "cut": 2636.5, "cut_dead": 40.0, "sped_up": 0.0, "output": 963.5},
      "spans": [{"index": 0, "source_start": 120.0, "source_end": 300.0, "duration": 180.0,
-                "output_start": 0.0, "output_end": 180.0, "from": [2, 0]}],     # `from`: indexes into `keep`
+                "output_start": 0.0, "output_end": 180.0, "from": [2, 0],       # `from`: indexes into `keep`
+                "transition": "cut", "transition_duration": 0.0}],              # how it joins the span before
      "dropped": [{"from": [3], "start": 10.0, "end": 10.05, "duration": 0.05, "reason": "too_short"}],
      "dead_stretches": {"mode": "cut", "source": "found", "spans": [{"start", "end", "duration", "reason"}],
                         "cut_seconds": 40.0, "left_in_seconds": 0.0},
@@ -48,7 +58,7 @@ import json
 import math
 from typing import Any
 
-from split_video import assets, edit_plan
+from split_video import assets, edit_plan, timeline
 from split_video import dead_stretches as dead
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
@@ -57,6 +67,9 @@ from split_video.timeline_ops import MIN_CLIP
 VERSION = 1
 ORDERS = ("source", "given")
 DEAD_MODES = ("cut", "keep")
+TRANSITIONS = tuple(timeline.TRANSITIONS)
+DEFAULT_TRANSITION_SECONDS = 0.5
+MAX_TRANSITION_SECONDS = 10.0
 DEFAULT_TOLERANCE = 0.05  # of the target
 _EPS = 1e-6
 _TOUCH = 1e-3  # spans closer than this are adjacent
@@ -124,6 +137,33 @@ def _overlap(spans: list[tuple[float, float, list[int]]], dead: list[tuple[float
     return sum(max(0.0, min(e, de) - max(s, ds)) for s, e, _ in spans for ds, de in dead)
 
 
+def _transition(name: str, value: Any, seconds: Any) -> tuple[str, float]:
+    """A validated (transition, seconds): a cut has no length."""
+    if value not in TRANSITIONS:
+        raise CondensedPlanError(f"unknown {name} {value!r}: valid transitions are {', '.join(TRANSITIONS)}")
+    if value == "cut":
+        return "cut", 0.0
+    if isinstance(seconds, bool) or not isinstance(seconds, int | float) or not 0 < seconds <= MAX_TRANSITION_SECONDS:
+        raise CondensedPlanError(
+            f"the crossfade length for {name} must be above 0 and at most {MAX_TRANSITION_SECONDS:g} seconds"
+        )
+    return "crossfade", float(seconds)
+
+
+def _join_overrides(joins: list[dict[str, Any]] | None, default_seconds: float) -> dict[int, tuple[str, float]]:
+    out: dict[int, tuple[str, float]] = {}
+    for i, raw in enumerate(joins or []):
+        if not isinstance(raw, dict) or set(raw) - {"at", "transition", "duration"}:
+            raise CondensedPlanError(f"joins[{i}] must be an object with at, transition and optionally duration")
+        at = raw.get("at")
+        if isinstance(at, bool) or not isinstance(at, int) or at < 1:
+            raise CondensedPlanError(f"joins[{i}].at must be a whole number from 1: the span the join leads into")
+        if at in out:
+            raise CondensedPlanError(f"joins[{i}].at repeats {at}: give each join once")
+        out[at] = _transition(f"joins[{i}].transition", raw.get("transition"), raw.get("duration", default_seconds))
+    return out
+
+
 def build_condensed_plan(
     media: MediaStore,
     store: ProjectStore,
@@ -141,6 +181,9 @@ def build_condensed_plan(
     base_revision: int | None = None,
     replace_unconditionally: bool = False,
     apply: bool = False,
+    transition: str = "cut",
+    transition_duration: float = DEFAULT_TRANSITION_SECONDS,
+    joins: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The condensed plan and its report (see the module docstring). Writes nothing unless `apply`.
 
@@ -159,6 +202,9 @@ def build_condensed_plan(
     tolerance = DEFAULT_TOLERANCE * target_seconds if tolerance_seconds is None else tolerance_seconds
     if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
         raise CondensedPlanError("tolerance_seconds must be a number, 0 or more")
+
+    default_join = _transition("transition", transition, transition_duration)
+    overrides = _join_overrides(joins, transition_duration)
 
     asset = assets.get_asset(media, asset_id)
     duration = asset.duration
@@ -258,24 +304,51 @@ def build_condensed_plan(
             f"({len(dropped)} dropped, {_r(cut_dead):g} s cut as dead stretches)"
         )
 
-    # the report's spans, with output times
-    report_spans, clips, cursor = [], [], 0.0
+    for at in overrides:
+        if at >= len(kept):
+            raise CondensedPlanError(
+                f"joins: there is no join before span {at}; the plan has {len(kept)} spans, so joins are 1 to {len(kept) - 1}"
+            )
+
+    # the report's spans, with output times; a crossfade pulls a span back over the end of the one before it
+    report_spans: list[dict[str, Any]] = []
+    clips: list[dict[str, Any]] = []
+    cursor = kept_seconds = 0.0
     for k, (s, e, src) in enumerate(kept):
         s, e = _r(s), _r(e)
         length = _r(e - s)
+        style, wanted = ("cut", 0.0) if k == 0 else overrides.get(k, default_join)
+        overlap = 0.0
+        if style == "crossfade":
+            before = report_spans[-1]
+            room = min(length, before["duration"] - before["transition_duration"]) / 2
+            overlap = _r(min(wanted, room))
+            if overlap < wanted - _EPS:
+                warn(
+                    "condensed.transition_shortened",
+                    f"the crossfade into span {k} was shortened from {wanted:g} s to {overlap:g} s to fit",
+                    "a crossfade is at most half of the shorter span next to it",
+                )
+        start = _r(cursor - overlap)
         report_spans.append(
             {
                 "index": k,
                 "source_start": s,
                 "source_end": e,
                 "duration": length,
-                "output_start": _r(cursor),
-                "output_end": _r(cursor + length),
+                "output_start": start,
+                "output_end": _r(start + length),
                 "from": src,
+                "transition": style,
+                "transition_duration": overlap,
             }
         )
-        clips.append({"asset": asset.id, "in": s, "out": e})
-        cursor += length
+        clip: dict[str, Any] = {"asset": asset.id, "in": s, "out": e}
+        if overlap > 0:
+            clip.update(transition="crossfade", transition_duration=overlap)
+        clips.append(clip)
+        cursor = start + length
+        kept_seconds += length
     total = _r(cursor)
 
     difference = _r(total - target_seconds)
@@ -328,8 +401,8 @@ def build_condensed_plan(
         },
         "totals": {
             "asset": _r(duration),
-            "kept": total,
-            "cut": _r(max(0.0, duration - total)),
+            "kept": _r(kept_seconds),
+            "cut": _r(max(0.0, duration - kept_seconds)),
             "cut_dead": _r(cut_dead),
             "sped_up": 0.0,  # clip speed is not in the engine yet (SPL-121)
             "output": total,

@@ -105,7 +105,19 @@ _TO_INDEX = Field(
 # In a `set_*` op an absent field means "leave it", so the table's defaults for new clips do not apply.
 _PROPERTY_FIELDS = tuple(
     _clip_field(n, default=None)
-    for n in ("gain", "muted", "x", "y", "scale", "opacity", "brightness", "contrast", "saturation")
+    for n in (
+        "gain",
+        "muted",
+        "x",
+        "y",
+        "scale",
+        "opacity",
+        "brightness",
+        "contrast",
+        "saturation",
+        "fade_in",
+        "fade_out",
+    )
 ) + (
     # An absent `crop` leaves the crop alone; `null` removes it.
     _clip_field(
@@ -742,6 +754,12 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "fit",
         "only media clips on video tracks have a picture to fit",
     ),
+    "fade_not_applicable": (
+        "plan.clip.field_not_applicable",
+        "fade_in",
+        "only media clips fade: a title has no picture or sound to ramp",
+    ),
+    "fade_too_long": ("ops.clip.fade_too_long", "fade_in", "keep fade_in + fade_out within the clip's length"),
     "not_text_clip": ("ops.clip.not_text", "clip", "only clips created by add_text_clip have text properties"),
     "last_video_track": ("ops.track.last_video", "track", "a project keeps at least one video track"),
     "kind_mismatch": ("ops.clip.track_kind_mismatch", "track", "a clip can only move to a track of its own kind"),

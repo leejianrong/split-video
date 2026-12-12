@@ -933,6 +933,10 @@ export type CondensedPlanIn = {
      */
     dead_stretches?: Array<SpanIn> | null;
     /**
+     * Joins
+     */
+    joins?: Array<JoinIn> | null;
+    /**
      * Keep
      */
     keep: Array<SpanIn>;
@@ -960,6 +964,14 @@ export type CondensedPlanIn = {
      * Tolerance Seconds
      */
     tolerance_seconds?: number | null;
+    /**
+     * Transition
+     */
+    transition?: string;
+    /**
+     * Transition Duration
+     */
+    transition_duration?: number;
 };
 
 /**
@@ -1610,6 +1622,26 @@ export type JobOut = {
      * Total
      */
     total: number;
+};
+
+/**
+ * JoinIn
+ *
+ * One join that differs from the default: the one before span `at` of the report (from 1).
+ */
+export type JoinIn = {
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Duration
+     */
+    duration?: number | null;
+    /**
+     * Transition
+     */
+    transition: string;
 };
 
 /**
@@ -2751,6 +2783,14 @@ export type PropertiesRequest = {
      */
     contrast?: number | null;
     crop?: CropBox | null;
+    /**
+     * Fade In
+     */
+    fade_in?: number | null;
+    /**
+     * Fade Out
+     */
+    fade_out?: number | null;
     /**
      * Fit
      */
@@ -4927,6 +4967,14 @@ export type SplitVideoEditorComposeClipOut = {
      * End
      */
     end: number;
+    /**
+     * Fade In
+     */
+    fade_in?: number;
+    /**
+     * Fade Out
+     */
+    fade_out?: number;
     /**
      * Fit
      */

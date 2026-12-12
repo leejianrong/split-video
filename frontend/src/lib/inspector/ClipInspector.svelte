@@ -84,6 +84,7 @@
   }
 
   const percent = (v: number) => `${Math.round(v * 100)}%`;
+  const seconds = (v: number) => `${v.toFixed(1)} s`;
   const db = (v: number) =>
     v <= VOLUME_DB.min ? 'Silent' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`;
   const asset = $derived(assets.byId(clip.asset || null));
@@ -118,6 +119,8 @@
       clip.contrast !== 1 ||
       clip.saturation !== 1 ||
       clip.opacity !== 1 ||
+      (clip.fade_in ?? 0) !== 0 ||
+      (clip.fade_out ?? 0) !== 0 ||
       clip.scale !== 1 ||
       clip.x !== 0.5 ||
       clip.y !== 0.5 ||
@@ -259,6 +262,30 @@
               disabled={locked}
               oncommit={(v) => void setProps({ opacity: v }, 'Opacity')}
             />
+            <ClipSlider
+              label="Fade in (s)"
+              value={clip.fade_in ?? 0}
+              min={0}
+              max={10}
+              step={0.1}
+              format={seconds}
+              disabled={locked}
+              oncommit={(v) => void setProps({ fade_in: v }, 'Fade in')}
+            />
+            <ClipSlider
+              label="Fade out (s)"
+              value={clip.fade_out ?? 0}
+              min={0}
+              max={10}
+              step={0.1}
+              format={seconds}
+              disabled={locked}
+              oncommit={(v) => void setProps({ fade_out: v }, 'Fade out')}
+            />
+            <p class="hint">
+              The picture and the sound ramp over this long at the clip's ends. Together the two
+              fades cannot be longer than the clip.
+            </p>
             {#if !many}
               <ClipSlider
                 label="Brightness"

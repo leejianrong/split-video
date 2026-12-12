@@ -1455,6 +1455,20 @@
             ],
             "title": "Dead Stretches"
           },
+          "joins": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JoinIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joins"
+          },
           "keep": {
             "items": {
               "$ref": "#/components/schemas/SpanIn"
@@ -1496,6 +1510,16 @@
               }
             ],
             "title": "Tolerance Seconds"
+          },
+          "transition": {
+            "default": "cut",
+            "title": "Transition",
+            "type": "string"
+          },
+          "transition_duration": {
+            "default": 0.5,
+            "title": "Transition Duration",
+            "type": "number"
           }
         },
         "required": [
@@ -2601,6 +2625,37 @@
           "created_at"
         ],
         "title": "JobOut",
+        "type": "object"
+      },
+      "JoinIn": {
+        "additionalProperties": false,
+        "description": "One join that differs from the default: the one before span `at` of the report (from 1).",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "transition": {
+            "title": "Transition",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "transition"
+        ],
+        "title": "JoinIn",
         "type": "object"
       },
       "LibraryScanRequest": {
@@ -4423,6 +4478,28 @@
                 "type": "null"
               }
             ]
+          },
+          "fade_in": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fade In"
+          },
+          "fade_out": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fade Out"
           },
           "fit": {
             "anyOf": [
@@ -7987,6 +8064,16 @@
           },
           "end": {
             "title": "End",
+            "type": "number"
+          },
+          "fade_in": {
+            "default": 0.0,
+            "title": "Fade In",
+            "type": "number"
+          },
+          "fade_out": {
+            "default": 0.0,
+            "title": "Fade Out",
             "type": "number"
           },
           "fit": {

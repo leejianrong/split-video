@@ -171,6 +171,31 @@ def _gain(clip: Clip) -> str:
     return "0" if clip.muted else f"{clip.gain:g}"
 
 
+def _picture_fades(clip: Clip, offset: float = 0.0, *, alpha: bool = False) -> str:
+    """The `fade` filters of the clip's fade in and out (SPL-83), as a filter chain suffix. They fade to and from black,
+    or with `alpha` the picture's transparency (an overlay). `offset` is where the clip's picture starts in the
+    timestamps the filter sees: the main chain restarts them at 0, an overlay's carry its timeline start."""
+    fade_in, fade_out = clip.fades
+    mode = ":alpha=1" if alpha else ""
+    out = ""
+    if fade_in > 0:
+        out += f",fade=t=in:st={offset:.3f}:d={fade_in:.3f}{mode}"
+    if fade_out > 0:
+        out += f",fade=t=out:st={offset + clip.duration - fade_out:.3f}:d={fade_out:.3f}{mode}"
+    return out
+
+
+def _sound_fades(clip: Clip) -> str:
+    """The `afade` filters of the clip's fade in and out, on a stream that starts at 0."""
+    fade_in, fade_out = clip.fades
+    out = ""
+    if fade_in > 0:
+        out += f",afade=t=in:st=0:d={fade_in:.3f}"
+    if fade_out > 0:
+        out += f",afade=t=out:st={clip.duration - fade_out:.3f}:d={fade_out:.3f}"
+    return out
+
+
 def is_jump_cut(before: Clip, after: Clip) -> bool:
     """Whether `after` follows `before` by a hard cut that jumps inside one recording (same asset, the source does not
     continue), so the audio gets the join fade (`JOIN_FADE_SECONDS`)."""
@@ -202,7 +227,7 @@ def _main_chain(
         i = first_input + n
         crop, cw, ch = _crop(clip, infos[clip.source])
         fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
-        picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}"
+        picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
         if _placed(clip):
             k = clip.scale
             sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
@@ -225,7 +250,8 @@ def _main_chain(
             if d > 0 and n in fade_out:
                 fades += f",afade=t=out:st={clip.duration - d:.3f}:d={d:.3f}"
             parts.append(
-                f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}{fades}[a{n}]"
+                f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}{fades}"
+                f"{_sound_fades(clip)}[a{n}]"
             )
         else:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{clip.duration:.3f},asetpts=PTS-STARTPTS[a{n}]")
@@ -321,7 +347,7 @@ def build_plan(
             scaled = f"scale={w}:-2"
         parts.append(
             f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}{crop},{scaled}{_eq(clip)},"
-            f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}[ov{n}]"
+            f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
         )
         nxt = f"vo{n}"
         parts.append(
@@ -343,7 +369,7 @@ def build_plan(
         delay = round(clip.start * 1000)
         parts.append(
             f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},"
-            f"volume={clip.gain:g},adelay={delay}|{delay}[ax{n}]"
+            f"volume={clip.gain:g}{_sound_fades(clip)},adelay={delay}|{delay}[ax{n}]"
         )
         mix.append(f"ax{n}")
     if len(mix) > 1:
