@@ -788,6 +788,51 @@
         "title": "CaptionStylesOut",
         "type": "object"
       },
+      "ChapterOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "asset",
+          "at",
+          "start",
+          "status"
+        ],
+        "title": "ChapterOut",
+        "type": "object"
+      },
       "ClassificationRegionOut": {
         "properties": {
           "bucket": {
@@ -3522,6 +3567,14 @@
         "properties": {
           "canvas": {
             "$ref": "#/components/schemas/CanvasOut"
+          },
+          "chapters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
           },
           "duration": {
             "title": "Duration",

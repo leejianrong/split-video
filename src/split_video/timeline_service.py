@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, timeline, timeline_ops
+from split_video import assets, captions, chapters, timeline, timeline_ops
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -375,6 +375,70 @@ def set_canvas(
     )
 
 
+def add_chapter(
+    store: ProjectStore,
+    name: str,
+    title: str,
+    media: MediaStore | None = None,
+    *,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Add a chapter (`chapters.add_chapter`); the single-edit twin of the `add_chapter` op. The new chapter is the
+    last of `project.chapters`."""
+    chapter_id = timeline.new_id()
+    return edit(
+        store,
+        name,
+        lambda p: chapters.add_chapter(p, chapter_id, title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Add chapter",
+    )
+
+
+def set_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    title: str | None = None,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.set_chapter(p, chapter_id, title=title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Change chapter",
+    )
+
+
+def remove_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.remove_chapter(p, chapter_id),
+        media,
+        base_revision=base_revision,
+        label="Remove chapter",
+    )
+
+
 def remove_track(
     store: ProjectStore, name: str, track_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
 ) -> Project:
@@ -577,6 +641,7 @@ def describe(
         "revision": project.revision,
         "duration": timeline.ms(project.duration),
         "canvas": canvas_view(project, rows),
+        "chapters": [r.to_dict() for r in chapters.resolve(project)],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
             {
