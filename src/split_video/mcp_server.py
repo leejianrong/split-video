@@ -42,6 +42,7 @@ from split_video import (
     agent_guide,
     assets,
     contact_sheet,
+    dead_stretches,
     edit_ops,
     edit_plan,
     export_modes,
@@ -1165,6 +1166,39 @@ def create_server(
             end=end,
             min_gap_seconds=min_gap_seconds,
             snap=snap,
+        )
+
+    @server.tool(annotations=_READ_ONLY)
+    async def find_dead_stretches(
+        asset: str,
+        preset: str = dead_stretches.DEFAULT_PRESET,
+        min_seconds: float | None = None,
+        max_words_per_minute: float | None = None,
+        max_activity: float | None = None,
+        start: float | None = None,
+        end: float | None = None,
+    ) -> dict[str, Any]:
+        """Spans of the library asset `asset` where speech is sparse and screen activity is low for at least
+        `min_seconds`: long waits, builds, idle typing. Each of `spans` is `{start, end, duration, reason, signals}`
+        (seconds on the asset's timeline; `signals` has `words_per_minute`, `word_count`, `activity_mean`,
+        `activity_max` and `silence_share`, null for a signal that is not stored), usable as the stretches of a
+        condensed plan (speed up or cut them: this tool changes nothing). `preset` (default, stream, lecture) sets the
+        defaults of `min_seconds` (30 / 20 / 45), `max_words_per_minute` (20 / 15 / 30) and `max_activity` (0 to 1:
+        0.15 / 0.20 / 0.10; a still picture reads about 0, typing 0.05 to 0.2); explicit arguments win. `start` and
+        `end` limit where to look. Reads stored signals only: without a transcript only the screen is judged and
+        without scene data only speech (see `notes`; `signals.missing` says how to make them). It proposes: check a
+        span with what_is_happening or get_frame. A tool error for an unknown asset, an unknown preset, a bad
+        threshold or span, or when neither transcript nor scene data is stored."""
+        return await run(
+            dead_stretches.find_dead_stretches,
+            media,
+            asset,
+            preset=preset,
+            min_seconds=min_seconds,
+            max_words_per_minute=max_words_per_minute,
+            max_activity=max_activity,
+            start=start,
+            end=end,
         )
 
     @server.tool(annotations=_READ_ONLY)

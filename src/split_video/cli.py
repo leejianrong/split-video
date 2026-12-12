@@ -17,6 +17,7 @@ from split_video import (
     cli_errors,
     compose_cli,
     contact_sheet_cli,
+    dead_stretches_cli,
     frames_cli,
     highlight_review_cli,
     highlights_cli,
@@ -318,6 +319,7 @@ search_cli.register(app)
 time_index_cli.register(app)
 media_report_cli.register(app)
 highlights_cli.register(app)
+dead_stretches_cli.register(app)
 highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)

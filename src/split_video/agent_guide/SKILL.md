@@ -28,6 +28,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    `transcript_search()` or `search_asset()`.
    Check a candidate with `what_is_happening()` (everything known around one time), `transcript_range()` (the words of
    one span) or `get_contact_sheet()` / `get_frame()` (pictures). The tool proposes, you decide.
+   To tighten a long recording, `find_dead_stretches()` returns the waits (little speech and a quiet screen for at
+   least `min_seconds`) as `[{start, end, reason, signals}]`, ready for a condensed plan; it changes nothing, and
+   `preset` "stream" or "lecture" tunes the thresholds. Check the `signals` (and `notes`) before you cut one.
 5. **Plan.** Write one edit plan and call `apply_plan()` with `dry_run` true, read `warnings` and the returned
    `timeline`, then call it again with `dry_run` false. The schema is `get_edit_plan_schema()`; unknown fields are errors.
 6. **Vertical.** For a short, make a timeline with the one clip, then `set_clip_crop()` with `aspect` "9:16" (it does the
@@ -127,7 +130,7 @@ To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 | `media_report()` with `prepare` | seconds to minutes | Loudness and silence are quick, audio classes take minutes. |
 | `prepare_asset()` | minutes per hour | Only for visual work. |
 | each render | about 0.8 GB of RAM | `queue_renders()` runs 2 at once (`--render-concurrency`, max 8). Do not raise it without the RAM. |
-| `suggest_highlights()`, searches | well under a second | They only read stored data. |
+| `suggest_highlights()`, `find_dead_stretches()`, searches | well under a second | They only read stored data. |
 
 Long calls block until done. If your client has a tool timeout shorter than the cost above, raise it, or use the HTTP
 API where the same work is a job with progress.

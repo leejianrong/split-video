@@ -244,3 +244,58 @@ Over HTTP: `GET /api/v1/assets/{id}/highlights?preset=&count=&keywords=&weights=
 the `highlight-reviews` and `/project/highlights` routes: see [docs/highlights.md](highlights.md#review-and-make-a-short-spl-64).
 All three return the same JSON; the method, the preset weight table and a worked example are in
 [docs/highlights.md](highlights.md).
+
+## Find dead stretches (`dead-stretches`)
+
+`dead-stretches` lists the spans of a recording where speech is sparse AND screen activity is low for longer than a
+threshold: a long build, an install bar, idle typing, a speaker who walked away. Each span comes with the signals it was
+judged on, so you (or an agent) can accept, trim or reject it. It only reads what other commands stored (a transcript
+from `transcribe`, activity from `scenes`, optionally the silence scan from `propose` or `report --prepare`), decodes
+nothing and **does not cut or speed anything up**: the spans are the input for a condensed plan.
+
+```bash
+docker run --rm -v "$PWD":/data split-video:ocr dead-stretches stream.mp4 --root /data                      # a list
+docker run --rm -v "$PWD":/data split-video:ocr dead-stretches stream.mp4 --root /data --preset stream --json
+```
+
+Over HTTP: `GET /api/v1/assets/{id}/dead-stretches?preset=&min_seconds=&max_words_per_minute=&max_activity=&start=&end=`;
+MCP has `find_dead_stretches`. All three return the same JSON:
+
+```json
+{"version": 1, "asset": "a_...", "preset": "default",
+ "params": {"min_seconds": 30.0, "max_words_per_minute": 20.0, "max_activity": 0.15, "start": 0.0, "end": 600.0,
+            "smooth_seconds": 10.0},
+ "signals": {"available": {"speech": true, "scenes": true, "...": false}, "missing": [], "used": ["speech", "scenes"]},
+ "spans": [{"start": 260.0, "end": 330.0, "duration": 70.0,
+            "reason": "sparse speech (1.7 words/min) and little on screen (activity 0.1) for 70 s",
+            "signals": {"words_per_minute": 1.7, "word_count": 2, "activity_mean": 0.1, "activity_max": 0.1,
+                        "silence_share": 1.0}}],
+ "total_seconds": 70.0, "notes": []}
+```
+
+`spans` is a list of `{start, end, reason, signals}` in seconds on the asset's timeline, so it can be mapped straight
+into a condensed plan (speed these up or cut them). A signal that was not judged is `null`.
+
+| Parameter (CLI flag) | Default | Meaning |
+| --- | --- | --- |
+| `preset` (`--preset`) | `default` | `default`, `stream` or `lecture`: the defaults of the three thresholds below |
+| `min_seconds` (`--min-seconds`) | 30 | A span must be at least this long (`stream` 20, `lecture` 45) |
+| `max_words_per_minute` (`--max-wpm`) | 20 | Most words started per minute inside a span (`stream` 15, `lecture` 30) |
+| `max_activity` (`--max-activity`) | 0.15 | Highest mean screen activity, 0 to 1 (`stream` 0.20, `lecture` 0.10) |
+| `start`, `end` (`--start`, `--end`) | whole recording | Only look in this range |
+
+Activity is the 0 to 1 curve of `scenes`: about 0 for a still picture, 0.05 to 0.2 for typing in an otherwise still
+editor, 0.2 to 0.5 for something moving. An explicit threshold beats the preset's.
+
+How it decides: each second is quiet when the 10 s around it has at most `max_words_per_minute` words per minute and a
+mean activity of at most `max_activity`; a second whose own activity is a spike (above 3 times `max_activity` and at
+least 0.4: a cut, a window switch, a scroll) is never quiet, so one event ends a wait. Runs of quiet seconds are trimmed
+to the last word or busy second on each side and kept when they last `min_seconds`. Edges are accurate to about a
+second; the signals are measured on the final span. `silence_share` (0 to 1, from the stored silence scan) is
+information only: it never decides a span.
+
+Missing signals degrade, they do not fail: without a transcript only the screen is judged and `notes` says a span may
+contain talking; without `scenes` only speech is judged and a span may have things moving on screen; `signals.missing`
+says which command makes each. Only when neither is stored the call fails (409 over HTTP, exit 1 on the CLI) and the
+message names `transcribe` and `scenes`. The spans do not overlap and are at least `min_seconds` long, so a recording
+has at most `duration / min_seconds` of them.
