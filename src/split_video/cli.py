@@ -35,6 +35,7 @@ from split_video import (
     reframe_cli,
     scenes_cli,
     search_cli,
+    secret_scan_cli,
     sections_cli,
     time_index_cli,
     transcribe_cli,
@@ -331,6 +332,7 @@ clips_cli.register(app)
 condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 publish_metadata_cli.register(app)
+secret_scan_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
 cleanup_cli.register(app)

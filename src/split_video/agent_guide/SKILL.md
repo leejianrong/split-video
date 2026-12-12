@@ -55,6 +55,10 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    To prepare publishing, draft a title, description and tags from the transcript and store them with
    `set_publish_metadata()` (read back with `get_publish_metadata()`; `base_revision` guards a write). Nothing is sent
    to any platform.
+   Before publishing a screen recording, run `ocr` (and `transcribe`), then `scan_secrets()`: it flags key and token
+   shapes, `.env` style assignments and spoken character runs. Look at each finding with `get_frame(time=frame_time)`
+   and record the decision with `review_secrets(ids, status)` (`confirmed` or `dismissed`). It lowers the risk of
+   leaking a secret and does not remove it; findings carry a masked preview, never the secret.
 
 ## Worked example: a highlights reel plus 3 vertical shorts
 
