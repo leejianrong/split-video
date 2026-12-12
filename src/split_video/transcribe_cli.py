@@ -68,10 +68,19 @@ _EXPECTED = (
 def transcribe_cmd(
     target: str = _Target,
     root: Path = _Root,
-    model: str = typer.Option(
-        transcribe.DEFAULT_MODEL, "--model", help="A faster-whisper model: tiny.en, base.en, small.en, base, small, ..."
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help="A faster-whisper model: small.en (default; about 6x real time), base.en (about 30x), base, small, ... "
+        "With none given, a transcript that exists is reused.",
     ),
     language: str | None = typer.Option(None, "--language", help="Language code, e.g. en. Default: detected."),
+    vocab: list[str] = typer.Option(
+        [], "--vocab", help="A name or term in the speech, e.g. Kokoro. Repeat it, or separate terms with commas."
+    ),
+    vocab_file: Path | None = typer.Option(
+        None, "--vocab-from", help="Suggest terms from this text file (a README, docs) and use them as the vocabulary."
+    ),
     force: bool = typer.Option(False, "--force", help="Redo it even if a current transcript from this model exists."),
     as_json: bool = _Json,
 ) -> None:
@@ -79,12 +88,18 @@ def transcribe_cmd(
     media = LocalMediaStore(root.resolve())
     try:
         asset_id = _asset_id(media, target)
+        terms = list(vocab)
+        if vocab_file is not None:
+            terms += transcribe.vocabulary_from_text(vocab_file.read_text(encoding="utf-8", errors="replace"))
+            error_console.print(f"Vocabulary from {vocab_file}: {', '.join(transcribe.clean_vocabulary(terms))}")
         if not transcribe.reusable(
-            media, assets.get_asset(media, asset_id), model=model, language=language, force=force
+            media, assets.get_asset(media, asset_id), model=model, language=language, vocabulary=terms, force=force
         ):
             transcribe.require_available()  # before the model or the audio is touched
-        with error_console.status(f"Transcribing {target} with {model}..."):
-            result = transcribe.transcribe(media, asset_id, model=model, language=language, force=force)
+        with error_console.status(f"Transcribing {target} with {model or transcribe.DEFAULT_MODEL}..."):
+            result = transcribe.transcribe(
+                media, asset_id, model=model, language=language, vocabulary=terms, force=force
+            )
     except _EXPECTED as exc:
         raise _fail(exc) from None
     except JobCancelledError:

@@ -15,9 +15,10 @@ tool error, and `POST /api/v1/assets/{id}/transcribe` answers 501 with that text
 
 The model
 ---------
-`base.en` by default (English, 139 MB); `--model` / `model` takes any faster-whisper model name, e.g.
-`small.en`, or the multilingual `base` / `small` (then the language is detected, or given with
-`language`). The model is downloaded on first use into `MediaStore.models_dir()` (locally
+`small.en` by default (English, 464 MB, about 6x real time on a 16-core CPU: a 1 h recording takes about 10
+minutes); `base.en` (139 MB, about 30x) is the fast option. `--model` / `model` takes any faster-whisper model
+name, or the multilingual `base` / `small` (then the language is detected, or given with `language`). A
+transcript that exists is reused whatever model made it unless a model is asked for by name. The model is downloaded on first use into `MediaStore.models_dir()` (locally
 `<workspace root>/.split-video-models/`, so it survives a `--rm`'d container like the media does) and
 never into `~/.cache`: before faster-whisper is imported, `HF_HOME` is pointed there and the Hugging Face
 xet downloader (which keeps its own cache under the home directory) is switched off. A model that is
@@ -37,6 +38,7 @@ document (the shape other cards read; `VERSION` is bumped if it changes):
      "language_probability": 1.0,
      "duration": 86.345,             # seconds of audio that were transcribed
      "vad": true,
+     "vocabulary": ["Kokoro"],      # the hint it was made with; absent in older transcripts
      "segments": [
         {"start": 0.45, "end": 5.52, "text": "Mister Quilter is ...",
          "words": [{"start": 0.45, "end": 0.78, "word": "Mister", "probability": 0.93}, ...]}]}
@@ -45,7 +47,7 @@ All times are seconds from the start of the asset's audio, rounded to millisecon
 surrounding space (punctuation stays attached: "gospel."). `text` is the words joined by single spaces.
 Words are in order and never overlap by more than rounding; `end >= start`. Silence is not stored: a
 recording with no speech has `segments: []`. A small second entry, "transcript_info", holds
-`{version, asset, model, language, duration, segments, words}` (counts), so listings can say whether an
+`{version, asset, model, language, duration, segments, words, vocabulary}` (counts and the hint), so listings can say whether an
 asset has a transcript without reading the whole document. `words_between` and `text_between` cut a
 transcript to a time range (what highlight and caption code does with it); `transcript_search.py` reads it in
 pages and searches it (what agents do, without loading hours of text).
@@ -64,6 +66,14 @@ the model repeat itself for the rest of the file. Progress is seconds of audio d
 
 Cancelling
 ----------
+The vocabulary hint
+-------------------
+`vocabulary` is a list of names and terms the speech contains ("Kokoro", "OpenRouter"). It goes to the model as an
+initial prompt ("Glossary: Kokoro, OpenRouter.") with every call, which is why a transcript made with one runs in
+28 s windows (a small cost per call) instead of 5 minute ones. It is stored in the transcript, so it can be seen what a transcript was made with.
+Asking for a different hint redoes the transcript; asking for none reuses whichever exists.
+`vocabulary_from_text` suggests terms from a README or docs, for a person or agent to review.
+
 The model call is not interruptible: `WhisperModel.transcribe` runs the voice-activity filter before it returns and
 then does its work lazily, one 30 s chunk per segment it yields, and one chunk takes seconds on a CPU. So with a cancel
 token the model (and loading it) runs on a helper thread and the job's own thread waits for its segments with a short
@@ -80,7 +90,7 @@ import queue
 import re
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -94,7 +104,13 @@ VERSION = 1
 CACHE_NAME = "transcript"
 INFO_NAME = "transcript_info"
 
-DEFAULT_MODEL = "base.en"
+DEFAULT_MODEL = (
+    "small.en"  # clearly better on technical speech; about 6x real time on a 16-core CPU (base.en: about 30x)
+)
+FAST_MODEL = "base.en"  # the quick option, and the one the test model and the Docker image bake in
+VOCAB_WINDOW_SECONDS = 28.0  # with a vocabulary every model call is one 30 s chunk, so each one sees the prompt
+VOCAB_SEARCH_SECONDS = 8.0
+MAX_VOCABULARY_TERMS = 100  # a longer list would crowd the 30 s window the model reads
 SAMPLE_RATE = 16000
 WINDOW_SECONDS = 300.0
 SEARCH_SECONDS = 30.0
@@ -391,6 +407,7 @@ def run(
     model: ModelLike,
     *,
     language: str | None = None,
+    vocabulary: Sequence[str] = (),
     total_seconds: float = 0.0,
     window_seconds: float = WINDOW_SECONDS,
     search_seconds: float = SEARCH_SECONDS,
@@ -418,6 +435,12 @@ def run(
             "vad_filter": True,
             "condition_on_previous_text": False,
         }
+        if vocabulary:
+            # An initial prompt, not `hotwords`: on a real recording hotwords dropped the sentence holding the name and
+            # added words nobody said, the prompt got the name right (see docs/decisions/transcription.md). The model
+            # forgets an initial prompt after its first 30 s chunk when condition_on_previous_text is off, so `transcribe`
+            # gives a vocabulary windows of one chunk (VOCAB_WINDOW_SECONDS).
+            kwargs["initial_prompt"] = "Glossary: " + ", ".join(vocabulary) + "."
         for kind, item in _model_events(model, audio, kwargs, cancel):
             if kind == "info":
                 if found is None and getattr(item, "language", None):
@@ -439,6 +462,42 @@ def run(
     }
 
 
+# --- the vocabulary hint ----------------------------------------------------------------------
+
+
+def clean_vocabulary(terms: Iterable[str] | None) -> list[str]:
+    """`terms` trimmed, without blanks or repeats (first spelling kept, case-insensitively), in order, at most
+    `MAX_VOCABULARY_TERMS`. A term with a comma is split, so a pasted "Kokoro, OpenRouter" works."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in terms or ():
+        for term in raw.split(","):
+            term = " ".join(term.split())
+            if term and term.casefold() not in seen:
+                seen.add(term.casefold())
+                out.append(term)
+    return out[:MAX_VOCABULARY_TERMS]
+
+
+_TERM = re.compile(
+    r"`([^`\n]{2,40})`|\b([A-Za-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+(?: [A-Z][a-z0-9]+)+|[A-Z][a-z]{3,})\b"
+)
+
+
+def vocabulary_from_text(text: str, limit: int = 40) -> list[str]:
+    """Candidate vocabulary from project text (a README, docs): `code spans`, CamelCase words and runs of
+    capitalised words, most frequent first. A starting point to review, not an authority; common sentence-start
+    words are noise the caller can drop."""
+    counts: dict[str, int] = {}
+    for match in _TERM.finditer(text):
+        term = (match.group(1) or match.group(2)).strip()
+        if " " in term and match.group(1):
+            continue  # a code span with spaces is a command line, not a name
+        counts[term] = counts.get(term, 0) + 1
+    ranked = sorted(counts, key=lambda t: (-counts[t], t))
+    return clean_vocabulary(ranked)[:limit]
+
+
 # --- storing and reading ----------------------------------------------------------------------
 
 
@@ -451,6 +510,7 @@ def _info_of(document: dict[str, Any]) -> dict[str, Any]:
         "duration": document["duration"],
         "segments": len(document["segments"]),
         "words": sum(len(s["words"]) for s in document["segments"]),
+        "vocabulary": list(document.get("vocabulary", ())),
     }
 
 
@@ -549,31 +609,43 @@ def reusable(
     media: MediaStore,
     asset: assets.Asset,
     *,
-    model: str = DEFAULT_MODEL,
+    model: str | None = None,
     language: str | None = None,
+    vocabulary: Sequence[str] | None = None,
     force: bool = False,
 ) -> dict[str, Any] | None:
-    """The asset's current transcript info if `transcribe` would reuse it (same `model`, compatible `language`, no
-    `force`), else None. Reusing needs no model, so callers use this to skip the optional-extra check."""
+    """The asset's current transcript info if `transcribe` would reuse it, else None: no `force`, a compatible
+    `language`, the same `model` (no `model` accepts the one that is stored, so a transcript made before the default
+    changed stays current) and, when a `vocabulary` is given, the same terms. Reusing needs no model, so callers use
+    this to skip the optional-extra check."""
     current = None if force else info(media, asset)
-    if current is not None and current["model"] == model and language in (None, current["language"]):
-        return current
-    return None
+    if current is None or language not in (None, current["language"]):
+        return None
+    if model is not None and current["model"] != model:
+        return None
+    if vocabulary and [t.casefold() for t in clean_vocabulary(vocabulary)] != [
+        t.casefold() for t in current.get("vocabulary", [])
+    ]:
+        return None
+    return current
 
 
 def transcribe(
     media: MediaStore,
     asset_id: str,
     *,
-    model: str = DEFAULT_MODEL,
+    model: str | None = None,
     language: str | None = None,
+    vocabulary: Sequence[str] | None = None,
     force: bool = False,
     on_progress: ProgressFn | None = None,
     cancel: CancelToken | None = None,
     model_factory: ModelFactory | None = None,
 ) -> dict[str, Any]:
     """Transcribe the asset's audio and store the transcript, unless a current one made with the same `model` (and
-    `language`, if given) exists (`force` redoes it). Returns the transcript's info (see `info`) plus `made`,
+    `language` and `vocabulary`, if given) exists (`force` redoes it). `model` defaults to `DEFAULT_MODEL` for a new
+    transcript but accepts any stored one. `vocabulary` is names and terms the speech contains, given to the model as a
+    hint and stored in the transcript. Returns the transcript's info (see `info`) plus `made`,
     whether this call did the work.
 
     Raises `TranscriptionUnavailableError` without the optional dependency, but only when a model is needed (a
@@ -584,12 +656,14 @@ def transcribe(
     asset = assets.get_asset(media, asset_id)
     if not asset.has_audio:
         raise TranscriptionError(f"{asset.path} has no audio track to transcribe")
+    terms = clean_vocabulary(vocabulary)
     with _lock_for(asset.id):  # a second job for the same asset waits, then finds the transcript current
-        current = reusable(media, asset, model=model, language=language, force=force)
+        current = reusable(media, asset, model=model, language=language, vocabulary=terms, force=force)
         if current is not None:
             return {**current, "made": False}
         if model_factory is None:
             require_available()
+        model = model or DEFAULT_MODEL
         with media.models_dir() as models:
             factory = model_factory or load_model
             loaded = _interruptibly(lambda: factory(model, str(models)), cancel)
@@ -602,9 +676,12 @@ def transcribe(
                     pcm,
                     loaded,
                     language=language,
+                    vocabulary=terms,
                     total_seconds=asset.duration,
-                    window_seconds=WINDOW_SECONDS,  # read now, so a test can shrink them
-                    search_seconds=SEARCH_SECONDS,
+                    window_seconds=VOCAB_WINDOW_SECONDS
+                    if terms
+                    else WINDOW_SECONDS,  # read now, so a test can shrink them
+                    search_seconds=VOCAB_SEARCH_SECONDS if terms else SEARCH_SECONDS,
                     on_progress=on_progress,
                     cancel=cancel,
                 )
@@ -618,6 +695,7 @@ def transcribe(
             "language_probability": body["language_probability"],
             "duration": body["duration"],
             "vad": True,
+            "vocabulary": terms,
             "segments": body["segments"],
         }
         return {**save(media, asset, document), "made": True}

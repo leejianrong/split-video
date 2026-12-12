@@ -9,7 +9,7 @@ Status: accepted (2026-10-19). Card SPL-42. Code: `src/split_video/transcribe.py
   OpenAI's Whisper models converted by Systran (`Systran/faster-whisper-*` on Hugging Face), all MIT.
 - **Optional extra**: `[project.optional-dependencies] transcribe = ["faster-whisper>=1.1"]`, imported lazily.
   The default `uv sync` and the default Docker image do not contain it.
-- **Default model: `base.en`** (English, int8, CPU). `--model` / `model` takes any faster-whisper name, so
+- **Default model: `small.en`** (changed from `base.en` in SPL-168: it is clearly better on technical speech and about 6x real time on a 16-core CPU; `base.en` stays the fast option, about 30x). Original choice: **`base.en`** (English, int8, CPU). `--model` / `model` takes any faster-whisper name, so
   `small.en` is the careful option and `base` / `small` the multilingual ones (language detected or given).
 - **Model location**: downloaded on first use into the workspace (`MediaStore.models_dir()`, locally
   `<root>/.split-video-models/`), never `~/.cache`, never baked into the base image. Present means offline.
@@ -120,3 +120,16 @@ entry was added for the variant, since it is opt-in).
 
 Speaker labels and translation (out of scope). A GPU path (`device="cpu"` is fixed). Per-asset model memory is not
 shared between jobs: each job loads the model (under a second for `base.en`) and frees it.
+
+## Vocabulary hint and the `small.en` default (SPL-167, SPL-168)
+
+- **`small.en` is the default**, `base.en` the fast option (about 30x real time against about 6x on a 16-core CPU,
+  measured on two 1.5-2.5 h coding-stream recordings). Product and project names are what `base.en` gets wrong
+  most. A transcript that exists is reused whatever model made it unless a model is named, so the change redoes nothing.
+- **The hint is an initial prompt** ("Glossary: Vikaki."), not faster-whisper's `hotwords`. On a 45 s clip of a real
+  stream (`small.en`, one name): no hint wrote "bikaki"; `hotwords` dropped a whole sentence and added words nobody
+  said; the initial prompt wrote "Vikaki" and kept every sentence. One clip, one name: a sample, not a benchmark.
+- **Cost:** the model forgets an initial prompt after its first 30 s chunk (`condition_on_previous_text` is off on purpose),
+  so a transcript made with a vocabulary runs in 28 s windows instead of 5 minute ones. The same clip through the
+  real pipeline gave the same result (`bikaki` against `Vikaki`). No test model of rare-name speech is committed
+  (it would need recorded speech), so CI covers the plumbing with a fake model and this measurement is by hand.
