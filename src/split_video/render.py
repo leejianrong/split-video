@@ -44,6 +44,11 @@ from split_video.timeline import Clip, Project, TimelineError, Track
 
 FPS = presets.DEFAULT_FPS
 AUDIO_RATE = 48000
+# A hard cut that jumps inside one recording (a cut made by words or silence: the next clip does not continue where
+# the last one stopped) joins two unrelated waveforms, which clicks. Each side of such a join gets this short fade
+# (seconds, at most a quarter of the clip), so the sound passes through zero at the join. Durations do not change, so
+# picture and sound stay in sync. Joins that continue the source, other assets and crossfades are left alone.
+JOIN_FADE_SECONDS = 0.02
 DEFAULT_SIZE = (1280, 720)  # canvas when the project has no video file to take a size from
 
 _FONT_CANDIDATES = (
@@ -166,6 +171,19 @@ def _gain(clip: Clip) -> str:
     return "0" if clip.muted else f"{clip.gain:g}"
 
 
+def is_jump_cut(before: Clip, after: Clip) -> bool:
+    """Whether `after` follows `before` by a hard cut that jumps inside one recording (same asset, the source does not
+    continue), so the audio gets the join fade (`JOIN_FADE_SECONDS`)."""
+    return (
+        before.kind == "media"
+        and after.kind == "media"
+        and bool(before.asset)
+        and before.asset == after.asset
+        and after.transition != "crossfade"
+        and abs(after.in_point - before.out_point) > 0.001
+    )
+
+
 def _main_chain(
     clips: list[Clip],
     first_input: int,
@@ -178,6 +196,8 @@ def _main_chain(
 ):
     """Filter parts joining the main track's clips; returns (parts, vlabel, alabel)."""
     parts: list[str] = []
+    fade_in = {n for n in range(1, len(clips)) if is_jump_cut(clips[n - 1], clips[n])}
+    fade_out = {n - 1 for n in fade_in}
     for n, clip in enumerate(clips):
         i = first_input + n
         crop, cw, ch = _crop(clip, infos[clip.source])
@@ -198,8 +218,14 @@ def _main_chain(
         if not audio:
             continue
         if infos[clip.source].has_audio:
+            fades = ""
+            d = min(JOIN_FADE_SECONDS, clip.duration / 4)
+            if d > 0 and n in fade_in:
+                fades += f",afade=t=in:st=0:d={d:.3f}"
+            if d > 0 and n in fade_out:
+                fades += f",afade=t=out:st={clip.duration - d:.3f}:d={d:.3f}"
             parts.append(
-                f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}[a{n}]"
+                f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}{fades}[a{n}]"
             )
         else:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{clip.duration:.3f},asetpts=PTS-STARTPTS[a{n}]")

@@ -26,6 +26,7 @@ from typing import Any
 
 from split_video import timeline_ops, transcribe
 from split_video.media_store import MediaStore
+from split_video.render import JOIN_FADE_SECONDS
 from split_video.timeline import Clip, Project, TimelineError
 
 DEFAULT_PAD = 0.03  # seconds added on each side of a cut; short enough to stay inside the usual gap between words
@@ -286,6 +287,7 @@ def cut_words(
                 "source_seconds": _r(r.hi - r.lo),
                 "requested": {"start": _r(r.requested[0]), "end": _r(r.requested[1])},
                 "snap": {"start": _r(r.lo - r.requested[0]), "end": _r(r.hi - r.requested[1])},
+                "snap_seconds": _r(max(abs(r.lo - r.requested[0]), abs(r.hi - r.requested[1]))),
             }
         )
     after = timeline_ops.find_track(new, track.id).end
@@ -308,6 +310,8 @@ def cut_words(
         "track": track.id,
         "pad": pad,
         "cuts": cuts,
+        "max_snap_seconds": max((c["snap_seconds"] for c in cuts), default=0.0),
+        "join_fade_seconds": JOIN_FADE_SECONDS,
         "removed_words": sum(r.last - r.first + 1 for r in runs),
         "source_seconds": _r(sum(x["end"] - x["start"] for x in removed)),  # type: ignore[operator]
         "output_seconds_saved": _r(before - after),
