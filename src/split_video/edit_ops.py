@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, chapters, timeline, timeline_ops, timeline_service
+from split_video import assets, chapters, timeline, timeline_ops, timeline_service, transcript_cut
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
@@ -290,6 +290,43 @@ OPS: dict[str, OpSpec] = {
             ),
             Field("muted", "boolean", "A muted track is silent in the preview and the export."),
             any_of=("locked", "hidden", "muted"),
+        ),
+        _spec(
+            "cut_words",
+            "Delete spoken words from the main track by transcript: the video under them is cut out, clips are split "
+            "where needed and the gap closes (`timeline_service.cut_words`).",
+            Field(
+                "asset",
+                "string",
+                "Asset id whose stored transcript the spans are in (default: the one asset the main track uses).",
+            ),
+            _ref("track", required=False, extra="; a magnetic track, default: the main video track"),
+            Field(
+                "spans",
+                "array",
+                "What to delete, one object per span, as many as you like (each run of neighbouring words is one "
+                "cut). A span is `{start, end}` in SOURCE seconds (a word is in it when its middle is) or "
+                "`{first_word, last_word}`, inclusive indexes into the transcript's word list (the `word` of a "
+                "transcript_search hit).",
+                items=(
+                    Field("start", "number", "Span start, source seconds.", minimum=0.0),
+                    Field("end", "number", "Span end, source seconds.", minimum=0.0),
+                    Field("first_word", "integer", "Index of the first word to delete.", minimum=0),
+                    Field("last_word", "integer", "Index of the last word to delete (inclusive).", minimum=0),
+                ),
+            ),
+            Field("start_time", "number", "Shortcut for one more `{start, end}` span: where it starts.", minimum=0.0),
+            Field("end_time", "number", "Where the shortcut span ends (given with `start_time`).", minimum=0.0),
+            Field(
+                "pad",
+                "number",
+                "Seconds added to both edges of a cut so it does not clip a syllable; never reaches past the middle "
+                "of the gap to a word that stays.",
+                minimum=0.0,
+                maximum=transcript_cut.MAX_PAD,
+                default=transcript_cut.DEFAULT_PAD,
+            ),
+            any_of=("spans", "start_time"),
         ),
         _spec(
             "set_canvas",
@@ -644,6 +681,7 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "track",
         "the main track keeps clips back to back; use move_clip or add_clip",
     ),
+    "cut_needs_magnetic": ("ops.cut_words.track_not_magnetic", "track", "cut on the main track"),
     "track_locked": ("ops.track.locked", None, "unlock the track first: set_track_flags with locked false"),
     "main_track_hidden": ("ops.track.main_hidden", "hidden", "the main video track is always drawn; mute it instead"),
     "hidden_audio_track": ("ops.track.hidden_audio", "hidden", "audio tracks are muted, not hidden"),
@@ -679,6 +717,7 @@ class _Run:
     report: OpsReport
     batch_hash: str
     taken: set[str]  # every id in the project and every explicit id of the batch: generated ids avoid them
+    detail: dict[str, Any] | None = None  # what the op just applied reports beyond its summary
 
 
 def _track(run: _Run, project: Project, op: _Op, name: str = "track") -> timeline.Track:
@@ -1028,6 +1067,46 @@ def _op_set_track_flags(run: _Run, project: Project, op: _Op) -> tuple[Project, 
     return new, f"set track {track.id}: {shown}", {"track": track.id}
 
 
+def _op_cut_words(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    raw = op.raw
+
+    def asset_of(clip: timeline.Clip) -> str:
+        found = None if clip.asset or not clip.source else assets.peek(run.book, "", clip.source)
+        return clip.asset or (found.asset.id if found else "")
+
+    try:
+        spans = transcript_cut.normalize_spans(raw.get("spans"), raw.get("start_time"), raw.get("end_time"))
+        new, detail = transcript_cut.cut_words(
+            run.ctx.media,
+            project,
+            spans,
+            asset=raw.get("asset"),
+            track_id=raw.get("track"),
+            pad=float(raw.get("pad", transcript_cut.DEFAULT_PAD)),
+            asset_of=asset_of,
+            make_id=lambda: _generated_id(run.batch_hash, "clip", op.index, taken=run.taken),
+        )
+    except transcript_cut.CutWordsError as exc:
+        raise _fail(op, exc.code, str(exc), exc.hint, exc.field or None) from None
+    except (timeline.AssetNotFoundError, timeline.SourceNotFoundError) as exc:
+        raise _fail(op, "plan.asset.unknown", str(exc), "use an id from list_assets", "asset") from None
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    for w in detail["warnings"]:
+        run.report.warn(op.path, w["code"], w["message"], "")
+    run.detail = detail
+    n = len(detail["cuts"])
+    summary = (
+        f"cut {detail['removed_words']} words in {n} cut{'s' if n != 1 else ''}: "
+        f"{detail['source_seconds']:g}s of source, {detail['output_seconds_saved']:g}s saved"
+    )
+    return (
+        new,
+        summary,
+        {"track": detail["track"], "asset": detail["asset"]},
+    )
+
+
 def _op_set_canvas(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     try:
         new = timeline_ops.set_canvas(project, op.raw["ratio"])
@@ -1096,6 +1175,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "move_track": _op_move_track,
     "place_clip": _op_place_clip,
     "set_track_flags": _op_set_track_flags,
+    "cut_words": _op_cut_words,
     "set_canvas": _op_set_canvas,
     "add_chapter": _op_add_chapter,
     "set_chapter": _op_set_chapter,
@@ -1154,7 +1234,10 @@ def _run_ops(
                         failed = [PlanIssue(op.path, "ops.rule.violated", str(exc), "")]
                     else:
                         report.applied += 1
-                        report.results.append({"index": op.index, "ok": True, "summary": summary, "ids": ids})
+                        entry: dict[str, Any] = {"index": op.index, "ok": True, "summary": summary, "ids": ids}
+                        if run.detail is not None:
+                            entry["detail"], run.detail = run.detail, None
+                        report.results.append(entry)
                         continue
             if failed:
                 report.errors.extend(failed)

@@ -97,6 +97,7 @@ ENGINE = [
     "proxy.py",
     "transcribe.py",
     "transcript_search.py",
+    "transcript_cut.py",
     "transcript_digest.py",
     "scenes.py",
     "ocr.py",

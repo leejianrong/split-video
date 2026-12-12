@@ -120,6 +120,7 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `remove_track` | `track` | Remove a track and its clips. The last video track stays. |
 | `move_track` | `track`, `to_index` | Reorder tracks (later draws on top). |
 | `place_clip` | `clip`, `start`, `track` | Put a clip at `start` on a free track, optionally moving it to another free track of the same kind. |
+| `cut_words` | `asset`, `track`, `spans`, `start_time` + `end_time` (one of `spans` / `start_time` required), `pad` | Delete spoken words by transcript: see [Cutting by transcript](#cutting-by-transcript). |
 | `set_canvas` | `ratio` (`16:9`, `9:16` or `1:1`) | The project's output ratio, saved in the project file. Clips are kept. A render, preview frame or preview range that names no preset or size uses the canvas's preset (`youtube-1080p`, `vertical-1080`, `square-1080`); a project that never chose one keeps the first clip's size. The timeline view (`canvas`: `ratio`, `preset`, `needs_reframe`) lists the main-track clips whose picture, after their crop, is not the canvas's shape: they get letterboxed or cropped by the export's `fit`. |
 | `add_chapter` | `id`, `title` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows one recording) | A chapter of the finished video. It is stored as a moment of the recording, so it follows its content when clips are cut, trimmed or moved. |
 | `set_chapter` | `chapter`, any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
@@ -127,6 +128,41 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `set_track_flags` | `track`, `locked`, `hidden`, `muted` (at least one) | The timeline's lane toggles. A **locked** track refuses every edit of its clips (`ops.track.locked`) until unlocked; a **hidden** video track is left out of the preview and the export (not the main track, not audio tracks); a **muted** track is silent. Only the flags you give change. The flags are saved with the track and are not part of an edit plan. |
 
 `render` and project creation are not edits and are not ops.
+
+### Cutting by transcript
+
+`cut_words` is edit-by-transcript: delete words and the video under them goes. It needs a stored transcript of the asset
+(`transcribe`; see [analysis](analysis.md)) and works on the main (magnetic) track of a project, or of a recording's own
+timeline (`--video`).
+
+```json
+{"op": "cut_words", "spans": [{"start": 12.4, "end": 12.9}, {"first_word": 410, "last_word": 417}], "pad": 0.03}
+```
+
+- **Selecting.** A span is `{start, end}` in **source** seconds of the asset (what `transcript_search` and
+  `transcript_range` return; a word is in it when its middle is) or `{first_word, last_word}`, inclusive indexes into the
+  transcript's word list (the `word` of a search hit). `start_time` + `end_time` is shorthand for one more time span.
+  Give as many spans as you like in one op: that is how a list of fillers goes in one call. `asset` says whose
+  transcript; it may be left out when the track uses one asset.
+- **Where the cut falls.** Neighbouring selected words are one cut, from the start of the first word to the end of the
+  last, widened by `pad` seconds (default 0.03, at most 0.25) on both sides so a syllable is not clipped. The pad never
+  reaches past the middle of the gap to a word that stays, so it cannot eat the neighbour. `snap` in the result is how
+  far each cut edge moved from the span you asked for.
+- **Applying.** The cut comes out of every main-track clip of that asset: clips are split where needed (the extra
+  pieces get new ids, generated from the batch like any other), a clip wholly inside the cut is removed, and the track
+  closes the gap, so later clips move earlier. A leftover piece under 0.1 s goes with the cut (warning
+  `ops.cut_words.sliver_dropped`). Overlay and audio tracks are **not** cut (warning `ops.cut_words.other_tracks`).
+  Like every batch it is one undo step.
+- **Report.** `results[].detail` of the op lists each cut (`words`, `text`, `first_word`, `last_word`, `source_start`,
+  `source_end`, `source_seconds`, `requested`, `snap`) and the totals `removed_words`, `source_seconds`,
+  `output_seconds_saved`, `duration_before`, `duration_after`. Run it with `dry_run` first to read it before anything
+  is saved. `timeline_service.cut_words(...)` is the single-edit form and returns `(project, report)`.
+- **Not done.** No audio crossfade is added at the join (the pad and the word-boundary snap are all there is); a click
+  on a cut inside continuous sound is possible.
+
+Refusals (`ops.cut_words.*`, below): spans outside the transcript, spans that hold no word, no transcript, an asset the
+track does not use, a free track, a track that is locked.
+
 
 ### Response
 
@@ -234,7 +270,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.field.range` | A number outside its range (`gain`, `x`, `index` below 0, `duration` below 0.1 for a title, ...). |
 | `ops.field.pattern` | `color` is not `#rrggbb`. |
 | `ops.field.length` | `text` or an id is too long. |
-| `ops.op.unknown` | `op` is not one of the thirteen; the hint lists them. |
+| `ops.op.unknown` | `op` is not one of the operations; the hint lists them. |
 | `ops.op.no_changes` | A `trim_clip`, `set_clip_properties` or `set_text_properties` that gives nothing to change. |
 | `ops.ops.empty` / `ops.ops.too_many` | No ops / more than 1000. |
 | `ops.project.name_invalid` | Not a usable project name. |
@@ -251,6 +287,10 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.clip.not_text` | `set_text_properties` on a media clip. |
 | `ops.clip.source_missing` | `trim_clip` on a clip whose asset is not in the asset table (its duration is unknown). |
 | `ops.clip.track_kind_mismatch` / `ops.clip.dest_is_magnetic` | `place_clip` to a track of another kind / to the magnetic main track. |
+| `ops.cut_words.no_spans` / `ops.cut_words.span_invalid` | `cut_words` with nothing to cut; a span that mixes times and word indexes, lacks one end, or ends before it starts. |
+| `ops.cut_words.outside_transcript` / `ops.cut_words.no_words` | A span wholly outside the transcript (or word indexes past its end); a time span that contains the middle of no word. |
+| `ops.cut_words.no_transcript` / `ops.cut_words.asset_required` / `ops.cut_words.asset_not_on_track` | The asset has no stored transcript; `asset` omitted while the track uses several; no clip of the track plays that asset. |
+| `ops.cut_words.track_not_magnetic` / `ops.cut_words.pad_invalid` / `ops.cut_words.not_on_timeline` | `track` is a free track; `pad` outside 0..0.25; none of the words is in the part of the source the track plays. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
 | `ops.chapter.title` / `ops.chapter.anchor` / `ops.chapter.not_found` | `add_chapter` / `set_chapter`: a blank or over-long `title`; `at` or `source_at` missing, both given, or an `at` with no main-track clip under it (and no single recording for `source_at`); a `chapter` id the project does not have. |
@@ -268,7 +308,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `plan.clip.transition_duration` / `plan.clip.transition_too_long` | Crossfade with no duration / longer than the room the neighbours leave. |
 | `plan.clip.text_required` / `plan.clip.text_on_main_track` / `plan.clip.text_on_audio_track` | Blank text; titles belong on a non-magnetic video track. |
 
-Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`).
+Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`). `cut_words` warns with `ops.cut_words.partly_outside` (a span reaches past the transcript), `ops.cut_words.long_pause` (the cut contains a pause over 2 s), `ops.cut_words.partly_on_timeline`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`.
 
 ## Examples
 

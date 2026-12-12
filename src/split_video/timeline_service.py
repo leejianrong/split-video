@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, chapters, timeline, timeline_ops
+from split_video import assets, captions, chapters, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -518,6 +518,34 @@ def split_clip(
         base_revision=base_revision,
         label="Split clip",
     )
+
+
+def cut_words(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    spans: list[dict[str, Any]] | None = None,
+    *,
+    start_time: float | None = None,
+    end_time: float | None = None,
+    asset: str | None = None,
+    track_id: str | None = None,
+    pad: float = transcript_cut.DEFAULT_PAD,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the words named by `spans` (or `start_time`..`end_time`), source seconds of `asset`'s transcript, out of the
+    main track (`transcript_cut.cut_words`): one edit, one revision, one undo step. Returns the project and the
+    report of what was removed. Refusals are `transcript_cut.CutWordsError` (a `TimelineError`)."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        wanted = transcript_cut.normalize_spans(spans, start_time, end_time)
+        new, report = transcript_cut.cut_words(media, project, wanted, asset=asset, track_id=track_id, pad=pad)
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut words")
+    return project, done[-1]
 
 
 def set_transition(

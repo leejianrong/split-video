@@ -218,6 +218,93 @@
       ],
       "type": "object"
     },
+    "cut_words": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "spans"
+              ]
+            },
+            {
+              "required": [
+                "start_time"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "Delete spoken words from the main track by transcript: the video under them is cut out, clips are split where needed and the gap closes (`timeline_service.cut_words`).",
+      "properties": {
+        "asset": {
+          "description": "Asset id whose stored transcript the spans are in (default: the one asset the main track uses).",
+          "type": "string"
+        },
+        "end_time": {
+          "description": "Where the shortcut span ends (given with `start_time`).",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "op": {
+          "const": "cut_words",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "pad": {
+          "default": 0.03,
+          "description": "Seconds added to both edges of a cut so it does not clip a syllable; never reaches past the middle of the gap to a word that stays.",
+          "maximum": 0.25,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "spans": {
+          "description": "What to delete, one object per span, as many as you like (each run of neighbouring words is one cut). A span is `{start, end}` in SOURCE seconds (a word is in it when its middle is) or `{first_word, last_word}`, inclusive indexes into the transcript's word list (the `word` of a transcript_search hit).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "end": {
+                "description": "Span end, source seconds.",
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "first_word": {
+                "description": "Index of the first word to delete.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "last_word": {
+                "description": "Index of the last word to delete (inclusive).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "start": {
+                "description": "Span start, source seconds.",
+                "minimum": 0.0,
+                "type": "number"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "start_time": {
+          "description": "Shortcut for one more `{start, end}` span: where it starts.",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch); a magnetic track, default: the main video track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
     "move_clip": {
       "additionalProperties": false,
       "description": "Move a clip within its magnetic track (`timeline_service.move_clip`).",
@@ -908,6 +995,9 @@
           },
           {
             "$ref": "#/$defs/set_track_flags"
+          },
+          {
+            "$ref": "#/$defs/cut_words"
           },
           {
             "$ref": "#/$defs/set_canvas"
