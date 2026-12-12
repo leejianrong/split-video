@@ -260,3 +260,37 @@ contain talking; without `scenes` only speech is judged and a span may have thin
 says which command makes each. Only when neither is stored the call fails (409 over HTTP, exit 1 on the CLI) and the
 message names `transcribe` and `scenes`. The spans do not overlap and are at least `min_seconds` long, so a recording
 has at most `duration / min_seconds` of them.
+
+## Find sections for a long-form cut (`sections`)
+
+Highlights are 20 to 30 second moments, made for Shorts. To cut a one or two hour recording down to 15 or 20 minutes you
+need minutes-long pieces to keep or drop, and `sections` proposes them: contiguous spans (about `--target-seconds`
+each, default 300, never under `--min-seconds` 120 or over `--max-seconds` 600) cut where the topic changes. It reads
+only stored signals (transcript, on-screen text from `ocr`, scene data from `scenes`, and dead stretches), decodes
+nothing and cuts nothing.
+
+```bash
+split-video sections stream.mp4 --root . --dead-preset stream          # a table
+split-video sections stream.mp4 --root . --json                         # the same JSON as the API and the MCP tool
+curl 'http://localhost:8000/api/v1/assets/a_.../sections?target_seconds=240'
+```
+
+- A candidate boundary every 30 s is scored from what is stored: how different the words said in the 2 minutes after
+  it are from the 2 minutes before (the topic), how different the text on screen is, and how many scene cuts are near.
+  Dead stretches are hard boundaries and always their own section (`title_hint` `(quiet stretch)`).
+- On real speech neighbouring windows nearly always differ, so a strength threshold alone gives dozens of tiny sections.
+  The number of boundaries is capped instead: about `duration / target_seconds - 1`, strongest first, at least
+  `--min-seconds` apart. `--target-seconds 150` gives finer sections, `600` coarser.
+- Each section has `title_hint`, `key_terms` (words said here more than in the other sections), `screen_terms` (the same
+  for text on screen; a term must show in two readings, so a misread frame is not a title), `opening` (the first words), what started it
+  (`starts_because`), the `signals` it was judged on (speech rate, screen activity, silence share, dead share, scene
+  cuts) and a `score` with `rank` and `score_parts`. The score (speech, screen activity, the novelty of the boundary,
+  minus dead time) is for ordering. It does not know what is interesting: read the `opening` and the transcript range of
+  the ones you are considering.
+- Every section is `{start, end, ...}`, so the ones you pick are the `keep` spans of `condense`.
+- Without a transcript, on-screen text or scene data that signal is not judged (`notes` says so); with none of them it is
+  an error naming the commands to run.
+
+Tested on a synthetic talk with four marked topic changes (boundaries within 30 s) and tried by hand on a 97 minute
+coding stream, where it gave 34 sections, 13 of them quiet stretches. Topic words on a stream where the speaker
+mostly watches agents work are weak, so expect to read the opening of a section before keeping it.

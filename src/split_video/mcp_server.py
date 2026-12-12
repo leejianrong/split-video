@@ -59,6 +59,7 @@ from split_video import (
     render_queue,
     scenes,
     search,
+    sections,
     time_index,
     timeline,
     timeline_service,
@@ -1161,6 +1162,44 @@ def create_server(
             max_activity=max_activity,
             start=start,
             end=end,
+        )
+
+    @server.tool(annotations=_READ_ONLY)
+    async def find_sections(
+        asset: str,
+        min_seconds: float | None = None,
+        max_seconds: float | None = None,
+        target_seconds: float | None = None,
+        context_seconds: float | None = None,
+        min_strength: float | None = None,
+        dead_stretches: bool = True,
+        dead_preset: str = "default",
+    ) -> dict[str, Any]:
+        """Minutes-long sections of the library asset `asset` for cutting a long recording down to a 15 to 20 minute
+        video (highlights are 20 to 30 s moments for Shorts; use this first for long-form). Each of `sections` is
+        `{index, start, end, duration, rank, score, score_parts, title_hint, key_terms, screen_terms, opening,
+        starts_because, signals}`: cut where the topic (transcript), the on-screen text or a burst of scene changes
+        shifts, never through a dead stretch, `target_seconds` (default 300) long on average (a smaller value gives more,
+        shorter sections), between `min_seconds` (default 120) and `max_seconds` (600). A dead stretch is its own section
+        with `title_hint` "(quiet stretch)": drop it.
+        `score` ranks how worth keeping a section looks (speech, screen activity, novelty, minus dead time; see
+        `score_parts`), it is a sorting aid and not a verdict: read the `opening` and the transcript range
+        (transcript_range) of the ones you consider. The list is a valid `keep` for condensed_plan (pick sections, pass
+        `{start, end}`). `min_strength` (0 to 1, default 0.35) is how clear a change must be, `dead_stretches=false`
+        ignores dead stretches (`dead_preset`: default, stream or lecture). Reads stored signals only: without a
+        transcript, on-screen text or scene data those are not judged (see `notes`; `signals.missing` says how to make
+        them). A tool error for an unknown asset, a bad argument, or when none of the three is stored."""
+        return await run(
+            sections.find_sections,
+            media,
+            asset,
+            min_seconds=min_seconds,
+            max_seconds=max_seconds,
+            target_seconds=target_seconds,
+            context_seconds=context_seconds,
+            min_strength=min_strength,
+            dead_stretches=dead_stretches,
+            dead_preset=dead_preset,
         )
 
     @server.tool(annotations=_READ_ONLY)

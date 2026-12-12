@@ -29,6 +29,7 @@ from split_video import (
     project_cli,
     scenes_cli,
     search_cli,
+    sections_cli,
     time_index_cli,
     transcribe_cli,
 )
@@ -308,6 +309,7 @@ time_index_cli.register(app)
 media_report_cli.register(app)
 highlights_cli.register(app)
 dead_stretches_cli.register(app)
+sections_cli.register(app)
 highlight_review_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)

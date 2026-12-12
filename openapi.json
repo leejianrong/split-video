@@ -5106,6 +5106,227 @@
         "title": "SearchRangeOut",
         "type": "object"
       },
+      "SectionOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "key_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "score_parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Score Parts",
+            "type": "object"
+          },
+          "screen_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Screen Terms",
+            "type": "array"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/SectionSignalsOut"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "starts_because": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Starts Because",
+            "type": "array"
+          },
+          "title_hint": {
+            "title": "Title Hint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "duration",
+          "rank",
+          "score",
+          "score_parts",
+          "title_hint",
+          "key_terms",
+          "screen_terms",
+          "opening",
+          "starts_because",
+          "signals"
+        ],
+        "title": "SectionOut",
+        "type": "object"
+      },
+      "SectionSignalsOut": {
+        "properties": {
+          "activity_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Max"
+          },
+          "activity_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Mean"
+          },
+          "dead_share": {
+            "title": "Dead Share",
+            "type": "number"
+          },
+          "scene_cuts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Cuts"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words"
+          },
+          "words_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Per Minute"
+          }
+        },
+        "required": [
+          "words",
+          "words_per_minute",
+          "activity_mean",
+          "activity_max",
+          "silence_share",
+          "dead_share",
+          "scene_cuts"
+        ],
+        "title": "SectionSignalsOut",
+        "type": "object"
+      },
+      "SectionsOut": {
+        "description": "`sections.find_sections` (version 1); documented in docs/analysis.md.",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "params",
+          "signals",
+          "sections",
+          "total_seconds",
+          "notes"
+        ],
+        "title": "SectionsOut",
+        "type": "object"
+      },
       "SegmentOut": {
         "properties": {
           "color": {
@@ -9313,6 +9534,176 @@
           }
         },
         "summary": "Search Visual"
+      }
+    },
+    "/api/v1/assets/{asset_id}/sections": {
+      "get": {
+        "description": "Minutes-long sections of the recording (about `target_seconds` each, default 300; never under `min_seconds` 120\nor over `max_seconds` 600), cut where the topic, the on-screen text or\nthe scene activity changes and never through a dead stretch, each with the signals it was judged on and a\n`score` that ranks how worth keeping it is. Reads stored signals only: without a transcript, on-screen text or\nscene data those are not judged (see `notes`). 404 for an unknown asset; 422 for bad parameters; 409 when none of\nthe three is stored.",
+        "operationId": "get_sections_api_v1_assets__asset_id__sections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "context_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Context Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_strength",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Strength"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dead_stretches",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dead Stretches",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dead_preset",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Dead Preset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Sections"
       }
     },
     "/api/v1/assets/{asset_id}/split": {
