@@ -63,6 +63,7 @@ async def test_exposes_the_documented_tools(root):
         "media_report",
         "suggest_highlights",
         "find_dead_stretches",
+        "find_sections",
         "condensed_plan",
         "find_cleanup_candidates",
         "apply_cleanup",

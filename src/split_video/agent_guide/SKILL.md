@@ -31,6 +31,10 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    To tighten a long recording, `find_dead_stretches()` returns the waits (little speech and a quiet screen for at
    least `min_seconds`) as `[{start, end, reason, signals}]`, ready for a condensed plan; it changes nothing, and
    `preset` "stream" or "lecture" tunes the thresholds. Check the `signals` (and `notes`) before you cut one.
+   For a 15 to 20 minute cut of a long recording call `find_sections()` first (highlights are 20 to 30 s moments for
+   Shorts): minutes-long `{start, end, title_hint, opening, signals, score, rank}` sections, with the dead stretches as
+   their own "(quiet stretch)" sections to drop. Read the `opening` and a `transcript_range()` of the ones you consider,
+   then keep the ones you choose; `target_seconds` makes them coarser or finer.
    To hit a target length (a 15 minute cut of a long recording) choose the spans yourself, then call
    `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
