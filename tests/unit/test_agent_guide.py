@@ -74,3 +74,26 @@ def test_error_codes_in_the_guide_exist_in_the_catalogue():
     mentioned = {c for c in re.findall(r"`([a-z]+\.[a-z_]+)`", agent_guide.guide_text()) if c.split(".")[0] in families}
     assert len(mentioned) >= 10
     assert mentioned - set(REGISTRY) == set()
+
+
+LONG_FORM_CHAIN = [
+    "transcript_digest",
+    "find_dead_stretches",
+    "find_sections",
+    "condensed_plan",
+    "find_cleanup_candidates",
+    "apply_cleanup",
+    "apply_ops",
+    "export_chapters",
+    "set_publish_metadata",
+    "find_clips",
+    "export_project",
+]
+
+
+def test_the_long_form_walkthrough_has_a_call_block_for_every_step_of_the_chain(tools):
+    text = agent_guide.guide_text()
+    assert "## Worked example: a long-form cut" in text
+    called = {name for name, _ in CALL_BLOCK.findall(text)}
+    assert set(LONG_FORM_CHAIN) <= called
+    assert set(LONG_FORM_CHAIN) <= set(tools)
