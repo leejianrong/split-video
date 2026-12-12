@@ -129,6 +129,129 @@ Check progress now and then (see "Do not" below), and read each job's `state`, `
 
 To stop: `cancel_renders()` with the same `batch_id` (or one `job_id`).
 
+## Worked example: a long-form cut (about 15 minutes) and shorts from a stream
+
+The same `stream.mp4` and asset id, as a chain where each step reads what the one before stored. Nothing here changes
+the recording; the cut is a timeline project named `longform`.
+
+**1. Prepare and transcribe.** `scan_library()` and `media_report()` with `prepare` true as above, then the transcript
+with a `vocabulary` (the names the speaker uses) so the later steps read real words. Without a transcript every later
+step runs on the screen alone.
+
+**2. Skim it.** One entry per minute; read the first words and `key_terms`, not the whole transcript:
+
+```call transcript_digest
+{"asset": "a_0123456789abcdef", "chunk_seconds": 60, "limit": 60}
+```
+
+**3. Find the waits and the sections.** Dead stretches are the waits (a build, idle typing); sections are the topics,
+with the dead stretches as their own "(quiet stretch)" sections:
+
+```call find_dead_stretches
+{"asset": "a_0123456789abcdef", "preset": "stream", "min_seconds": 30}
+```
+
+```call find_sections
+{"asset": "a_0123456789abcdef", "target_seconds": 300, "min_seconds": 120, "dead_preset": "stream"}
+```
+
+Read the `opening` of each section you consider, then its words and a frame, before you keep it:
+
+```call transcript_range
+{"asset": "a_0123456789abcdef", "start": 840, "end": 900}
+```
+
+```call get_frame
+{"asset": "a_0123456789abcdef", "time": 870, "width": 640}
+```
+
+**4. Condense to the target.** Choose the spans (a whole section, or its best part) and ask for a dry run against the
+length you want. Read `target.difference` and `status`, `totals` and every span, adjust the spans and repeat; `apply`
+true creates the timeline `longform` only when it is right. The dead stretches inside your spans are cut for you:
+
+```call condensed_plan
+{"asset": "a_0123456789abcdef", "keep": [{"start": 300, "end": 460}, {"start": 840, "end": 1000}, {"start": 1200, "end": 1330}], "target_seconds": 900, "project": "longform", "dead_preset": "stream"}
+```
+
+```call condensed_plan
+{"asset": "a_0123456789abcdef", "keep": [{"start": 300, "end": 460}, {"start": 840, "end": 1000}, {"start": 1200, "end": 1330}], "target_seconds": 900, "project": "longform", "dead_preset": "stream", "apply": true}
+```
+
+**5. Clean up.** `find_cleanup_candidates()` covers the whole recording: pass the `start` / `end` of a span you kept
+(or filter the list), drop the ones you want to keep, and apply the rest as ONE edit. `dry_run` first, it reports
+`output_seconds_saved`:
+
+```call find_cleanup_candidates
+{"asset": "a_0123456789abcdef", "start": 300, "end": 460}
+```
+
+```call apply_cleanup
+{"project": "longform", "selection": [{"first_word": 2410, "last_word": 2410}], "silences": {"min_silence": 1.0, "keep": 0.25}, "dry_run": true}
+```
+
+For one stray remark use `cut_words` through `apply_ops()` (`{"op": "cut_words", "spans": [{"start": 512.4, "end": 515.0}]}`;
+`dry_run` shows the words, `snap` and the seconds saved).
+
+**6. Chapters.** Pick them last, after the cuts, as moments of the recording (`source_at`), and write the titles
+yourself from what is said (see the pitfalls). Then read the paste-ready list, fix what `problems` names and set the
+title and description:
+
+```call apply_ops
+{"ops": {"schema_version": 1, "project": "longform", "ops": [
+  {"op": "add_chapter", "id": "ch1", "title": "Setting up the database", "source_at": 305},
+  {"op": "add_chapter", "id": "ch2", "title": "Shipping the release", "source_at": 845},
+  {"op": "add_chapter", "id": "ch3", "title": "Recording a podcast", "source_at": 1205}]}}
+```
+
+```call export_chapters
+{"name": "longform", "intro_title": "Intro"}
+```
+
+```call set_publish_metadata
+{"asset": "a_0123456789abcdef", "title": "Building and shipping in one stream", "description": "What we built, with chapters.", "tags": ["devlog", "livestream"], "chapters": {"timeline": "longform"}}
+```
+
+**7. Render the long-form video** (`render_timeline()` or `queue_renders()`, as above) and check the file: its
+`duration` is the timeline's `duration` and should be within a few percent of the target.
+
+**8. Shorts.** `find_clips()` returns clips that start and end on sentence boundaries, with a `hook`, an `ending` and an
+`excerpt`; read them, keep the ones you approve and pass them as returned (they carry `start`, `end` and `title`) to the
+batch export. It returns at once with a `batch_id`; poll `render_queue_status()` as above. The files are in
+`<video name>_shorts/`, named after the titles:
+
+```call find_clips
+{"asset": "a_0123456789abcdef", "count": 6, "min_seconds": 20, "max_seconds": 45}
+```
+
+```call export_project
+{"mode": "clips", "video": "stream.mp4", "clips": [{"start": 412.3, "end": 440.9, "title": "Why the migration failed"}]}
+```
+
+### Pitfalls of this workflow
+
+- **Read each section's opening before keeping it.** `score` and `rank` are a sorting aid; a high-scoring section can
+  open in the middle of a thought. Read `opening` and a `transcript_range()` of the start and look at a frame
+  (`get_frame()`), then move the span's `start` to where the topic is introduced.
+- **Titles are weak on a rambling stream.** `title_hint` is a few key terms, and a stream often has no clean topic
+  change, so sections can be long and uneven. Write chapter and video titles yourself from the words, not from
+  `title_hint`; do not use "(quiet stretch)" sections at all (a short `target_seconds` splits one wait into several of them).
+- **One big section can eat the whole budget.** Taking the opening of the best section until the target is full gives a
+  cut about one topic. Give each chosen section a share of the target, short ones first, and repeat the dry run.
+- **Over or under target is a warning, not an error.** `condensed_plan()` reports it and still plans; adjust the spans
+  and ask again. Do not pass the dead stretches twice: they are found and cut by the same call.
+- **Clean up only what is on the timeline.** Candidates outside the kept spans are skipped when others are inside, but
+  a selection with none on the timeline is `ops.cut_words.not_on_timeline`. Whisper often drops fillers, so none found
+  can mean it never wrote them.
+- **Chapters go in after the cuts, and may disappear.** A chapter whose second was cut (a filler removed at the exact
+  start of the span, a dead stretch) is `removed` and listed under `dropped` instead of the list. Look at `problems` and
+  `dropped`, then `set_chapter` to the first word that is still there. The list needs a chapter at 0:00 (`intro_title`),
+  at least 3 chapters and none under 10 s.
+- **Clips need sentences.** On a transcript without punctuation `find_clips()` cuts at pauses of 0.7 s or more and may
+  find none; read its `notes`, widen `max_seconds`, or search a narrower `start` / `end`.
+- **Dry-run, then look.** `dry_run` every `apply_cleanup()`, `apply_ops()` and `apply_plan()`, and confirm one frame per
+  kept section and the frame at the start of each clip with `get_frame()` before the batch export.
+- **Do the heavy steps one after another.** Transcribing while a render batch runs can run a small machine out of memory.
+
 ## Sizes, paging and cursors
 
 - **One MCP result stays under 64 KB.** Tools that can return per-item data page it: `analyze_audio()` (`regions`, limit
@@ -197,7 +320,6 @@ The full list is in `docs/errors.md`.
 
 `propose_splits()` (silence-based song splitting for `list_videos()` paths; apply true REPLACES saved splits),
 `apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `cut_silences` to remove stored silences inside the clips (keeps a gap each side), `find_cleanup_candidates()` (fillers, repeats, false starts in the transcript, for you to review) and `apply_cleanup()` (the kept candidates plus silences as ONE edit, one undo, `dry_run` reports seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
-`apply_ops()` (a batch of edits to a timeline, `dry_run` too), including `cut_words` to delete spoken words by transcript span (source seconds or word indexes; needs `transcribe_asset()`; `dry_run` reports the words, seconds removed and seconds saved), `timeline_index()`, `visual_search()`, `ocr_search()`.
 CLI: `split-video agent-guide` prints this guide; the MCP server serves it as the resource `guide://agent` and as
 prompts `highlights_workflow`, `vertical_short`, `recover_from_error`.
 

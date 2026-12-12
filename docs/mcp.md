@@ -23,7 +23,7 @@ the visual editor afterward. Tools: `list_videos`, `list_segments`,
 New to driving it? The [agent guide](../src/split_video/agent_guide/SKILL.md) is the order of calls that works (import,
 report, transcribe, pick moments, plan, render), with limits, costs and error recovery. The server serves it as the
 resource `guide://agent` and the prompts `highlights_workflow`, `vertical_short` and `recover_from_error`;
-`split-video agent-guide` prints it. The whole workflow is tested end to end by a scripted MCP client on a long
+`split-video agent-guide` prints it. For a stream, the order of calls from a long recording to a 15 minute cut and shorts is in [agent-workflow.md](agent-workflow.md). The whole workflow is tested end to end by a scripted MCP client on a long
 synthetic recording ([docs/e2e-agent-test.md](e2e-agent-test.md)).
 
 Tools only touch files under `--root` (default: the current directory):
