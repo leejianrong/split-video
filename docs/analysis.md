@@ -24,8 +24,14 @@ equivalents) say how to install it: the CLI exits with code 4, `POST
 the MCP tool returns a tool error.
 
 `transcribe` takes a file under `--root` or an asset id, and `--model` (default
-`base.en`; `small.en` is slower and a little more careful, `base` or `small`
-handle other languages) and `--language`. The model downloads on first use into
+`small.en`, about 6x real time on a 16-core CPU, so an hour takes about ten
+minutes; `base.en` is about 30x real time but misses more technical words;
+`base` or `small` handle other languages) and `--language`. Name the words the
+speaker uses with `--vocab Kokoro --vocab OpenRouter` (or `--vocab-from
+README.md` to take suggestions from a text file): the model is told about them in
+every window and the list is stored in the transcript. Asking for a different
+list redoes the transcript. With no `--model`, a transcript that already exists
+is reused whichever model made it, so changing the default does not redo old ones. The model downloads on first use into
 `.split-video-models/` in the folder you mounted, not into the image or
 `~/.cache`, so it is fetched once per folder, and with the model there it works
 offline. The transcript is stored next to the video (`.split-video-cache/`) and

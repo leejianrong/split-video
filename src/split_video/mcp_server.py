@@ -621,18 +621,26 @@ def create_server(
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def transcribe_asset(
-        asset: str, model: str = transcribe.DEFAULT_MODEL, language: str | None = None, force: bool = False
+        asset: str,
+        model: str | None = None,
+        language: str | None = None,
+        vocabulary: list[str] | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Transcribe the speech of the library asset with id `asset` (from list_assets) into words with start and end
         times, stored with the asset; read them with transcript_range and
         transcript_search (or get_transcript for the whole of a short one). Runs locally (faster-whisper on the CPU) and
-        before this returns: about 7 minutes per hour of audio on a 16-core CPU with the default `model` "base.en" (17 minutes
-        for 2.5 h; English; "small.en" is more careful and 3 times slower; "base" or "small" handle other languages,
-        with `language` a code like "fr", or unset to detect it). The first use downloads the model (140 MB) into the workspace. If a current
-        transcript from this model exists nothing is redone unless `force`. Returns `model`, `language`,
+        before this returns: about 10 minutes per hour of audio on a 16-core CPU with the default `model` "small.en" (English;
+        "base.en" is 5 times faster and less careful on technical words; "base" or "small" handle other languages, with
+        `language` a code like "fr", or unset to detect it). The first use downloads the model (464 MB for small.en)
+        into the workspace. Pass `vocabulary`, the names and terms the speaker uses (project, product and people
+        names, e.g. ["Kokoro", "OpenRouter"]): without it such words come out as near-misses. If a current
+        transcript exists nothing is redone unless `force`, or a `model` or a different `vocabulary` is given. Returns `model`, `language`,
         `duration`, `segments` and `words` (counts) and `made` (false when the stored one was current). Without the
         optional faster-whisper package a transcript that needs making is a tool error saying how to install it (a current stored one is returned, `made` false)."""
-        return await run(transcribe.transcribe, media, asset, model=model, language=language, force=force)
+        return await run(
+            transcribe.transcribe, media, asset, model=model, language=language, vocabulary=vocabulary, force=force
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_transcript(

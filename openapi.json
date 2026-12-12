@@ -5674,9 +5674,29 @@
             "title": "Language"
           },
           "model": {
-            "default": "base.en",
-            "title": "Model",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary"
           }
         },
         "title": "TranscribeRequest",
@@ -5807,6 +5827,14 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "vocabulary": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Vocabulary",
+            "type": "array"
           }
         },
         "required": [
