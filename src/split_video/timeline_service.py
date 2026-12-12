@@ -375,6 +375,31 @@ def set_canvas(
     )
 
 
+def stack_layout(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    clip_id: str,
+    bottom: dict[str, float],
+    top: dict[str, float] | None = None,
+    top_share: float | None = None,
+    track_id: str | None = None,
+    *,
+    base_revision: int | None = None,
+) -> dict:
+    """Lay a main-track clip out as a stacked 9:16 short (the `stack_layout` op, `reframe.stack_layout`): returns the
+    op batch's summary, whose `results[0].ids` name the bottom clip and its track."""
+    from split_video import edit_ops  # edit_ops builds on this module
+
+    op: dict = {"op": "stack_layout", "clip": clip_id, "bottom": bottom}
+    for key, value in (("top", top), ("top_share", top_share), ("track", track_id)):
+        if value is not None:
+            op[key] = value
+    return edit_ops.apply_ops(
+        media, store, {"schema_version": 1, "project": name, "ops": [op]}, base_revision=base_revision
+    )
+
+
 def add_chapter(
     store: ProjectStore,
     name: str,

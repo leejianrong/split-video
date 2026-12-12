@@ -130,6 +130,9 @@ says how long the video is; a request at the end returns the last frame; picture
 `GET /api/v1/assets/{id}/frame?time=&width=&height=&format=&source=` (the image bytes, with `X-Frame-*` headers); MCP
 has `get_frame`, which returns an image block plus a short text block with the time, size and source.
 
+To find a webcam baked into a recording, `split-video overlay-region` (`GET /api/v1/assets/{id}/overlay-region`, MCP
+`find_overlay_region`) proposes its box and the rest of the frame as crops; see compose.md.
+
 ## Skim a stretch in one picture (`contact-sheet`)
 
 One image of 12 frames lets an agent (or you) skim ten minutes of a stream cheaply. Each tile has its time burned

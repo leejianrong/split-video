@@ -453,7 +453,13 @@ def render(
             if captions is not None:
                 caption_font = find_font()
                 built = captions_module.build(
-                    project, captions, lambda asset: transcribe.load(media, asset), width, height, caption_font
+                    project,
+                    captions,
+                    lambda asset: transcribe.load(media, asset),
+                    width,
+                    height,
+                    caption_font,
+                    settings.preset.safe_area if settings.preset else None,
                 )
                 caption_report = built.report
                 if built.ass is not None:
@@ -479,6 +485,9 @@ def render(
         "height": height,
         "fps": settings.fps,
     }
+    warnings = presets.length_warnings(settings.preset, total)
+    if warnings:
+        used["warnings"] = warnings  # only when there is one, like `captions`
     if caption_report is not None:
         used["captions"] = caption_report  # only when asked for, so renders without captions report what they did
     return used

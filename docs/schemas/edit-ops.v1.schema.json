@@ -881,6 +881,100 @@
       ],
       "type": "object"
     },
+    "stack_layout": {
+      "additionalProperties": false,
+      "description": "Lay a main-track clip out as a stacked 9:16 short: `top` region above, `bottom` region below, each cropped to its box. Sets the canvas to 9:16 and adds the bottom region as a muted clip on an overlay track (`reframe.stack_layout`).",
+      "properties": {
+        "bottom": {
+          "additionalProperties": false,
+          "description": "The region shown below, as a crop `{x,y,w,h}`, e.g. the webcam box (`overlay` of find_overlay_region) or a zoom on the area of interest.",
+          "properties": {
+            "h": {
+              "description": "Height (fraction of the source height).",
+              "type": "number"
+            },
+            "w": {
+              "description": "Width (fraction of the source width).",
+              "type": "number"
+            },
+            "x": {
+              "description": "Left edge (fraction of the source width).",
+              "type": "number"
+            },
+            "y": {
+              "description": "Top edge (fraction of the source height).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "type": "object"
+        },
+        "clip": {
+          "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Id for the new bottom clip, so later ops in this batch can name it (letters, digits, `_`, `-`, `.`). Generated deterministically from the batch and this op's position when absent; the result reports it.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "op": {
+          "const": "stack_layout",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "top": {
+          "additionalProperties": false,
+          "description": "The region shown above, as a crop `{x,y,w,h}` (fractions of the source frame). Default: the whole frame. For a recording with a baked-in webcam use `screen_region` of find_overlay_region.",
+          "properties": {
+            "h": {
+              "description": "Height (fraction of the source height).",
+              "type": "number"
+            },
+            "w": {
+              "description": "Width (fraction of the source width).",
+              "type": "number"
+            },
+            "x": {
+              "description": "Left edge (fraction of the source width).",
+              "type": "number"
+            },
+            "y": {
+              "description": "Top edge (fraction of the source height).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "type": "object"
+        },
+        "top_share": {
+          "description": "Fraction of the canvas height for the top region (default: its height at full width, kept between 0.3 and 0.6).",
+          "maximum": 0.8,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch) for the bottom region (default: a new overlay video track).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "clip",
+        "bottom"
+      ],
+      "type": "object"
+    },
     "trim_clip": {
       "additionalProperties": false,
       "allOf": [
@@ -1001,6 +1095,9 @@
           },
           {
             "$ref": "#/$defs/set_canvas"
+          },
+          {
+            "$ref": "#/$defs/stack_layout"
           },
           {
             "$ref": "#/$defs/add_chapter"
