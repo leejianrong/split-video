@@ -782,6 +782,157 @@ export type ClipOut = {
 };
 
 /**
+ * CondensedPlanIn
+ */
+export type CondensedPlanIn = {
+    /**
+     * Apply
+     */
+    apply?: boolean;
+    /**
+     * Base Revision
+     */
+    base_revision?: number | null;
+    /**
+     * Dead Mode
+     */
+    dead_mode?: string;
+    /**
+     * Dead Preset
+     */
+    dead_preset?: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches?: Array<SpanIn> | null;
+    /**
+     * Keep
+     */
+    keep: Array<SpanIn>;
+    /**
+     * Mode
+     */
+    mode?: string;
+    /**
+     * Order
+     */
+    order?: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Replace Unconditionally
+     */
+    replace_unconditionally?: boolean;
+    /**
+     * Target Seconds
+     */
+    target_seconds: number;
+    /**
+     * Tolerance Seconds
+     */
+    tolerance_seconds?: number | null;
+};
+
+/**
+ * CondensedPlanOut
+ *
+ * `condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md.
+ */
+export type CondensedPlanOut = {
+    /**
+     * Applied
+     */
+    applied: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Dead Stretches
+     */
+    dead_stretches: {
+        [key: string]: unknown;
+    };
+    /**
+     * Dropped
+     */
+    dropped: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Order
+     */
+    order: string;
+    /**
+     * Plan
+     */
+    plan: {
+        [key: string]: unknown;
+    };
+    /**
+     * Plan Check
+     */
+    plan_check: {
+        [key: string]: unknown;
+    };
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Spans
+     */
+    spans: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Target
+     */
+    target: {
+        [key: string]: unknown;
+    };
+    /**
+     * Totals
+     */
+    totals: {
+        [key: string]: number;
+    };
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Warnings
+     */
+    warnings: Array<{
+        [key: string]: string;
+    }>;
+};
+
+/**
+ * CornerEvidence
+ */
+export type CornerEvidence = {
+    box?: RegionBox | null;
+    /**
+     * Corner
+     */
+    corner: string;
+    /**
+     * Score
+     */
+    score: number;
+};
+
+/**
  * CoveredOut
  */
 export type CoveredOut = {
@@ -830,6 +981,99 @@ export type CropBox = {
 };
 
 /**
+ * DeadSignalsOut
+ */
+export type DeadSignalsOut = {
+    /**
+     * Activity Max
+     */
+    activity_max: number | null;
+    /**
+     * Activity Mean
+     */
+    activity_mean: number | null;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Word Count
+     */
+    word_count: number | null;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number | null;
+};
+
+/**
+ * DeadSpanOut
+ */
+export type DeadSpanOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    signals: DeadSignalsOut;
+    /**
+     * Start
+     */
+    start: number;
+};
+
+/**
+ * DeadStretchesOut
+ *
+ * `dead_stretches.find_dead_stretches` (version 1); documented in docs/analysis.md.
+ */
+export type DeadStretchesOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Preset
+     */
+    preset: string;
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Spans
+     */
+    spans: Array<DeadSpanOut>;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * DetectRequest
  */
 export type DetectRequest = {
@@ -847,6 +1091,62 @@ export type DetectResponse = {
      * Silences
      */
     silences: Array<SilenceIntervalOut>;
+};
+
+/**
+ * DigestChunkOut
+ */
+export type DigestChunkOut = {
+    /**
+     * Activity
+     */
+    activity: number | null;
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Key Terms
+     */
+    key_terms: Array<string>;
+    /**
+     * Silence Share
+     */
+    silence_share: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Words
+     */
+    words: number;
+    /**
+     * Words Per Minute
+     */
+    words_per_minute: number;
+};
+
+/**
+ * DigestSignalsOut
+ */
+export type DigestSignalsOut = {
+    /**
+     * Activity
+     */
+    activity: boolean;
+    /**
+     * Silence
+     */
+    silence: boolean;
 };
 
 /**
@@ -1814,6 +2114,39 @@ export type OpsResultOut = {
 };
 
 /**
+ * OverlayRegionOut
+ */
+export type OverlayRegionOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    evidence: RegionEvidence;
+    /**
+     * Found
+     */
+    found: boolean;
+    /**
+     * Next
+     */
+    next: string;
+    overlay?: RegionBox | null;
+    screen_region?: RegionBox | null;
+    /**
+     * Times
+     */
+    times: Array<number>;
+};
+
+/**
  * PlaceRequest
  */
 export type PlaceRequest = {
@@ -2058,6 +2391,10 @@ export type PresetOut = {
      */
     label: string;
     /**
+     * Max Seconds
+     */
+    max_seconds?: number | null;
+    /**
      * Name
      */
     name: string;
@@ -2065,6 +2402,12 @@ export type PresetOut = {
      * Pix Fmt
      */
     pix_fmt: string;
+    /**
+     * Safe Area
+     */
+    safe_area?: {
+        [key: string]: number;
+    } | null;
     /**
      * Video Codec
      */
@@ -2366,6 +2709,46 @@ export type RangeWordOut = {
      * Word
      */
     word: string;
+};
+
+/**
+ * RegionBox
+ */
+export type RegionBox = {
+    /**
+     * H
+     */
+    h: number;
+    /**
+     * W
+     */
+    w: number;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+};
+
+/**
+ * RegionEvidence
+ */
+export type RegionEvidence = {
+    /**
+     * Analysis Size
+     */
+    analysis_size: Array<number>;
+    /**
+     * Corners
+     */
+    corners: Array<CornerEvidence>;
+    /**
+     * Frames
+     */
+    frames: number;
 };
 
 /**
@@ -2672,6 +3055,12 @@ export type RenderStatusOut = {
      * Status
      */
     status: string;
+    /**
+     * Warnings
+     */
+    warnings?: Array<{
+        [key: string]: unknown;
+    }> | null;
     /**
      * Width
      */
@@ -3243,6 +3632,21 @@ export type SilenceOut = {
 };
 
 /**
+ * SpanIn
+ */
+export type SpanIn = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Start
+     */
+    start: number;
+    [key: string]: unknown;
+};
+
+/**
  * SpanOut
  */
 export type SpanOut = {
@@ -3563,7 +3967,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3574,6 +3982,52 @@ export type TranscribeStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * TranscriptDigestOut
+ *
+ * One page of the transcript digest (`transcript_digest.transcript_digest`).
+ */
+export type TranscriptDigestOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chunk Seconds
+     */
+    chunk_seconds: number;
+    /**
+     * Chunks
+     */
+    chunks: Array<DigestChunkOut>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    /**
+     * Notices
+     */
+    notices: Array<string>;
+    range: RangeBoundsOut;
+    signals: DigestSignalsOut;
+    /**
+     * Total Chunks
+     */
+    total_chunks: number;
+    /**
+     * Total Words
+     */
+    total_words: number;
 };
 
 /**
@@ -3614,6 +4068,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
@@ -4289,6 +4747,60 @@ export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponses = {
 
 export type WhatIsHappeningApiV1AssetsAssetIdAtGetResponse = WhatIsHappeningApiV1AssetsAssetIdAtGetResponses[keyof WhatIsHappeningApiV1AssetsAssetIdAtGetResponses];
 
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostData = {
+    body: CondensedPlanIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/condensed-plan';
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostError = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostErrors];
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CondensedPlanOut;
+};
+
+export type PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponse = PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses[keyof PostCondensedPlanApiV1AssetsAssetIdCondensedPlanPostResponses];
+
 export type GetContactSheetApiV1AssetsAssetIdContactSheetGetData = {
     body?: never;
     path: {
@@ -4430,6 +4942,73 @@ export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses = 
 };
 
 export type GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponse = GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses[keyof GetContactSheetInfoApiV1AssetsAssetIdContactSheetInfoGetResponses];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Preset
+         */
+        preset?: string;
+        /**
+         * Min Seconds
+         */
+        min_seconds?: number | null;
+        /**
+         * Max Words Per Minute
+         */
+        max_words_per_minute?: number | null;
+        /**
+         * Max Activity
+         */
+        max_activity?: number | null;
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/dead-stretches';
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetError = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetErrors];
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeadStretchesOut;
+};
+
+export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponse = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses];
 
 export type GetFrameApiV1AssetsAssetIdFrameGetData = {
     body?: never;
@@ -4855,6 +5434,61 @@ export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses = {
 };
 
 export type SearchOcrApiV1AssetsAssetIdOcrSearchGetResponse = SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses[keyof SearchOcrApiV1AssetsAssetIdOcrSearchGetResponses];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Samples
+         */
+        samples?: number;
+    };
+    url: '/api/v1/assets/{asset_id}/overlay-region';
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetError = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetErrors];
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: OverlayRegionOut;
+};
+
+export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponse = OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses[keyof OverlayRegionApiV1AssetsAssetIdOverlayRegionGetResponses];
 
 export type GetProxyApiV1AssetsAssetIdProxyGetData = {
     body?: never;
@@ -5634,6 +6268,73 @@ export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses = {
 };
 
 export type GetTranscriptApiV1AssetsAssetIdTranscriptGetResponse = GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses[keyof GetTranscriptApiV1AssetsAssetIdTranscriptGetResponses];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Chunk Seconds
+         */
+        chunk_seconds?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Text Chars
+         */
+        text_chars?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/transcript/digest';
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetError = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetErrors];
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TranscriptDigestOut;
+};
+
+export type DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponse = DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses[keyof DigestTranscriptApiV1AssetsAssetIdTranscriptDigestGetResponses];
 
 export type SearchTranscriptApiV1AssetsAssetIdTranscriptSearchGetData = {
     body?: never;
