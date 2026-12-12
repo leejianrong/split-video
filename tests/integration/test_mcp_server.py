@@ -64,6 +64,8 @@ async def test_exposes_the_documented_tools(root):
         "suggest_highlights",
         "find_dead_stretches",
         "condensed_plan",
+        "find_cleanup_candidates",
+        "apply_cleanup",
         "get_highlight_reviews",
         "review_highlight",
         "make_short",
