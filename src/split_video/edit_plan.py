@@ -187,6 +187,15 @@ CLIP_FIELDS: tuple[Field, ...] = (
         default=0.0,
         **_range("fade_out"),
     ),
+    Field(
+        "duck",
+        "number",
+        "Ducking: dB the clip's sound is lowered by while the main track's sound is loud (speech), for music on an "
+        "overlay or audio track. 0 = off. Approximate: the depth follows how loud the speech is. Media clips only; "
+        "no effect on the main track.",
+        default=0.0,
+        **_range("duck"),
+    ),
     Field("gain", "number", "Volume multiplier.", default=1.0, **_range("gain")),
     Field("muted", "boolean", "Silence the clip's audio.", default=False),
     Field("x", "number", "Overlay centre, as a fraction of the frame width.", default=0.5, **_range("x")),
@@ -1001,6 +1010,11 @@ def _compile_clip(
                 }.get(exc.reason, "")
                 report.error(path + where, code, str(exc), hint)
 
+    duck = float(spec.get("duck", 0.0))
+    if duck and is_text:
+        report.error(
+            path + "/duck", "plan.clip.field_not_applicable", "a title is silent: nothing to duck", "drop 'duck'"
+        )
     fade_in, fade_out = float(spec.get("fade_in", 0.0)), float(spec.get("fade_out", 0.0))
     if (fade_in or fade_out) and is_text:
         report.error(
@@ -1079,6 +1093,7 @@ def _compile_clip(
             transition=transition if magnetic else "cut",
             transition_duration=fade if magnetic and transition == "crossfade" else 0.0,
             fade_in=fade_in,
+            duck=duck,
             fade_out=fade_out,
             x=float(spec.get("x", 0.5)),
             y=float(spec.get("y", 0.85 if is_text else 0.5)),

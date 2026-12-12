@@ -80,6 +80,7 @@ Field names are the `Clip` model's, with `in` / `out` as the one spelling of the
 | `transition` | `"cut"` (default) or `"crossfade"` | How the clip joins the one before it. Crossfades only on magnetic tracks and never on the first clip. |
 | `transition_duration` | number, default 0 | Crossfade seconds; required above 0 with `crossfade`. Must fit in the room the neighbouring clips leave. |
 | `fade_in`, `fade_out` | number 0..10, default 0 | Media clips: seconds over which the picture fades up from black (an overlay from transparent) and the sound ramps up from the clip's start, and down to its end. Together at most the clip's length (`plan.clip.fade_too_long`); a title cannot fade (`plan.clip.field_not_applicable`). Not a transition: a fade is on one clip, a crossfade joins two. |
+| `duck` | number 0..18, default 0 | Media clips: dB the clip's sound is lowered by, about, while the main track's sound is loud (music under speech); 0 = off, no effect on the main track. See [Loudness and ducking](compose.md#loudness-and-ducking). |
 | `gain` | number 0..4, default 1 | Volume multiplier. |
 | `muted` | boolean | |
 | `x`, `y` | number 0..1, default 0.5 (text: `y` 0.85) | Overlay centre as a fraction of the frame. |
@@ -187,7 +188,7 @@ is the usual **409** / exit code **3** / `revision_conflict` tool error with `cu
 | `plan.clips.too_many` | More than 2000 clips in total (clips are then not examined further). |
 | `plan.id.duplicate` / `plan.id.invalid` | A repeated or malformed `id`. |
 | `plan.clip.media_source_missing` | A media clip with neither `asset` nor `source`. |
-| `plan.clip.field_not_applicable` | A text-only field on a media clip, or `asset` / `source` / `crop` on a text clip, or `crop` on an audio-track clip. |
+| `plan.clip.field_not_applicable` | A text-only field on a media clip, or `asset` / `source` / `crop` on a text clip, or `crop` on an audio-track clip, or `duck` on a text clip. |
 | `plan.clip.crop_invalid` | `crop` outside the frame or smaller than 0.02 (see the `crop` row). |
 | `plan.asset.invalid_id` / `plan.asset.unknown` | Not an asset id / not in the asset table. |
 | `plan.source.unknown` / `plan.source.outside_root` | The path is not a known asset (hint: `scan_library`) / escapes the workspace. |

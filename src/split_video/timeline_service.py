@@ -375,6 +375,21 @@ def set_canvas(
     )
 
 
+def set_loudness(
+    store: ProjectStore,
+    name: str,
+    target: float | None,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Set the loudness (LUFS) the export is normalised to, or None to stop (`timeline_ops.set_loudness`)."""
+    return edit(
+        store, name, lambda p: timeline_ops.set_loudness(p, target), media, base_revision=base_revision,
+        label="Set loudness",
+    )  # fmt: skip
+
+
 def stack_layout(
     store: ProjectStore,
     media: MediaStore,
@@ -720,6 +735,7 @@ def describe(
         "revision": project.revision,
         "duration": timeline.ms(project.duration),
         "canvas": canvas_view(project, rows),
+        "loudness": project.loudness,
         "chapters": [r.to_dict() for r in chapters.resolve(project)],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
@@ -749,6 +765,7 @@ def describe(
                         "transition_duration": timeline.ms(c.transition_duration),
                         "fade_in": timeline.ms(c.fade_in),
                         "fade_out": timeline.ms(c.fade_out),
+                        "duck": timeline.ms(c.duck),
                         "kind": c.kind,
                         "text": c.text,
                         "font_size": c.font_size,

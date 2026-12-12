@@ -16,7 +16,9 @@ The picture is built bottom-up on a black canvas as long as the project:
    contrast, saturation), before padding or overlaying.
 5. Audio: each clip's sound (the main track's already joined) gets its gain
    (muted clips contribute silence), is delayed to its start time, and all of
-   it is summed with `amix` at unchanged levels.
+   it is summed with `amix` at unchanged levels. A clip with `duck` is first compressed by the main track's sound
+   (sidechain). A project with a loudness target is rendered twice: once for the sound alone, to measure it, then for
+   real with the gain that reaches the target (`measure_loudness`).
 
 Each clip is its own `-ss/-t` input, so ffmpeg only decodes the part used.
 `build_filter_graph` is pure (it only needs probed media info) so the graph can
@@ -26,13 +28,14 @@ progress.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
 import threading
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from split_video import assets, presets, timeline_ops, transcribe
@@ -167,6 +170,30 @@ def _placed(clip: Clip) -> bool:
     return (clip.scale, clip.x, clip.y, clip.opacity) != (1.0, 0.5, 0.5, 1.0)
 
 
+def _has_sound(clip: Clip, infos: dict[str, MediaInfo]) -> bool:
+    return not clip.muted and infos[clip.source].has_audio
+
+
+# Ducking (SPL-90): `sidechaincompress` lowers the clip while the main track's peaks are above DUCK_THRESHOLD (linear,
+# -40 dBFS, so any speech counts; `detection=peak` because the default rms detection works on the squared signal, which
+# doubles every level in dB). Speech peaks sit about DUCK_SPEECH_DB above it, and the compressor's reduction above the
+# threshold is `over * (1 - 1 / ratio)`, so the ratio is picked to lower typical speech by the asked-for dB. The
+# depth therefore follows how loud the speech is: it is "about" that many dB, not exactly.
+DUCK_THRESHOLD = 0.01
+DUCK_SPEECH_DB = 25.0
+DUCK_ATTACK_MS = 30
+DUCK_RELEASE_MS = 400
+
+
+def _duck(db: float) -> str:
+    """The `sidechaincompress` filter that lowers a stream by about `db` while its sidechain speaks."""
+    ratio = min(20.0, 1.0 / (1.0 - min(db, 19.0) / DUCK_SPEECH_DB))
+    return (
+        f"sidechaincompress=threshold={DUCK_THRESHOLD}:ratio={ratio:.2f}:attack={DUCK_ATTACK_MS}:"
+        f"release={DUCK_RELEASE_MS}:makeup=1:knee=1:detection=peak"
+    )
+
+
 def _gain(clip: Clip) -> str:
     return "0" if clip.muted else f"{clip.gain:g}"
 
@@ -209,6 +236,29 @@ def is_jump_cut(before: Clip, after: Clip) -> bool:
     )
 
 
+def _main_picture(
+    clip: Clip, i: int, n: int, infos: dict[str, MediaInfo], width: int, height: int, fps: int, fit: str
+) -> list[str]:
+    """The filter parts of one main-track clip's picture, ending in the label `v{n}`."""
+    parts: list[str] = []
+    crop, cw, ch = _crop(clip, infos[clip.source])
+    fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
+    picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
+    if _placed(clip):
+        k = clip.scale
+        sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
+        faded = f",format=yuva420p,colorchannelmixer=aa={clip.opacity:g}" if clip.opacity != 1.0 else ""
+        parts.append(f"{picture}{sized}{faded}[t{n}]")
+        parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={clip.duration:.3f}[bg{n}]")
+        parts.append(
+            f"[bg{n}][t{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:eof_action=pass:format=auto,"
+            f"setsar=1,format=yuv420p[v{n}]"
+        )
+    else:
+        parts.append(f"{picture},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{n}]")
+    return parts
+
+
 def _main_chain(
     clips: list[Clip],
     first_input: int,
@@ -218,28 +268,17 @@ def _main_chain(
     fps: int,
     fit: str,
     audio: bool = True,
+    picture: bool = True,
 ):
-    """Filter parts joining the main track's clips; returns (parts, vlabel, alabel)."""
+    """Filter parts joining the main track's clips; returns (parts, vlabel, alabel). Without `picture` only the sound
+    is built (vlabel is empty)."""
     parts: list[str] = []
     fade_in = {n for n in range(1, len(clips)) if is_jump_cut(clips[n - 1], clips[n])}
     fade_out = {n - 1 for n in fade_in}
     for n, clip in enumerate(clips):
         i = first_input + n
-        crop, cw, ch = _crop(clip, infos[clip.source])
-        fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
-        picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
-        if _placed(clip):
-            k = clip.scale
-            sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
-            faded = f",format=yuva420p,colorchannelmixer=aa={clip.opacity:g}" if clip.opacity != 1.0 else ""
-            parts.append(f"{picture}{sized}{faded}[t{n}]")
-            parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={clip.duration:.3f}[bg{n}]")
-            parts.append(
-                f"[bg{n}][t{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:eof_action=pass:format=auto,"
-                f"setsar=1,format=yuv420p[v{n}]"
-            )
-        else:
-            parts.append(f"{picture},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{n}]")
+        if picture:
+            parts += _main_picture(clip, i, n, infos, width, height, fps, fit)
         if not audio:
             continue
         if infos[clip.source].has_audio:
@@ -256,7 +295,7 @@ def _main_chain(
         else:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{clip.duration:.3f},asetpts=PTS-STARTPTS[a{n}]")
 
-    vlabel, alabel = "v0", "a0"
+    vlabel, alabel = ("v0" if picture else ""), "a0"
     length = clips[0].duration
     joined_by_cut = False  # concat outputs picture in ffmpeg's 1/1000000 timebase, not the clips' 1/fps
     for n in range(1, len(clips)):
@@ -264,24 +303,26 @@ def _main_chain(
         nv, na = f"vj{n}", f"aj{n}"
         if clip.transition == "crossfade" and clip.transition_duration > 0:
             d = clip.transition_duration
-            if joined_by_cut:
+            if joined_by_cut and picture:
                 # xfade refuses inputs with different timebases ("Error reinitializing filters").
                 parts.append(f"[{vlabel}]settb=1/{fps}[vt{n}]")
                 vlabel, joined_by_cut = f"vt{n}", False
             # ffmpeg 4.4's xfade drops one frame when the first input ends exactly where the fade does, which
             # shows the incoming clip one frame late from then on (SPL-123); one cloned frame past the end avoids it.
-            parts.append(f"[{vlabel}]tpad=stop=1:stop_mode=clone[vp{n}]")
-            parts.append(f"[vp{n}][v{n}]xfade=transition=fade:duration={d:.3f}:offset={length - d:.3f}[{nv}]")
+            if picture:
+                parts.append(f"[{vlabel}]tpad=stop=1:stop_mode=clone[vp{n}]")
+                parts.append(f"[vp{n}][v{n}]xfade=transition=fade:duration={d:.3f}:offset={length - d:.3f}[{nv}]")
             if audio:
                 parts.append(f"[{alabel}][a{n}]acrossfade=d={d:.3f}[{na}]")
             length += clip.duration - d
         else:
-            parts.append(f"[{vlabel}][v{n}]concat=n=2:v=1:a=0[{nv}]")
+            if picture:
+                parts.append(f"[{vlabel}][v{n}]concat=n=2:v=1:a=0[{nv}]")
             if audio:
                 parts.append(f"[{alabel}][a{n}]concat=n=2:v=0:a=1[{na}]")
             joined_by_cut = True
             length += clip.duration
-        vlabel, alabel = nv, na
+        vlabel, alabel = (nv if picture else ""), na
     return parts, vlabel, alabel
 
 
@@ -295,9 +336,11 @@ def build_plan(
     fit: str = "letterbox",
     captions_ass: tuple[str, str] | None = None,
     audio: bool = True,
+    picture: bool = True,
 ) -> Plan:
     """The filter graph of the whole project. `audio=False` leaves the sound out (no audio inputs or labels), for
-    a picture-only render such as `preview.py`'s single frame."""
+    a picture-only render such as `preview.py`'s single frame; `picture=False` leaves the picture out (no video label),
+    for measuring the sound alone (`measure_loudness`)."""
     main = _main_track(project)
     main_clips = list(main.clips) if main else []
     layers = _overlay_clips(project, main)  # picture clips and text, in stacking order
@@ -308,70 +351,84 @@ def build_plan(
 
     parts: list[str] = []
     if main_clips:
-        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio)
+        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio, picture)
         parts += chain
     else:
         alabel = "asilent"
         if audio:
             parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{total:.3f},asetpts=PTS-STARTPTS[{alabel}]")
 
-    parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={total:.3f},format=yuv420p[canvas]")
-    vlabel = "canvas"
-    if main_clips:
-        parts.append(f"[canvas][{vmain}]overlay=0:0:eof_action=pass[vbase]")
-        vlabel = "vbase"
+    vlabel = ""
+    if picture:
+        parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={total:.3f},format=yuv420p[canvas]")
+        vlabel = "canvas"
+        if main_clips:
+            parts.append(f"[canvas][{vmain}]overlay=0:0:eof_action=pass[vbase]")
+            vlabel = "vbase"
 
-    media_seen = 0
-    for n, clip in enumerate(layers):
-        if clip.kind == "text":
-            if font is None:
-                raise TimelineError("text clips need a font; none was given")
+        media_seen = 0
+        for n, clip in enumerate(layers):
+            if clip.kind == "text":
+                if font is None:
+                    raise TimelineError("text clips need a font; none was given")
+                nxt = f"vo{n}"
+                parts.append(
+                    f"[{vlabel}]drawtext=fontfile={_quote(font)}:expansion=none:text={_quote(clip.text)}:"
+                    f"fontsize={max(8, round(height * clip.font_size))}:fontcolor={clip.color}@{clip.opacity:g}:"
+                    f"x={width * clip.x:g}-text_w/2:y={height * clip.y:g}-text_h/2:"
+                    f"enable='between(t,{clip.start:.3f},{clip.end:.3f})'[{nxt}]"
+                )
+                vlabel = nxt
+                continue
+            i = len(main_clips) + media_seen
+            media_seen += 1
+            w = max(2, int(width * clip.scale) // 2 * 2)
+            crop = _crop(clip, infos[clip.source])[0]
+            if _clip_fit(clip, fit) == "crop" and not clip.cropped:
+                # Cover a box with the frame's aspect (like main-track clips cover the frame), cutting the overflow.
+                box_h = max(2, round(w * height / width / 2) * 2)
+                scaled = f"scale={w}:{box_h}:force_original_aspect_ratio=increase,crop={w}:{box_h}"
+            else:
+                scaled = f"scale={w}:-2"
+            parts.append(
+                f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}{crop},{scaled}{_eq(clip)},"
+                f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
+            )
             nxt = f"vo{n}"
             parts.append(
-                f"[{vlabel}]drawtext=fontfile={_quote(font)}:expansion=none:text={_quote(clip.text)}:"
-                f"fontsize={max(8, round(height * clip.font_size))}:fontcolor={clip.color}@{clip.opacity:g}:"
-                f"x={width * clip.x:g}-text_w/2:y={height * clip.y:g}-text_h/2:"
-                f"enable='between(t,{clip.start:.3f},{clip.end:.3f})'[{nxt}]"
+                f"[{vlabel}][ov{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:"
+                f"enable='between(t,{clip.start:.3f},{clip.end:.3f})':eof_action=pass:format=auto[{nxt}]"
             )
             vlabel = nxt
-            continue
-        i = len(main_clips) + media_seen
-        media_seen += 1
-        w = max(2, int(width * clip.scale) // 2 * 2)
-        crop = _crop(clip, infos[clip.source])[0]
-        if _clip_fit(clip, fit) == "crop" and not clip.cropped:
-            # Cover a box with the frame's aspect (like main-track clips cover the frame), cutting the overflow.
-            box_h = max(2, round(w * height / width / 2) * 2)
-            scaled = f"scale={w}:{box_h}:force_original_aspect_ratio=increase,crop={w}:{box_h}"
-        else:
-            scaled = f"scale={w}:-2"
-        parts.append(
-            f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}{crop},{scaled}{_eq(clip)},"
-            f"format=yuva420p,colorchannelmixer=aa={clip.opacity:g}{_picture_fades(clip, clip.start, alpha=True)}[ov{n}]"
-        )
-        nxt = f"vo{n}"
-        parts.append(
-            f"[{vlabel}][ov{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:"
-            f"enable='between(t,{clip.start:.3f},{clip.end:.3f})':eof_action=pass:format=auto[{nxt}]"
-        )
-        vlabel = nxt
 
-    if captions_ass is not None:  # on top of the overlays and text, at output resolution
-        parts.append(captions_module.ass_filter(captions_ass[0], captions_ass[1], vlabel, "vcaptions"))
-        vlabel = "vcaptions"
+        if captions_ass is not None:  # on top of the overlays and text, at output resolution
+            parts.append(captions_module.ass_filter(captions_ass[0], captions_ass[1], vlabel, "vcaptions"))
+            vlabel = "vcaptions"
 
     # Sound from everything that isn't the (already joined) main track.
+    mix_clips = [(n, c) for n, c in enumerate([*overlays, *audio_clips] if audio else []) if _has_sound(c, infos)]
+    # A ducked clip (music) is compressed by the speech of the main track: its sound is the compressor's sidechain.
+    ducked = [n for n, c in mix_clips if c.duck > 0] if main_clips else []
+    sidechains = {n: f"sc{n}" for n in ducked}
     mix = [alabel]
-    for n, clip in enumerate([*overlays, *audio_clips] if audio else []):
-        if clip.muted or not infos[clip.source].has_audio:
-            continue
+    if ducked:
+        speech = "".join(f"[{label}]" for label in ("amain", *sidechains.values()))
+        parts.append(f"[{alabel}]asplit={len(ducked) + 1}{speech}")
+        mix = ["amain"]
+    for n, clip in mix_clips:
         i = len(main_clips) + n
         delay = round(clip.start * 1000)
+        out = f"ax{n}"
         parts.append(
             f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},"
-            f"volume={clip.gain:g}{_sound_fades(clip)},adelay={delay}|{delay}[ax{n}]"
+            f"volume={clip.gain:g}{_sound_fades(clip)},adelay={delay}|{delay}[{out}]"
         )
-        mix.append(f"ax{n}")
+        if n in sidechains:
+            # the speech stream is as long as the main track; the music may run on, so it is padded with silence
+            parts.append(f"[{sidechains[n]}]apad=whole_dur={total:.3f}[{sidechains[n]}p]")
+            parts.append(f"[{out}][{sidechains[n]}p]{_duck(clip.duck)}[{out}d]")
+            out += "d"
+        mix.append(out)
     if len(mix) > 1:
         sources = "".join(f"[{m}]" for m in mix)
         parts.append(f"{sources}amix=inputs={len(mix)}:normalize=0:duration=longest,alimiter=limit=0.95[amixed]")
@@ -523,6 +580,13 @@ def render(
             plan = build_plan(project, infos, width, height, font, settings.fps, settings.fit, ass_files)
             # Every input, and the output, as real paths for ffmpeg for the whole run.
             inputs = [str(stack.enter_context(media.local_path(c.source))) for c in plan.clips]
+            loudness_report, loudness_warnings = None, []
+            if project.loudness is not None:
+                # Pass one measures the finished mix (sound only), pass two applies the gain it asks for.
+                sound = build_plan(project, infos, width, height, font, settings.fps, settings.fit, picture=False)
+                measured = measure_loudness(sound, inputs, project.loudness, total, scaled(progress, 0.0, 0.2), cancel)
+                plan, loudness_report, loudness_warnings = _normalised(plan, project.loudness, measured)
+                progress = scaled(progress, 0.2, 1.0)
             out_path = stack.enter_context(media.write_local(out_id))
             writing = True
             _run_ffmpeg(plan, inputs, str(out_path), total, progress, cancel, settings.preset)
@@ -537,12 +601,79 @@ def render(
         "height": height,
         "fps": settings.fps,
     }
-    warnings = presets.length_warnings(settings.preset, total)
+    warnings = [*presets.length_warnings(settings.preset, total), *loudness_warnings]
+    if loudness_report is not None:
+        used["loudness"] = loudness_report  # only when the project has a target, like `captions`
     if warnings:
         used["warnings"] = warnings  # only when there is one, like `captions`
     if caption_report is not None:
         used["captions"] = caption_report  # only when asked for, so renders without captions report what they did
     return used
+
+
+LOUDNESS_PEAK = -1.5  # dBTP: the true-peak ceiling of a normalised export (streaming services ask for -1 to -2)
+LOUDNESS_LRA = 11  # LU: the loudness range loudnorm may keep; wider material falls back to its dynamic mode
+
+
+def scaled(progress: Callable[[float], None] | None, low: float, high: float) -> Callable[[float], None] | None:
+    """`progress` for a phase that covers the part `low`..`high` of the whole."""
+    if progress is None:
+        return None
+    return lambda p: progress(low + (high - low) * p)
+
+
+def _loudnorm(target: float, measured: dict[str, str] | None = None) -> str:
+    """The `loudnorm` filter: with no `measured` values it only measures (JSON in the log), with them it applies the
+    one fixed gain they ask for (`linear`), so the shape of the sound is untouched."""
+    base = f"loudnorm=I={target:g}:TP={LOUDNESS_PEAK:g}:LRA={LOUDNESS_LRA}"
+    if measured is None:
+        return base + ":print_format=json"
+    return (
+        f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:"
+        f"measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}:"
+        f"offset={measured['target_offset']}:linear=true:print_format=summary"
+    )
+
+
+def measure_loudness(
+    sound: Plan,
+    inputs: list[str],
+    target: float,
+    total: float,
+    progress: Callable[[float], None] | None = None,
+    cancel: CancelToken | None = None,
+) -> dict[str, str]:
+    """Run the sound-only `sound` plan (`build_plan(..., picture=False)`) through `loudnorm` and return its measurement
+    (`input_i`, `input_tp`, `input_lra`, `input_thresh`, `target_offset`, as ffmpeg prints them: strings)."""
+    graph = f"{sound.graph};[{sound.audio_label}]{_loudnorm(target)}[measured]"
+    log = _run_ffmpeg(replace(sound, graph=graph, audio_label="measured"), inputs, "", total, progress, cancel)
+    start = log.rfind("{")
+    try:
+        return json.loads(log[start : log.index("}", start) + 1])
+    except ValueError:
+        raise ExtractError(f"ffmpeg did not report the loudness of the mix: {log.strip()[-500:]}") from None
+
+
+def _normalised(
+    plan: Plan, target: float, measured: dict[str, str]
+) -> tuple[Plan, dict[str, Any], list[dict[str, Any]]]:
+    """`plan` with its sound set to `target` LUFS from the pass-one `measured` values, the report and any warnings. A
+    mix with nothing audible has no loudness to move: it is left as it is, with a warning."""
+    report = {"target": target, "measured": _number(measured["input_i"]), "true_peak": _number(measured["input_tp"])}
+    if report["measured"] is None:
+        warning = {
+            "code": "render.loudness_silent",
+            "message": "the mix is silent, so there is no loudness to normalise; the sound is left as it is",
+        }
+        return plan, report, [warning]
+    graph = f"{plan.graph};[{plan.audio_label}]{_loudnorm(target, measured)},aresample={AUDIO_RATE}[normalised]"
+    return replace(plan, graph=graph, audio_label="normalised"), report, []
+
+
+def _number(text: str) -> float | None:
+    """A number printed by loudnorm; None for `-inf` (silence)."""
+    value = float(text)
+    return None if value in (float("inf"), float("-inf")) else round(value, 2)
 
 
 def _encode_args(preset: presets.ExportPreset | None) -> list[str]:
@@ -566,11 +697,13 @@ def _run_ffmpeg(
     preset: presets.ExportPreset | None = None,
     stall_timeout: float | None = None,
     seek: float = 0.0,
-) -> None:
+) -> str:
     """Run the render. A cancelled job stops it; so does ffmpeg's `-progress` output standing still for
     `stall_timeout` seconds (default `ffmpeg.stall_seconds()`), which raises `ExtractError`. `seek` drops that many
     seconds from the start of the result (`preview_range.py` renders a window and cuts its lead-in off), and `total`
-    is the length written after it."""
+    is the length written after it. Returns the tail of ffmpeg's log (a loudness measurement is printed there). A plan
+    without a picture (`Plan.video_label` empty) is only measured: its sound goes to the null muxer, nothing is written."""
+    measuring = not plan.video_label
     cmd = [
         _require_binary("ffmpeg"),
         "-nostdin",
@@ -581,15 +714,14 @@ def _run_ffmpeg(
         *_clip_inputs(plan.clips, inputs),
         "-filter_complex",
         plan.graph,
-        "-map",
-        f"[{plan.video_label}]",
+        *([] if measuring else ["-map", f"[{plan.video_label}]"]),
         "-map",
         f"[{plan.audio_label}]",
         *(["-ss", f"{seek:.3f}"] if seek > 0 else []),
         "-t",
         f"{total:.3f}",
-        *_encode_args(preset),
-        out_path,
+        *(["-f", "null"] if measuring else _encode_args(preset)),
+        "-" if measuring else out_path,
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     assert proc.stdout is not None and proc.stderr is not None
@@ -641,3 +773,4 @@ def _run_ffmpeg(
         raise ExtractError(f"ffmpeg failed rendering '{os.path.basename(out_path)}': {stderr.strip()[-2000:]}")
     if progress:
         progress(1.0)
+    return stderr
