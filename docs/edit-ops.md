@@ -340,3 +340,21 @@ any more has `status: "removed"` and `start: null`: it stays in the file (undoin
 out of what is published. Pick chapters from the transcript by `source_at`, before or after deciding what to keep.
 Replacing a project with a plan (`"mode": "replace"`) keeps its chapters. Clip speed is not in the model yet; when it
 lands the chapter times follow it.
+
+### The YouTube chapter list
+
+`split-video compose chapters <project> [--intro-title TEXT] [--json]`, the MCP tool `export_chapters(name, intro_title)` and
+`GET /api/v1/compose/projects/{name}/chapters/export?intro_title=` return the same document:
+`{ok, text, duration, chapters: [{id, start, timestamp, title, duration}], problems: [{code, message, chapter}], dropped}`.
+`text` is one `m:ss title` line per chapter (`h:mm:ss` throughout for a video of an hour or more), ready to paste into
+a description; it is filled in even when `ok` is false. `ok` is false while YouTube would ignore the list:
+
+| Problem | Rule |
+|---|---|
+| `chapters.first_not_zero` | the first chapter must start at 0:00 (`intro_title` adds one there) |
+| `chapters.too_few` | at least 3 chapters |
+| `chapters.too_short` | every chapter at least 10 s, the last counted to the end of the video; the problem names the chapter |
+| `chapters.same_second` | two chapters cannot start in the same second |
+
+Chapters whose moment was cut are left out and their ids are in `dropped`. The CLI prints the text, the problems go to
+stderr and the exit code is 1 when `ok` is false (HTTP and MCP return 200 with `ok: false`). Nothing is uploaded.

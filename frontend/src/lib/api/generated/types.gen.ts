@@ -497,6 +497,62 @@ export type CaptionStylesOut = {
 };
 
 /**
+ * ChapterExportOut
+ */
+export type ChapterExportOut = {
+    /**
+     * Chapters
+     */
+    chapters: Array<ChapterLineOut>;
+    /**
+     * Dropped
+     */
+    dropped: Array<string>;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Problems
+     */
+    problems: Array<ChapterProblemOut>;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * ChapterLineOut
+ */
+export type ChapterLineOut = {
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Id
+     */
+    id: string | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Timestamp
+     */
+    timestamp: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * ChapterOut
  */
 export type ChapterOut = {
@@ -524,6 +580,24 @@ export type ChapterOut = {
      * Title
      */
     title: string;
+};
+
+/**
+ * ChapterProblemOut
+ */
+export type ChapterProblemOut = {
+    /**
+     * Chapter
+     */
+    chapter: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Message
+     */
+    message: string;
 };
 
 /**
@@ -6031,6 +6105,53 @@ export type GetProjectApiV1ComposeProjectsNameGetResponses = {
 };
 
 export type GetProjectApiV1ComposeProjectsNameGetResponse = GetProjectApiV1ComposeProjectsNameGetResponses[keyof GetProjectApiV1ComposeProjectsNameGetResponses];
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Intro Title
+         */
+        intro_title?: string | null;
+    };
+    url: '/api/v1/compose/projects/{name}/chapters/export';
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetError = ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors[keyof ExportChaptersApiV1ComposeProjectsNameChaptersExportGetErrors];
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChapterExportOut;
+};
+
+export type ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponse = ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses[keyof ExportChaptersApiV1ComposeProjectsNameChaptersExportGetResponses];
 
 export type AddClipApiV1ComposeProjectsNameClipsPostData = {
     body: AddClipRequest;

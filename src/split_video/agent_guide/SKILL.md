@@ -175,3 +175,8 @@ The full list is in `docs/errors.md`.
 `apply_ops()` (a batch of edits to a timeline, `dry_run` too), `timeline_index()`, `visual_search()`, `ocr_search()`.
 CLI: `split-video agent-guide` prints this guide; the MCP server serves it as the resource `guide://agent` and as
 prompts `highlights_workflow`, `vertical_short`, `recover_from_error`.
+
+
+## Chapters
+
+Pick chapters from the transcript with `apply_ops`: `{"op": "add_chapter", "title": "...", "source_at": 1234.5}` (a second of the recording, so they survive every cut) and call `export_chapters(name, intro_title="Intro")` for the paste-ready YouTube list. `ok: false` lists what YouTube would ignore it for (first chapter not at 0:00, fewer than 3, one under 10 s); fix those with `set_chapter` / `remove_chapter` and ask again. A chapter whose span you cut appears under `dropped`, not in the list.
