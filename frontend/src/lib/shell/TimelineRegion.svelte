@@ -1,27 +1,97 @@
 <script lang="ts">
+  import { announce } from '../a11y/announce';
+  import { registerAction } from '../a11y/dispatcher';
+  import { clipSelection } from '../state/clipSelection.svelte';
+  import { reportEditError } from '../state/editErrors';
+  import { playhead } from '../state/playhead.svelte';
+  import { project } from '../state/project.svelte';
+  import { toasts } from '../state/toasts.svelte';
   import { timelineView } from '../state/timelineView.svelte';
+  import { splitOps, splitTargets } from '../timeline/edits';
+  import { buildLanes } from '../timeline/lanes';
   import { sliderToZoom, zoomToSlider } from '../timeline/scale';
   import Timeline from '../timeline/Timeline.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Slider from '../ui/Slider.svelte';
 
-  // The timeline region: the toolbar (ux-spec #timeline) and the timeline itself (lib/timeline). The editing tools
-  // that need history or the preview (undo, redo, split, delete) are placeholders until their cards.
+  // The timeline region: the toolbar (ux-spec #timeline) and the timeline itself (lib/timeline). The delete tool
+  // is a placeholder until its card.
   const zoomValue = $derived(
     zoomToSlider(timelineView.pxPerSecond, timelineView.duration, timelineView.width),
   );
+
+  /** Cut the selected clips (or, with none selected, the topmost one) at the playhead: one edit, then select the right halves. */
+  async function splitAtPlayhead(): Promise<void> {
+    const time = playhead.time;
+    const targets = splitTargets(buildLanes(project.timeline), time, clipSelection.ids);
+    if (targets.length === 0) {
+      toasts.show({
+        kind: 'warning',
+        message: clipSelection.ids.length
+          ? 'The playhead is not inside a selected clip, so nothing was split.'
+          : 'The playhead is not on a clip. Move it onto one, then split.',
+      });
+      return;
+    }
+    if (!(await project.applyOps(splitOps(targets, time)))) {
+      reportEditError();
+      return;
+    }
+    const clips = buildLanes(project.timeline).flatMap((l) => l.clips);
+    const right = targets.flatMap((cut) => {
+      const left = clips.find((c) => c.id === cut.id);
+      return clips.filter(
+        (c) =>
+          c.id !== cut.id &&
+          c.in_point === left?.out_point &&
+          Math.abs(c.start - (left?.end ?? NaN)) < 1e-6,
+      );
+    });
+    clipSelection.ids = right.map((c) => c.id);
+    announce(`Split at ${time.toFixed(1)} seconds`);
+  }
+
+  /** Undo or redo; what the engine's history says the step reverts is announced. */
+  async function step(direction: 'undo' | 'redo'): Promise<void> {
+    const label = direction === 'undo' ? project.history?.undo_label : project.history?.redo_label;
+    if (!(direction === 'undo' ? project.history?.can_undo : project.history?.can_redo)) return;
+    if (!(await project.step(direction))) {
+      reportEditError();
+      return;
+    }
+    announce(`${direction === 'undo' ? 'Undid' : 'Redid'} ${label ?? 'the last edit'}`);
+  }
+  $effect(() => registerAction('history.undo', () => void step('undo')));
+  $effect(() => registerAction('history.redo', () => void step('redo')));
+  $effect(() => registerAction('timeline.split', () => void splitAtPlayhead()));
+  $effect(() => registerAction('timeline.splitAlias', () => void splitAtPlayhead()));
 </script>
 
 <section class="timeline" data-region="timeline" aria-label="Timeline">
   <div class="toolbar" role="toolbar" aria-label="Timeline tools">
-    <IconButton label="Undo" icon="undo" action="history.undo" size="sm" disabled />
-    <IconButton label="Redo" icon="redo" action="history.redo" size="sm" disabled />
+    <IconButton
+      label="Undo"
+      icon="undo"
+      action="history.undo"
+      size="sm"
+      disabled={!project.history?.can_undo}
+      onclick={() => step('undo')}
+    />
+    <IconButton
+      label="Redo"
+      icon="redo"
+      action="history.redo"
+      size="sm"
+      disabled={!project.history?.can_redo}
+      onclick={() => step('redo')}
+    />
     <IconButton
       label="Split at the playhead"
       icon="scissors"
       action="timeline.split"
       size="sm"
-      disabled
+      disabled={!project.timeline?.tracks.some((t) => t.clips.length)}
+      onclick={splitAtPlayhead}
     />
     <IconButton label="Delete" icon="trash" action="timeline.delete" size="sm" disabled />
     <span class="spacer"></span>

@@ -94,8 +94,8 @@ Behaviour:
   retry") and the agent status ("Agent connected, 2 edits live" when an agent
   session is attached; hidden otherwise).
 - The aspect ratio picker in the top bar sets the project canvas (16:9, 9:16,
-  1:1), which is the output ratio. Changing it never moves clips; it changes crop
-  and fit (see [Preview](#preview)).
+  1:1), which is the output ratio. It is saved in the project and restored on reopen. Changing it never moves clips; it changes crop
+  and fit (see [Preview](#preview)), and the inspector's Project panel counts the clips whose shape no longer matches.
 
 ## Left tabs
 
@@ -200,9 +200,10 @@ lands.
 - Rendering follows ADR 0002: server-side preview, so what is shown matches
   export. While a preview frame renders, the previous frame stays with a small
   spinner; scrubbing may show lower-quality frames, never wrong ones. Targets: a still
-  frame within 500 ms of a scrub, and playback at 720p proxy quality. SPL-73
-  (browser compositor spike) and SPL-69 to SPL-72 confirm these are feasible;
-  if they are not, the targets are revisited.
+  frame within 500 ms of a scrub, and playback at 720p proxy quality. SPL-69 to
+  SPL-72 built the server preview; the browser compositor spike (SPL-73) found a
+  server still takes about 320 ms (460 ms worst) and recommends no client compositor
+  for now ([decision](decisions/browser-compositor.md)).
 - **Ratio**: the project canvas (16:9, 9:16, 1:1) set in the top bar; it is the
   output ratio. A clip whose shape differs is shown per its canvas fit: Crop to
   fill, Letterbox, or Reframe (see [Inspector](#inspector)). A clip's reframe
@@ -219,7 +220,11 @@ lands.
 - **Play**: Space or K toggles; clicking the picture toggles. Preview audio is
   the mixed timeline audio.
 - While a preview is being prepared (proxy), the preview shows "Preparing
-  preview 72%" and editing stays enabled.
+  preview 72%" and editing stays enabled. As built (SPL-72) playback shows
+  "Preparing preview" without a percentage while a chunk renders, or plays the
+  main track as a "Draft preview, overlays loading" until the composite is ready;
+  playback chunks are 480p, not the 720p proxy quality above. See
+  [Playback](frontend.md#playback).
 
 ## Inspector
 
@@ -312,13 +317,15 @@ ripple on, delete or trim closes the gap on that lane and moves later clips on
 it. With it off, delete leaves a gap, on the main track too. Shift+Delete
 ripple-deletes the selection whatever the toggle says.
 
-**Split at playhead.** `S` (Ctrl/Cmd+B as an alias) or the toolbar button cuts the clip(s) under the
-playhead on every unlocked lane (selected clips only if any are selected). The
-result is two segments with the same label plus " (2)" until renamed.
+**Split at playhead.** `S` (Ctrl/Cmd+B as an alias) or the toolbar button cuts the selected clips the
+playhead is inside, or, with nothing selected, the topmost clip under it (overlay and title lanes first, then the
+main track, then music) on an unlocked lane. It is one `split_clip` edit (one revision), the playhead stays, and the
+right-hand halves become the selection. A playhead outside every clip, or within 0.1 s of an edge, changes nothing and
+says so. Both halves keep the label and every property; a crossfade stays with the left half.
 
-**Undo and redo.** Unlimited within a session, shared by UI and agent edits.
-History is session-only: it is not saved in the project file and is gone after a
-reload (persisting it would be a format change, later).
+**Undo and redo.** Shared by UI and agent edits (one linear history per project, in the
+engine; see [revisions.md](revisions.md#undo-and-redo)). The last 100 edits are kept in a
+sidecar next to the project, so they survive a reload. Undo is a new revision.
 
 **Agent edits.** Appear live; changed segments flash briefly and an entry
 "Agent: removed 3 gaps" appears in the undo list.
@@ -412,15 +419,15 @@ The `?` overlay lists exactly this table.
 | Keys | Action | Status |
 |---|---|---|
 | Space / K | Play / pause | current |
-| J / L | Step back / forward 5 s | current |
-| S | Split at the playhead (adds a cut) | current (was "add a split") |
+| J / L | Step back / forward 5 s | built (SPL-127) |
+| S | Split at the playhead | built (SPL-76) |
 | Ctrl/Cmd+B | Split at the playhead | new, CapCut-like alias |
 | Delete / Backspace | Delete the selected clip or cut (a cut: remove the cut) | current, widened |
 | Shift+Delete | Ripple delete: delete the selection and close the gap | new |
 | Left / Right | Nudge the selected cut 0.1 s (1 s with Shift) | current |
-| Comma / Period | Previous / next frame | new |
+| Comma / Period | Previous / next frame | built (SPL-127) |
 | Home / End | Playhead to start / end | new |
-| Up / Down | Playhead to previous / next cut | new |
+| Up / Down | Playhead to previous / next cut | built (SPL-127) |
 | Ctrl+Z | Undo | new |
 | Ctrl+Shift+Z / Ctrl+Y | Redo | new |
 | Ctrl+A | Select all clips on unlocked lanes | new |
@@ -497,8 +504,8 @@ wireframes. The sections above already reflect them.
    ripple-deletes the selection.
 3. **Safe zone.** One set of margins for 9:16 (10% top and bottom, 6% at each
    side, as captions use), shown by a toggle. No per-platform variants yet.
-4. **Undo and redo** are session-only. History is not persisted; persisting it
-   would be a format change, later.
+4. **Undo and redo** are the engine's history, kept in a sidecar next to the project
+   (the last 100 edits, surviving a reload). The project file format is unchanged.
 5. **Aspect ratio in two places.** The project canvas ratio (top bar) is the
    output ratio. A clip's reframe and crop in the inspector control how that
    clip is cropped to fit the canvas. They do not override each other.
@@ -509,7 +516,7 @@ wireframes. The sections above already reflect them.
 7. **Export names.** The whole-timeline file is named after the project. The
    failed-render example uses a name an export can produce.
 8. **Preview targets.** A scrubbed still within 500 ms; playback at 720p proxy
-   quality. SPL-73 and SPL-69 to SPL-72 confirm feasibility, otherwise revisit.
+   quality. SPL-69 to SPL-72 meet it on the server; SPL-73 says no client compositor for now.
 9. **Window.** Narrower than 1280 px shows a "window too small" notice;
    minimum height 720 px; no touch support in M3.
 10. **Dark theme only.**

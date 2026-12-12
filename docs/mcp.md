@@ -8,14 +8,17 @@ do — propose splits, review and adjust them, label segments, optionally
 classify the audio, and export — without a browser or a running editor. It
 reads and writes the same project file, so a human can open the result in
 the visual editor afterward. Tools: `list_videos`, `list_segments`,
-`propose_splits`, `add_split`, `move_split`, `remove_split`, `label_segment`,
-`analyze_audio`, `export`. The `compose` commands above have matching tools:
-`list_timelines`, `scan_library`, `list_assets`, `prepare_asset`, `transcribe_asset`, `get_transcript`, `transcript_range`, `transcript_search`, `analyze_scenes`, `get_scenes`, `get_frame`, `get_contact_sheet`, `create_timeline`, `show_timeline`, `add_clip_to_timeline`
+`propose_splits`, `split_by_silence` (a job), `get_job`, `cancel_job`, `add_asset_to_video`, `add_split`, `move_split`, `remove_split`, `label_segment`,
+`analyze_audio`, `export_project`. The `compose` commands above have matching tools:
+`list_timelines`, `scan_library`, `list_assets`, `prepare_asset`, `transcribe_asset`, `get_transcript`, `transcript_range`, `transcript_search`, `find_cleanup_candidates`, `apply_cleanup` (see [cleanup](cleanup.md)), `analyze_scenes`, `get_scenes`, `get_frame`, `get_contact_sheet`, `create_timeline`, `show_timeline`, `add_clip_to_timeline`
+`list_timelines`, `scan_library`, `list_assets`, `prepare_asset`, `transcribe_asset`, `get_transcript`, `transcript_range`, `transcript_search`, `transcript_digest`, `analyze_scenes`, `get_scenes`, `get_frame`, `find_overlay_region`, `get_contact_sheet`, `create_timeline`, `show_timeline`, `add_clip_to_timeline`
 (a path or an asset id),
 `trim_timeline_clip`, `move_timeline_clip`, `remove_timeline_clip`,
 `set_timeline_transition`, `add_timeline_track`, `remove_timeline_track`,
 `move_timeline_track`, `place_timeline_clip`, `set_timeline_clip`,
-`add_timeline_text`, `set_timeline_text`, `render_timeline` (with `preset`, `fit` and `captions`), `list_export_presets`, `list_caption_styles`.
+`add_timeline_text`, `set_timeline_text`, `undo`, `redo` (see [revisions](revisions.md#undo-and-redo)), `preview_frame` (the edited result at one time, as an image; see [compose.md](compose.md)), `preview_range` (up to 30 s of the edited result as a low-resolution mp4 cached by revision; returns a reference, never the video), `render_timeline` (with `preset`, `fit` and `captions`), `list_export_presets`, `list_caption_styles`.
+
+**Behaviour change (SPL-130):** every tool that returns a timeline (`show_timeline`, `add_asset_to_video`, the `*_timeline_*` tools, `undo`, `redo`) now returns the HTTP API's `ProjectOut`: clips name their source range `in_point` / `out_point` instead of `in` / `out`, and carry `label`, `label_color`, `included`; tracks carry `locked`, `hidden`, `muted`. Agents and scripts reading `in` / `out` must change. Edit-ops and plan documents you send still take `in` / `out`.
 
 New to driving it? The [agent guide](../src/split_video/agent_guide/SKILL.md) is the order of calls that works (import,
 report, transcribe, pick moments, plan, render), with limits, costs and error recovery. The server serves it as the
@@ -42,7 +45,7 @@ see [Revisions](revisions.md).
 ## Splits are a timeline project
 
 `list_segments`, `propose_splits`, `add_split`, `move_split`, `remove_split`,
-`label_segment` and `export` keep their arguments and results. The splits are
+and `label_segment` keep their arguments and results. The splits are
 stored as the main track of the video's timeline project
 (`<video>.split-video-timeline.json`), one clip per segment, so the same recording
 can also be edited with the timeline tools. A legacy

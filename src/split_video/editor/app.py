@@ -30,10 +30,13 @@ from split_video.editor.auth import (
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
 from split_video.editor.classify import ClassificationRegion
+from split_video.editor.cleanup import make_router as make_cleanup_router
 from split_video.editor.compose import make_media_router as make_compose_media_router
 from split_video.editor.compose import make_router as make_compose_router
+from split_video.editor.condensed_plan import make_router as make_condensed_plan_router
 from split_video.editor.contact_sheet import make_router as make_contact_sheet_router
 from split_video.editor.context import RequestContext, make_context_dependency
+from split_video.editor.dead_stretches import make_router as make_dead_stretches_router
 from split_video.editor.errors import (
     ERROR_RESPONSE,
     ApiError,
@@ -55,7 +58,10 @@ from split_video.editor.ocr import make_router as make_ocr_router
 from split_video.editor.ops import make_router as make_ops_router
 from split_video.editor.plan import make_router as make_plan_router
 from split_video.editor.presets import make_router as make_presets_router
+from split_video.editor.preview import make_router as make_preview_router
+from split_video.editor.preview_range import make_router as make_preview_range_router
 from split_video.editor.proxies import make_router as make_proxies_router
+from split_video.editor.reframe import make_router as make_reframe_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
 from split_video.editor.scenes import make_router as make_scenes_router
 from split_video.editor.schemas import (
@@ -68,9 +74,6 @@ from split_video.editor.schemas import (
     ClassificationResponse,
     DetectRequest,
     DetectResponse,
-    ExportRequest,
-    ExportStartResponse,
-    ExportStatusResponse,
     OpenRequest,
     ProjectSaveRequest,
     RethresholdRequest,
@@ -85,6 +88,7 @@ from split_video.editor.schemas import (
     WhoAmIOut,
 )
 from split_video.editor.search import make_router as make_search_router
+from split_video.editor.sections import make_router as make_sections_router
 from split_video.editor.splits import make_router as make_splits_router
 from split_video.editor.time_index import make_router as make_time_index_router
 from split_video.editor.transcripts import make_router as make_transcripts_router
@@ -93,11 +97,11 @@ from split_video.editor.video_timeline import make_router as make_video_timeline
 from split_video.editor.waveform import make_router as make_waveform_router
 from split_video.errors import RevisionConflictError
 from split_video.identity import LOCAL_PRINCIPAL, Principal
-from split_video.job_work import analysis_summary, analysis_work, export_work
+from split_video.job_work import analysis_summary, analysis_work
 from split_video.jobs import (
     ANALYSIS,
     DEFAULT_MAX_WORKERS,
-    EXPORT,
+    PREVIEW_RANGE,
     RENDER,
     InProcessJobQueue,
     JobInfo,
@@ -108,7 +112,6 @@ from split_video.jobs import (
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaNotFoundError, MediaOutsideRootError, MediaStore
-from split_video.project import ExportConflictError, ProjectError, plan_export
 from split_video.segments import Segment, compute_segments
 from split_video.silence import SilenceInterval
 from split_video.store import ProjectStore, SavedSegment
@@ -125,16 +128,6 @@ APP_NOT_BUILT_HINT = "The new editor is not built. Run `npm ci && npm run build`
 # Every JSON/media route lives under this prefix; it is the documented,
 # versioned surface (see openapi.json at the repo root).
 API_PREFIX = "/api/v1"
-
-
-_LEGACY_MEDIA_PATHS = ("/media/source", "/media/file")
-
-
-def _is_legacy_path(path: str) -> bool:
-    """A pre-versioning spelling kept as a deprecated alias for one release."""
-    if path in _LEGACY_MEDIA_PATHS or path.startswith("/media/asset/"):
-        return True
-    return path.startswith("/api/") and not path.startswith(f"{API_PREFIX}/")
 
 
 @dataclass
@@ -208,14 +201,16 @@ def create_app(
     projects: dict[tuple[str, str], _ProjectState] = {}  # (principal id, source media id)
     projects_lock = threading.Lock()
     if jobs is None:
-        # Renders are capped (SPLIT_VIDEO_RENDER_CONCURRENCY, default 2) and the pool has one more worker than that,
-        # so a full queue of renders never keeps a proxy or an analysis from starting.
+        # Renders are capped (SPLIT_VIDEO_RENDER_CONCURRENCY, default 2), preview chunks run one at a time, and the pool
+        # has one worker more than both, so a full queue of renders never keeps a proxy or an analysis from starting.
         renders = (
             render_concurrency_from_env()
             if render_concurrency is None
             else check_render_concurrency(render_concurrency)
         )
-        jobs = InProcessJobQueue(max_workers=max(DEFAULT_MAX_WORKERS, renders + 1), kind_limits={RENDER: renders})
+        jobs = InProcessJobQueue(
+            max_workers=max(DEFAULT_MAX_WORKERS, renders + 2), kind_limits={RENDER: renders, PREVIEW_RANGE: 1}
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -246,19 +241,21 @@ def create_app(
     async def unauthorized(request: Request, exc: Unauthorized) -> Response:
         return unauthorized_response()
 
-    # Under /api/ and /media/ nothing is routed before the caller is authenticated (a no-op in local mode).
+    # Under /api/ nothing is routed before the caller is authenticated (a no-op in local mode).
     app.add_middleware(AuthMiddleware, authenticator=authenticator)
 
     app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 
+    @app.exception_handler(PermissionError)
+    async def not_writable(request: Request, exc: PermissionError) -> Response:
+        return await api_error_handler(request, api_error(403, exc))
+
     @app.exception_handler(RevisionConflictError)
     async def revision_conflict(request: Request, exc: RevisionConflictError) -> Response:
         return conflict_response(exc)
 
-    # Routes are declared once on these two routers (no /api prefix, no
-    # /media prefix) and mounted twice at the bottom: under /api/v1 (the
-    # schema) and as deprecated /api and /media aliases (hidden from it).
+    # Routes are declared on these two routers (no prefix) and mounted under /api/v1 below.
     api = APIRouter()
     media_routes = APIRouter()
 
@@ -281,11 +278,8 @@ def create_app(
             # Vite content-hashes everything under /app/assets/, so these are safe to cache forever. index.html
             # (the only file naming the hashes) falls through to no-store below.
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif not path.startswith(("/api/", "/media/")):
+        elif not path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
-        if _is_legacy_path(path):
-            response.headers["Deprecation"] = "true"
-            response.headers["Link"] = f'<{API_PREFIX}>; rel="successor-version"'
         return response
 
     browse_root = root.parent if root.is_file() else root
@@ -535,72 +529,11 @@ def create_app(
         )
         return SegmentsResponse(segments=_segments_out(_to_saved(computed)))
 
-    @api.post("/export", response_model=ExportStartResponse)
-    def export(
-        request: ExportRequest, project: _ProjectState = project_dependency, ctx: RequestContext = context_dependency
-    ) -> ExportStartResponse:
-        media = ctx.media
-        try:
-            plan = plan_export(
-                media,
-                project.source,
-                [(s.start, s.end, s.name) for s in request.segments],
-                output_format=request.output_format,
-                overwrite=request.overwrite,
-            )
-        except ExportConflictError as exc:
-            raise api_error(409, exc)
-        except ProjectError as exc:
-            raise api_error(422, exc)
-
-        work = export_work(
-            media,
-            plan,
-            precise=request.precise,
-            output_format=request.output_format,
-            write_manifest_file=request.manifest,
-            parameters={
-                "min_silence_duration": defaults.min_silence_duration,
-                "min_song_length": defaults.min_song_length,
-                "silence_padding": defaults.padding,
-                "precise": request.precise,
-            },
-        )
-        job_id = jobs.submit(
-            EXPORT, work, label=media.name(project.source), total=len(plan.segments), owner=ctx.principal.id
-        )
-        return ExportStartResponse(job_id=job_id)
-
-    def _export_status(job: JobInfo) -> ExportStatusResponse:
-        summary = job.result or {}
-        return ExportStatusResponse(
-            status=_legacy_status(job),
-            completed=int(job.completed),
-            total=int(job.total),
-            current_file=job.message,
-            output_dir=summary.get("output_dir"),
-            manifest_path=summary.get("manifest_path"),
-            files=list(summary.get("files", [])),
-            error=_legacy_error(job),
-        )
-
-    @api.get("/export/{job_id}", response_model=ExportStatusResponse)
-    def export_status(job_id: str, ctx: RequestContext = context_dependency) -> ExportStatusResponse:
-        return _export_status(job_of_kind(jobs, job_id, EXPORT, ctx.principal))
-
-    @api.post("/export/{job_id}/cancel", response_model=ExportStatusResponse)
-    def export_cancel(job_id: str, ctx: RequestContext = context_dependency) -> ExportStatusResponse:
-        """Stop an export (the same as `POST /jobs/{job_id}/cancel`): files already written stay, the one in progress is removed."""
-        return _export_status(cancel_job(jobs, job_id, EXPORT, ctx.principal))
-
     api.include_router(make_jobs_router(jobs))
     api.include_router(make_compose_router(provider, jobs))
     media_routes.include_router(make_compose_media_router(provider))
 
-    # New in v1, no deprecated alias.
-    v1_only = APIRouter()
-
-    @v1_only.get("/whoami", response_model=WhoAmIOut)
+    @api.get("/whoami", response_model=WhoAmIOut)
     def whoami(principal: Principal = principal_dependency) -> WhoAmIOut:
         """The principal this request is made as; use it to check that a token works."""
         return WhoAmIOut(
@@ -612,8 +545,6 @@ def create_app(
     guard: dict = {"dependencies": [Depends(current_principal)], "responses": UNAUTHORIZED_RESPONSES}
     app.include_router(api, prefix=API_PREFIX, **guard)
     app.include_router(media_routes, prefix=API_PREFIX, **guard)
-    app.include_router(v1_only, prefix=API_PREFIX, **guard)
-    # The event stream is new in v1 and has no deprecated alias: it is registered only under /api/v1.
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider), prefix=API_PREFIX, **guard)
@@ -627,19 +558,20 @@ def create_app(
     app.include_router(make_time_index_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_media_report_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_highlights_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_preview_range_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_waveform_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_contact_sheet_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_ops_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_cleanup_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_presets_router(), prefix=API_PREFIX, **guard)
+    app.include_router(make_reframe_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_caption_styles_router(), prefix=API_PREFIX, **guard)
-    # Deprecated aliases for one release: /api/... and /media/... as they were
-    # before versioning. Not in the OpenAPI schema; responses carry a
-    # `Deprecation` header (set by the middleware above). Registered after /api/v1 so it can't shadow it.
-    app.include_router(api, prefix="/api", include_in_schema=False, **guard)
-    app.include_router(media_routes, include_in_schema=False, **guard)
-
     default_openapi = app.openapi
 
     def openapi() -> dict:
@@ -656,7 +588,7 @@ def create_app(
     app.openapi = openapi  # type: ignore[method-assign]
 
     # Mounted last: Starlette matches routes in registration order, and this
-    # catch-all static mount must not shadow the /api/* and /media/* routes.
+    # catch-all static mount must not shadow the /api/* routes.
     # The static/ directory is owned by the frontend build; if it's not
     # populated yet, drop a placeholder so the mount doesn't error.
     STATIC_DIR.mkdir(parents=True, exist_ok=True)

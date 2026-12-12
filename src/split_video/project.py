@@ -31,17 +31,16 @@ import re
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
 from typing import Any
 
 from split_video import assets, edit_ops, split_model, timeline_ops, timeline_service
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, SilenceCache
 from split_video.errors import ProjectError, RevisionConflictError  # noqa: F401  (re-exported)
-from split_video.ffmpeg import ProbeError, extract_segment, iter_pcm_chunks
-from split_video.jobs import CancelToken, JobCancelledError
+from split_video.ffmpeg import ProbeError, iter_pcm_chunks
+from split_video.jobs import CancelToken
 from split_video.media_store import MediaStore
-from split_video.naming import build_manifest, manifest_text, resolve_export_filename
+from split_video.naming import resolve_export_filename
 from split_video.segments import Segment, compute_segments
 from split_video.store import ProjectStore, SavedSegment, Versioned
 from split_video.timeline import Project
@@ -58,6 +57,9 @@ UNSET: Any = object()
 
 class ExportConflictError(ProjectError):
     """Output files already exist and overwriting wasn't asked for."""
+
+
+AUDIO_MISSING = "the asset has no audio track, so there is no silence to split at"
 
 
 class AudioOnlyClipError(ProjectError):
@@ -103,6 +105,11 @@ def video_timeline(store: ProjectStore, media: MediaStore, project_id: str) -> P
     return _unified(store, media, project_id, stored, current_segments(store, media, project_id))
 
 
+def video_timeline_with_revision(store: ProjectStore, media: MediaStore, project_id: str) -> Project:
+    """`video_timeline` stamped with the revision writes are based on (what `show` and the editor report)."""
+    return replace(video_timeline(store, media, project_id), revision=current_revision(store, project_id))
+
+
 def _editable(store: ProjectStore, media: MediaStore, project_id: str, stored: Project | None) -> Project:
     """What `video_timeline` shows for `stored` (inside an update, where `stored` was just read)."""
     if stored is not None and not split_model.holds_only_recording(stored):
@@ -119,9 +126,13 @@ def video_ops_target(store: ProjectStore, media: MediaStore, project_id: str) ->
     def load() -> Project:
         return replace(video_timeline(store, media, project_id), revision=current_revision(store, project_id))
 
-    def update(change: Callable[[Project], Project], base_revision: int | None) -> Project:
+    def update(change: Callable[[Project], Project], base_revision: int | None, label: str) -> Project:
         saved = store.update_video_timeline(
-            project_id, lambda stored: change(_editable(store, media, project_id, stored)), base_revision
+            project_id,
+            lambda stored: change(_editable(store, media, project_id, stored)),
+            base_revision,
+            label,
+            _initial(store, media, project_id),
         )
         return replace(saved.value, revision=saved.revision)
 
@@ -162,6 +173,11 @@ def _unified(
     return project if media is None else replace(assets.link_project(media, project), revision=0)
 
 
+def _initial(store: ProjectStore, media: MediaStore, project_id: str) -> Callable[[], Project]:
+    """The project a video with nothing saved shows, for `update_video_timeline` to undo its first edit back to."""
+    return lambda: _unified(store, media, project_id, None, current_segments(store, media, project_id))
+
+
 def _check_main_unlocked(stored: Project | None) -> None:
     """Split operations rewrite the main track, so a locked one (the lane's lock toggle) refuses them."""
     index = None if stored is None else split_model.main_track_index(stored)
@@ -184,7 +200,8 @@ def save_segments(
         _check_main_unlocked(stored)
         return _unified(store, media, project_id, stored, segments)
 
-    return store.update_video_timeline(project_id, change, base_revision).revision
+    initial = None if media is None else _initial(store, media, project_id)
+    return store.update_video_timeline(project_id, change, base_revision, "Edit splits", initial).revision
 
 
 def edit_segments(
@@ -210,7 +227,9 @@ def edit_segments(
             current = [SavedSegment(start=0.0, end=media.probe(project_id).duration)]
         return _unified(store, media, project_id, stored, change(current))
 
-    saved = store.update_video_timeline(project_id, apply, base_revision)
+    saved = store.update_video_timeline(
+        project_id, apply, base_revision, "Edit splits", _initial(store, media, project_id)
+    )
     return Versioned(split_model.to_segments(saved.value), saved.revision)
 
 
@@ -297,7 +316,9 @@ def split_by_silence(
     """Propose splits by silence (`propose_segments`) and save them as the video's segments, replacing the saved
     ones: the one operation behind "Split by silence" and "Find songs" in the editor. A cancelled run saves
     nothing. With `base_revision` a project that changed meanwhile is `RevisionConflictError` and nothing is
-    written. Returns `{video, segments (count), revision, labels}`."""
+    written. A recording without audio is `ProjectError`. Returns `{video, segments (count), revision, labels}`."""
+    if not media.probe(source).has_audio:
+        raise ProjectError(AUDIO_MISSING)
     segments = propose_segments(
         media,
         source,
@@ -341,7 +362,10 @@ def add_asset_clip(
         new, _ = timeline_ops.add_clip(base, track.id, record.path, record.duration, index=index, asset=record.id)
         return new
 
-    return store.update_video_timeline(project_id, change, base_revision).value
+    saved = store.update_video_timeline(
+        project_id, change, base_revision, "Add clip", _initial(store, media, project_id)
+    )
+    return saved.value
 
 
 # --- editing ----------------------------------------------------------------
@@ -498,57 +522,6 @@ def plan_export(
                 f"{len(conflicts)} output file(s) already exist (pass overwrite to replace): {', '.join(conflicts)}"
             )
     return ExportPlan(source=source, segments=pairs, filenames=filenames, output_dir=output_dir)
-
-
-def run_export(
-    media: MediaStore,
-    plan: ExportPlan,
-    *,
-    precise: bool = False,
-    output_format: str | None = None,
-    write_manifest_file: bool = True,
-    parameters: dict[str, Any] | None = None,
-    on_file_start: Callable[[str], None] | None = None,
-    on_file_done: Callable[[str], None] | None = None,
-    cancel: CancelToken | None = None,
-) -> tuple[list[str], str | None]:
-    """Write the planned files (and `manifest.json`). Blocking; the editor
-    runs it as a job, the CLI and MCP server call it inline.
-    Returns the written media ids and the manifest's, if one was written.
-
-    With a `cancel` token (a job's `JobContext`), cancelling stops before the next file or
-    terminates the ffmpeg extracting the current one (its partial file is deleted) and raises
-    `JobCancelledError`. Files already finished stay, and no manifest is written."""
-    objs = [Segment(index=i + 1, start=a, end=b) for i, (a, b) in enumerate(plan.segments)]
-    written: list[str] = []
-    for seg, filename in zip(objs, plan.filenames):
-        out_id = media.join(plan.output_dir, filename)
-        if cancel is not None:
-            cancel.raise_if_cancelled()
-        if on_file_start:
-            on_file_start(filename)
-        try:
-            with media.local_path(plan.source) as source, media.write_local(out_id) as out_path:
-                extract_segment(source, seg.start, seg.end, out_path, precise, output_format, cancel=cancel)
-        except JobCancelledError:
-            media.delete(out_id)
-            raise
-        written.append(out_id)
-        if on_file_done:
-            on_file_done(out_id)
-
-    manifest_path = None
-    if write_manifest_file:
-        data = build_manifest(
-            source_name=media.name(plan.source),
-            segments=objs,
-            filenames=plan.filenames,
-            parameters=parameters if parameters is not None else {"precise": precise},
-            generated_at=datetime.now(timezone.utc),
-        )
-        manifest_path = media.join(plan.output_dir, "manifest.json")
-        media.write_bytes(manifest_path, manifest_text(data).encode())
-    return written, manifest_path
 
 
 # --- audio analysis ---------------------------------------------------------

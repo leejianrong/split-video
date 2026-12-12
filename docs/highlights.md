@@ -166,7 +166,14 @@ assert under 1 s for the scoring and 2 s including the load.
 
 ## Limits
 
+- The `silence` penalty only subtracts time with no sound. Waits where the screen is also still (a build, idle typing)
+  are found by `dead-stretches`, see [docs/analysis.md](analysis.md#find-dead-stretches-dead-stretches); the scorer does
+  not read that output yet.
+
 - It cannot see anything that was not stored: a gig with no audio classification is judged by loudness alone, a silent
   screen recording by its screen changes. `signals.missing` says what would sharpen it.
 - Keywords match substrings of on-screen text and single spoken words (not phrases across words).
 - Windows are scored on a 1 s grid; boundaries are exact times (silence and sentence edges, scene changes).
+
+For a 15 to 20 minute cut of a long recording, which needs minutes-long pieces rather than these 20 to 30 second
+moments, use `sections` (docs/analysis.md).

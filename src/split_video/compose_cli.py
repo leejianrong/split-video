@@ -27,12 +27,23 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from split_video import assets, cli_errors, export_modes, render_queue, timeline_service
+from split_video import (
+    assets,
+    chapters,
+    cli_errors,
+    export_modes,
+    frames,
+    preview,
+    preview_range,
+    render_queue,
+    timeline_service,
+)
 from split_video import captions as captions_module
 from split_video import project as split_project
 from split_video.captions import CaptionError
 from split_video.errors import ProjectError
 from split_video.ffmpeg import ExtractError, FfmpegNotFoundError, ProbeError
+from split_video.history import Step
 from split_video.jobs import (
     MAX_RENDER_CONCURRENCY,
     RENDER,
@@ -44,7 +55,7 @@ from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaOutsideRootError, MediaStore
 from split_video.render import parse_size
-from split_video.store import ProjectStore
+from split_video.store import HistoryKind, ProjectStore
 from split_video.timefmt import format_timestamp, parse_time
 from split_video.timeline import Project, SourceNotFoundError, TimelineError
 
@@ -69,7 +80,7 @@ _BaseRevision = typer.Option(
     "since, nothing is written and the command exits with code 3. Omit to edit the latest version.",
 )
 
-_EXPECTED_ERRORS = (TimelineError, FfmpegNotFoundError, ProbeError, ExtractError)
+_EXPECTED_ERRORS = (TimelineError, FfmpegNotFoundError, ProbeError, ExtractError, frames.FrameError)
 
 CONFLICT_EXIT_CODE = 3
 
@@ -87,8 +98,16 @@ def _time(text: str) -> float:
         raise cli_errors.fail(exc, exit_code=2) from None
 
 
-def _show(media: MediaStore, name: str, project: Project, as_json: bool, **extra: Any) -> None:
-    info = timeline_service.describe(media, name, project)
+def _show(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    project: Project,
+    as_json: bool,
+    kind: HistoryKind = "timeline",
+    **extra: Any,
+) -> None:
+    info = timeline_service.describe(media, name, project, history=store.history_state(kind, name))
     if as_json:
         typer.echo(json.dumps({**extra, **info}, indent=2))
         return
@@ -120,8 +139,8 @@ def _show(media: MediaStore, name: str, project: Project, as_json: bool, **extra
                 str(c["index"]),
                 f"“{c['text']}”" if c["kind"] == "text" else c["source"],
                 c["asset"] or ("" if c["kind"] == "text" else "(unlinked)"),
-                format_timestamp(c["in"], total),
-                format_timestamp(c["out"], total),
+                format_timestamp(c["in_point"], total),
+                format_timestamp(c["out_point"], total),
                 format_timestamp(c["start"], total),
                 format_timestamp(c["duration"], total),
                 ", ".join(details),
@@ -160,7 +179,7 @@ def new_cmd(name: str = _Name, root: Path = _Root, as_json: bool = _Json) -> Non
         project = timeline_service.create_project(store, name)
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def show_cmd(
@@ -191,7 +210,34 @@ def show_cmd(
             )
     except (*_EXPECTED_ERRORS, MediaOutsideRootError) as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json, "timeline" if video is None else "split")
+
+
+def chapters_cmd(
+    name: str = _Name,
+    intro_title: str | None = typer.Option(
+        None, "--intro-title", help="Add a chapter with this title at 0:00 if the first one starts later."
+    ),
+    root: Path = _Root,
+    as_json: bool = _Json,
+) -> None:
+    """Print the chapters as a paste-ready YouTube list. Exit 1 (problems on stderr) if YouTube would ignore it."""
+    root = root.resolve()
+    try:
+        report = chapters.export(
+            timeline_service.load_existing(LocalProjectStore(root), name, LocalMediaStore(root)), intro_title
+        )
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json)
+    if as_json:
+        typer.echo(json.dumps(report, indent=2))
+    else:
+        if report["text"]:
+            typer.echo(report["text"])
+        for p in report["problems"]:
+            error_console.print(f"[red]{p['code']}[/red]: {p['message']}")
+    if not report["ok"]:
+        raise typer.Exit(code=1)
 
 
 def add_clip_cmd(
@@ -233,7 +279,7 @@ def add_clip_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def trim_cmd(
@@ -264,7 +310,7 @@ def trim_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def move_cmd(
@@ -286,7 +332,7 @@ def move_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def remove_cmd(
@@ -307,7 +353,7 @@ def remove_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def transition_cmd(
@@ -336,7 +382,7 @@ def transition_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def add_track_cmd(
@@ -354,7 +400,7 @@ def add_track_cmd(
         project = timeline_service.add_track(store, name, kind, media, base_revision=base_revision)
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def remove_track_cmd(
@@ -374,7 +420,7 @@ def remove_track_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def move_track_cmd(
@@ -395,7 +441,7 @@ def move_track_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def place_cmd(
@@ -428,7 +474,7 @@ def place_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def set_cmd(
@@ -437,21 +483,24 @@ def set_cmd(
     track: int | None = _Track,
     gain: float | None = typer.Option(None, "--gain", help="Volume multiplier, 0..4 (1 = unchanged)."),
     mute: bool | None = typer.Option(None, "--mute/--unmute", help="Silence the clip's audio."),
-    x: float | None = typer.Option(None, "--x", help="Overlay centre, 0..1 across the frame."),
-    y: float | None = typer.Option(None, "--y", help="Overlay centre, 0..1 down the frame."),
-    scale: float | None = typer.Option(None, "--scale", help="Overlay width as a fraction of the frame, 0.05..4."),
+    x: float | None = typer.Option(None, "--x", help="Centre, 0..1 across the frame."),
+    y: float | None = typer.Option(None, "--y", help="Centre, 0..1 down the frame."),
+    scale: float | None = typer.Option(
+        None, "--scale", help="Overlay width as a fraction of the frame (main track: of the fitted picture), 0.05..4."
+    ),
     opacity: float | None = typer.Option(None, "--opacity", help="0..1."),
     brightness: float | None = typer.Option(None, "--brightness", help="-1..1 (0 = unchanged)."),
     contrast: float | None = typer.Option(None, "--contrast", help="0..3 (1 = unchanged)."),
     saturation: float | None = typer.Option(None, "--saturation", help="0..3 (1 = unchanged, 0 = greyscale)."),
+    fit: str | None = typer.Option(None, "--fit", help="letterbox, crop, or default (the export's fit)."),
     base_revision: int | None = _BaseRevision,
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
-    """Set a clip's volume, overlay placement or colour adjustment."""
+    """Set a clip's volume, placement, colour adjustment or canvas fit."""
     values = {
         "gain": gain, "muted": mute, "x": x, "y": y, "scale": scale, "opacity": opacity,
-        "brightness": brightness, "contrast": contrast, "saturation": saturation,
+        "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
     }  # fmt: skip
     changes = {k: v for k, v in values.items() if v is not None}
     if not changes:
@@ -470,7 +519,52 @@ def set_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
+
+
+def set_canvas_cmd(
+    name: str = _Name,
+    ratio: str = typer.Argument(..., help="Output ratio: 16:9, 9:16 or 1:1."),
+    base_revision: int | None = _BaseRevision,
+    root: Path = _Root,
+    as_json: bool = _Json,
+) -> None:
+    """Set the project's output ratio (its canvas); the clips are kept and `show` lists those that no longer fit."""
+    root = root.resolve()
+    store = LocalProjectStore(root)
+    media = LocalMediaStore(root)
+    try:
+        project = timeline_service.set_canvas(store, name, ratio, media=media, base_revision=base_revision)
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json)
+    _show(store, media, name, project, as_json)
+    if not as_json:
+        console.print(f"Canvas {project.canvas_ratio} (export preset {project.canvas_preset}).")
+
+
+def _step(step: Step, name: str, base_revision: int | None, root: Path, as_json: bool) -> None:
+    root = root.resolve()
+    store = LocalProjectStore(root)
+    media = LocalMediaStore(root)
+    try:
+        project = store.step_history("timeline", name, step, base_revision)
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json)
+    _show(store, media, name, project, as_json)
+
+
+def undo_cmd(
+    name: str = _Name, base_revision: int | None = _BaseRevision, root: Path = _Root, as_json: bool = _Json
+) -> None:
+    """Undo the latest edit of the project (whoever made it) as a new revision; `show` says what the next undo reverts."""
+    _step("undo", name, base_revision, root, as_json)
+
+
+def redo_cmd(
+    name: str = _Name, base_revision: int | None = _BaseRevision, root: Path = _Root, as_json: bool = _Json
+) -> None:
+    """Redo the edit the last undo reverted, as a new revision."""
+    _step("redo", name, base_revision, root, as_json)
 
 
 def crop_cmd(
@@ -521,7 +615,7 @@ def crop_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def add_text_cmd(
@@ -567,7 +661,7 @@ def add_text_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def set_text_cmd(
@@ -600,7 +694,7 @@ def set_text_cmd(
         )
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def assets_cmd(root: Path = _Root, as_json: bool = _Json) -> None:
@@ -637,7 +731,7 @@ def migrate_cmd(
         project = timeline_service.migrate_project(store, media, name, base_revision=base_revision)
     except _EXPECTED_ERRORS as exc:
         raise _fail(exc, as_json)
-    _show(media, name, project, as_json)
+    _show(store, media, name, project, as_json)
 
 
 def render_cmd(
@@ -704,12 +798,114 @@ def render_cmd(
         typer.echo(json.dumps(timeline_service.render_result(name, filename, project, used), indent=2))
     else:
         console.print(f"[green]Rendered[/green] {filename}")
+        for warning in used.get("warnings", []):
+            console.print(f"[yellow]Warning[/yellow] ({warning['code']}): {warning['message']}", highlight=False)
         if used.get("captions"):
             report = used["captions"]
             console.print(
                 f"Captions ({report['style']}): {report['words']} words in {report['lines']} lines"
                 + (f"; no transcript for {len(report['clips_without'])} clip(s)" if report["clips_without"] else "")
             )
+
+
+def preview_frame_cmd(
+    name: str | None = typer.Argument(None, help="Project name (no extension); with --video, the TIME instead."),
+    at: str | None = typer.Argument(None, metavar="TIME", help="Seconds, mm:ss or hh:mm:ss on the timeline."),
+    video: str | None = typer.Option(
+        None, "--video", help="Preview this recording's own timeline (the one the editor shows) instead of a project."
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Where to write the image (default: ./<name>-<time>s.jpg, or .png with --format png)."
+    ),
+    width: int | None = typer.Option(
+        None, "--width", min=2, max=frames.MAX_DIMENSION, help="Pixels wide (default 640, never above the export's)."
+    ),
+    preset: str | None = typer.Option(None, "--preset", help="Export preset: sets the frame's size and aspect."),
+    fit: str | None = typer.Option(None, "--fit", help="letterbox (default) or crop, as in `render`."),
+    fmt: str | None = typer.Option(None, "--format", help="jpeg or png (default: from --out's suffix, else jpeg)."),
+    quality: int = typer.Option(frames.DEFAULT_QUALITY, "--quality", min=1, max=100, help="JPEG quality."),
+    source: str = typer.Option("auto", "--source", help="auto (proxies where there are any) or original."),
+    root: Path = _Root,
+) -> None:
+    """Write the timeline's edited result at TIME to an image (overlays, titles, colour and crop as the export draws
+    them; no captions or sound) and print what it is as JSON: project, revision, time, size, source and the `out` path."""
+    if video is not None and at is None:
+        name, at = None, name  # `preview-frame --video v.mp4 TIME`: the one argument is the time
+    if at is None or (name is None) == (video is None):
+        raise typer.BadParameter("give NAME and TIME, or --video and TIME")
+    seconds = _time(at)
+    root = root.resolve()
+    store = LocalProjectStore(root)
+    media = LocalMediaStore(root)
+    try:
+        if video is not None:
+            name = media.resolve_user_path(video)
+            if not media.is_file(name):
+                raise SourceNotFoundError(f"video not found: {video}")
+            project = split_project.video_timeline_with_revision(store, media, name)
+        else:
+            project = timeline_service.load_existing(store, name or "", media)
+        if fmt is None:
+            fmt = "png" if out is not None and out.suffix.lower() == ".png" else "jpeg"
+        frame = preview.preview_frame(
+            project, media, seconds, name=name, width=width, preset=preset, fit=fit, format=fmt, quality=quality,
+            source=source,
+        )  # fmt: skip
+    except (*_EXPECTED_ERRORS, MediaOutsideRootError) as exc:
+        raise _fail(exc)
+    out = out or Path(f"{Path(name or '').stem}-{seconds:g}s.{'png' if frame.format == 'png' else 'jpg'}")
+    out.write_bytes(frame.data)
+    typer.echo(json.dumps({**frame.info(), "out": str(out)}, indent=2))
+
+
+def preview_range_cmd(
+    name: str | None = typer.Argument(None, help="Project name (no extension); with --video, the START instead."),
+    start: str | None = typer.Argument(None, metavar="START", help="Seconds, mm:ss or hh:mm:ss on the timeline."),
+    end: str | None = typer.Argument(None, metavar="END", help="The same, at most 30 s after START."),
+    video: str | None = typer.Option(
+        None, "--video", help="Preview this recording's own timeline (the one the editor shows) instead of a project."
+    ),
+    height: int | None = typer.Option(
+        None,
+        "--height",
+        min=2,
+        max=preview_range.MAX_HEIGHT,
+        help="Pixels high (default 480, never above the export's).",
+    ),
+    preset: str | None = typer.Option(None, "--preset", help="Export preset: sets the aspect ratio and frame rate."),
+    fit: str | None = typer.Option(None, "--fit", help="letterbox (default) or crop, as in `render`."),
+    source: str = typer.Option("auto", "--source", help="auto (proxies where there are any) or original."),
+    root: Path = _Root,
+) -> None:
+    """Render a low-resolution mp4 of the timeline from START to END (at most 30 s; audio mixed, no captions) and print
+    what it is as JSON: project, revision, key, media, path (where the mp4 is), start, end, duration, size, source,
+    bytes and `cached`. The chunk is kept in the video's `.split-video-cache/` folder, keyed by the timeline's revision:
+    the same range again, before an edit, answers at once with `cached: true`."""
+    if video is not None and end is None:
+        name, start, end = None, name, start  # `preview-range --video v.mp4 START END`
+    if start is None or end is None or (name is None) == (video is None):
+        raise typer.BadParameter("give NAME START END, or --video START END")
+    seconds = (_time(start), _time(end))
+    root = root.resolve()
+    store = LocalProjectStore(root)
+    media = LocalMediaStore(root)
+    try:
+        if video is not None:
+            name = media.resolve_user_path(video)
+            if not media.is_file(name):
+                raise SourceNotFoundError(f"video not found: {video}")
+            project = split_project.video_timeline_with_revision(store, media, name)
+            anchor = name
+        else:
+            project = timeline_service.load_existing(store, name or "", media)
+            anchor = preview_range.anchor_of_project(name or "")
+        plan = preview_range.plan_range(
+            project, media, anchor, *seconds, name=name or "", height=height, preset=preset, fit=fit, source=source
+        )
+        result = preview_range.render_range(media, plan)
+    except (*_EXPECTED_ERRORS, MediaOutsideRootError) as exc:
+        raise _fail(exc)
+    typer.echo(json.dumps(result, indent=2))
 
 
 def render_queue_cmd(
@@ -830,8 +1026,13 @@ def export_cmd(
     output_format: str | None = typer.Option(
         None, "--format", help="segments without render options: force a container/codec (re-encodes)."
     ),
+    manifest: bool = typer.Option(False, "--manifest/--no-manifest", help="segments: also write manifest.json."),
     size: str | None = typer.Option(None, "--size", help="Frame size WxH (renders)."),
-    preset: str | None = typer.Option(None, "--preset", help="Export preset; highlights default to vertical-1080."),
+    preset: str | None = typer.Option(
+        None,
+        "--preset",
+        help="Export preset; highlights default to vertical-1080. A project canvas is the default; original ignores it (segments: stream copy).",
+    ),
     fit: str | None = typer.Option(None, "--fit", help="letterbox or crop; highlights default to crop."),
     captions: str | None = typer.Option(
         None, "--captions", help="Caption style (or off); highlights default to shorts when a transcript exists."
@@ -880,6 +1081,7 @@ def export_cmd(
             overwrite=overwrite,
             precise=precise,
             output_format=output_format,
+            manifest=manifest,
             options=export_modes.RenderOptions(width=width, height=height, preset=preset, fit=fit, captions=captions),
         )
         status = {**_wait_and_report(jobs, status, as_json), "mode": mode}
@@ -905,12 +1107,18 @@ def register(app: typer.Typer) -> None:
         ("move-track", move_track_cmd),
         ("place", place_cmd),
         ("set", set_cmd),
+        ("set-canvas", set_canvas_cmd),
+        ("chapters", chapters_cmd),
+        ("undo", undo_cmd),
+        ("redo", redo_cmd),
         ("crop", crop_cmd),
         ("add-text", add_text_cmd),
         ("set-text", set_text_cmd),
         ("assets", assets_cmd),
         ("migrate", migrate_cmd),
         ("render", render_cmd),
+        ("preview-frame", preview_frame_cmd),
+        ("preview-range", preview_range_cmd),
         ("render-queue", render_queue_cmd),
         ("export", export_cmd),
     ):

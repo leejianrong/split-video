@@ -619,6 +619,32 @@
         "title": "BrowseResponse",
         "type": "object"
       },
+      "CanvasOut": {
+        "properties": {
+          "needs_reframe": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Needs Reframe",
+            "type": "array"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ratio",
+          "preset",
+          "needs_reframe"
+        ],
+        "title": "CanvasOut",
+        "type": "object"
+      },
       "CaptionRange": {
         "properties": {
           "end": {
@@ -762,6 +788,168 @@
         "title": "CaptionStylesOut",
         "type": "object"
       },
+      "ChapterExportOut": {
+        "properties": {
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/ChapterLineOut"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ChapterProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "text",
+          "duration",
+          "chapters",
+          "problems",
+          "dropped"
+        ],
+        "title": "ChapterExportOut",
+        "type": "object"
+      },
+      "ChapterLineOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "timestamp",
+          "title",
+          "duration"
+        ],
+        "title": "ChapterLineOut",
+        "type": "object"
+      },
+      "ChapterOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "asset",
+          "at",
+          "start",
+          "status"
+        ],
+        "title": "ChapterOut",
+        "type": "object"
+      },
+      "ChapterProblemOut": {
+        "properties": {
+          "chapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "chapter"
+        ],
+        "title": "ChapterProblemOut",
+        "type": "object"
+      },
       "ClassificationRegionOut": {
         "properties": {
           "bucket": {
@@ -850,6 +1038,302 @@
         "title": "ClassificationResponse",
         "type": "object"
       },
+      "CleanupCandidateOut": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "context_after": {
+            "title": "Context After",
+            "type": "string"
+          },
+          "context_before": {
+            "title": "Context Before",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "first_word": {
+            "title": "First Word",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_word": {
+            "title": "Last Word",
+            "type": "integer"
+          },
+          "pause_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause After"
+          },
+          "pause_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Before"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "first_word",
+          "last_word",
+          "start",
+          "end",
+          "confidence",
+          "reason",
+          "context_before",
+          "context_after",
+          "pause_before",
+          "pause_after"
+        ],
+        "title": "CleanupCandidateOut",
+        "type": "object"
+      },
+      "CleanupCandidatesOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "asset",
+          "count",
+          "counts",
+          "candidates",
+          "settings",
+          "notes"
+        ],
+        "title": "CleanupCandidatesOut",
+        "type": "object"
+      },
+      "CleanupRequest": {
+        "properties": {
+          "asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset"
+          },
+          "pad": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pad"
+          },
+          "selection": {
+            "description": "The candidates to remove, as returned by cleanup-candidates (first_word and last_word are used) or plain {start, end} source-second spans.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Selection",
+            "type": "array"
+          },
+          "silences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SilenceSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Also cut silences (settings as for the cut_silences op; {} takes the defaults)."
+          },
+          "track": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track"
+          }
+        },
+        "title": "CleanupRequest",
+        "type": "object"
+      },
+      "CleanupResultOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "applied": {
+            "title": "Applied",
+            "type": "integer"
+          },
+          "cleanup": {
+            "additionalProperties": true,
+            "title": "Cleanup",
+            "type": "object"
+          },
+          "clips": {
+            "title": "Clips",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta"
+          },
+          "ops": {
+            "title": "Ops",
+            "type": "integer"
+          },
+          "ops_hash": {
+            "title": "Ops Hash",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/OpResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "timeline": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeline"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTrackOut"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssueOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "revision",
+          "action",
+          "dry_run",
+          "applied",
+          "ops",
+          "clips",
+          "duration",
+          "tracks",
+          "results",
+          "warnings",
+          "ops_hash",
+          "cleanup"
+        ],
+        "title": "CleanupResultOut",
+        "type": "object"
+      },
       "ClipOut": {
         "properties": {
           "asset": {
@@ -886,6 +1370,11 @@
             "title": "End",
             "type": "number"
           },
+          "fit": {
+            "default": "default",
+            "title": "Fit",
+            "type": "string"
+          },
           "font_size": {
             "title": "Font Size",
             "type": "number"
@@ -906,6 +1395,10 @@
             "default": true,
             "title": "Included",
             "type": "boolean"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
           },
           "kind": {
             "title": "Kind",
@@ -988,6 +1481,7 @@
           }
         },
         "required": [
+          "index",
           "id",
           "asset",
           "source",
@@ -1014,6 +1508,236 @@
           "color"
         ],
         "title": "ClipOut",
+        "type": "object"
+      },
+      "CondensedPlanIn": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision"
+          },
+          "dead_mode": {
+            "default": "cut",
+            "title": "Dead Mode",
+            "type": "string"
+          },
+          "dead_preset": {
+            "default": "default",
+            "title": "Dead Preset",
+            "type": "string"
+          },
+          "dead_stretches": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SpanIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead Stretches"
+          },
+          "keep": {
+            "items": {
+              "$ref": "#/components/schemas/SpanIn"
+            },
+            "minItems": 1,
+            "title": "Keep",
+            "type": "array"
+          },
+          "mode": {
+            "default": "create",
+            "title": "Mode",
+            "type": "string"
+          },
+          "order": {
+            "default": "source",
+            "title": "Order",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "replace_unconditionally": {
+            "default": false,
+            "title": "Replace Unconditionally",
+            "type": "boolean"
+          },
+          "target_seconds": {
+            "title": "Target Seconds",
+            "type": "number"
+          },
+          "tolerance_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance Seconds"
+          }
+        },
+        "required": [
+          "project",
+          "keep",
+          "target_seconds"
+        ],
+        "title": "CondensedPlanIn",
+        "type": "object"
+      },
+      "CondensedPlanOut": {
+        "description": "`condensed_plan.build_condensed_plan` (version 1); documented in docs/edit-plan.md.",
+        "properties": {
+          "applied": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied"
+          },
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "dead_stretches": {
+            "additionalProperties": true,
+            "title": "Dead Stretches",
+            "type": "object"
+          },
+          "dropped": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "order": {
+            "title": "Order",
+            "type": "string"
+          },
+          "plan": {
+            "additionalProperties": true,
+            "title": "Plan",
+            "type": "object"
+          },
+          "plan_check": {
+            "additionalProperties": true,
+            "title": "Plan Check",
+            "type": "object"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "spans": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "target": {
+            "additionalProperties": true,
+            "title": "Target",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "project",
+          "dry_run",
+          "order",
+          "target",
+          "totals",
+          "spans",
+          "dropped",
+          "dead_stretches",
+          "warnings",
+          "plan",
+          "plan_check",
+          "applied"
+        ],
+        "title": "CondensedPlanOut",
+        "type": "object"
+      },
+      "CornerEvidence": {
+        "properties": {
+          "box": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corner": {
+            "title": "Corner",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "corner",
+          "score"
+        ],
+        "title": "CornerEvidence",
         "type": "object"
       },
       "CoveredOut": {
@@ -1076,6 +1800,163 @@
         "title": "CropBox",
         "type": "object"
       },
+      "DeadSignalsOut": {
+        "properties": {
+          "activity_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Max"
+          },
+          "activity_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Mean"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "word_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Count"
+          },
+          "words_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Per Minute"
+          }
+        },
+        "required": [
+          "words_per_minute",
+          "word_count",
+          "activity_mean",
+          "activity_max",
+          "silence_share"
+        ],
+        "title": "DeadSignalsOut",
+        "type": "object"
+      },
+      "DeadSpanOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/DeadSignalsOut"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "duration",
+          "reason",
+          "signals"
+        ],
+        "title": "DeadSpanOut",
+        "type": "object"
+      },
+      "DeadStretchesOut": {
+        "description": "`dead_stretches.find_dead_stretches` (version 1); documented in docs/analysis.md.",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/DeadSpanOut"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "preset",
+          "params",
+          "signals",
+          "spans",
+          "total_seconds",
+          "notes"
+        ],
+        "title": "DeadStretchesOut",
+        "type": "object"
+      },
       "DetectRequest": {
         "properties": {
           "silence_threshold": {
@@ -1103,6 +1984,94 @@
           "silences"
         ],
         "title": "DetectResponse",
+        "type": "object"
+      },
+      "DigestChunkOut": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "key_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          },
+          "words_per_minute": {
+            "title": "Words Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "words",
+          "words_per_minute",
+          "silence_share",
+          "activity",
+          "text",
+          "key_terms"
+        ],
+        "title": "DigestChunkOut",
+        "type": "object"
+      },
+      "DigestSignalsOut": {
+        "properties": {
+          "activity": {
+            "title": "Activity",
+            "type": "boolean"
+          },
+          "silence": {
+            "title": "Silence",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "silence",
+          "activity"
+        ],
+        "title": "DigestSignalsOut",
         "type": "object"
       },
       "EvidenceOut": {
@@ -1163,13 +2132,21 @@
         "title": "EvidenceOut",
         "type": "object"
       },
-      "ExportSegmentIn": {
+      "ExportRequest": {
+        "description": "`POST /compose/export`: one export operation with a mode. The render options are those of a single render\n(`RenderRequest`); `output` applies to mode timeline.",
         "properties": {
-          "end": {
-            "title": "End",
-            "type": "number"
+          "caption_font_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption Font Size"
           },
-          "name": {
+          "caption_highlight_color": {
             "anyOf": [
               {
                 "type": "string"
@@ -1178,40 +2155,9 @@
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Caption Highlight Color"
           },
-          "start": {
-            "title": "Start",
-            "type": "number"
-          }
-        },
-        "required": [
-          "start",
-          "end"
-        ],
-        "title": "ExportSegmentIn",
-        "type": "object"
-      },
-      "ExportStartResponse": {
-        "properties": {
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id"
-        ],
-        "title": "ExportStartResponse",
-        "type": "object"
-      },
-      "ExportStatusResponse": {
-        "properties": {
-          "completed": {
-            "title": "Completed",
-            "type": "integer"
-          },
-          "current_file": {
+          "caption_position": {
             "anyOf": [
               {
                 "type": "string"
@@ -1220,24 +2166,23 @@
                 "type": "null"
               }
             ],
-            "title": "Current File"
+            "title": "Caption Position"
           },
-          "error": {
+          "caption_range": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/CaptionRange"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Error"
+            ]
           },
-          "files": {
+          "caption_tracks": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "integer"
                 },
                 "type": "array"
               },
@@ -1245,9 +2190,23 @@
                 "type": "null"
               }
             ],
-            "title": "Files"
+            "title": "Caption Tracks"
           },
-          "manifest_path": {
+          "captions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captions"
+          },
+          "fit": {
             "anyOf": [
               {
                 "type": "string"
@@ -1256,7 +2215,52 @@
                 "type": "null"
               }
             ],
-            "title": "Manifest Path"
+            "title": "Fit"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "manifest": {
+            "default": false,
+            "title": "Manifest",
+            "type": "boolean"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "only": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
           },
           "output_dir": {
             "anyOf": [
@@ -1269,21 +2273,90 @@
             ],
             "title": "Output Dir"
           },
-          "status": {
-            "title": "Status",
-            "type": "string"
+          "output_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Format"
           },
-          "total": {
-            "title": "Total",
-            "type": "integer"
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "precise": {
+            "default": false,
+            "title": "Precise",
+            "type": "boolean"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "timelines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timelines"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
-          "status",
-          "completed",
-          "total"
+          "mode"
         ],
-        "title": "ExportStatusResponse",
+        "title": "ExportRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1350,6 +2423,46 @@
           "notes"
         ],
         "title": "HighlightsOut",
+        "type": "object"
+      },
+      "HistoryOut": {
+        "properties": {
+          "can_redo": {
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "title": "Can Undo",
+            "type": "boolean"
+          },
+          "redo_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redo Label"
+          },
+          "undo_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Label"
+          }
+        },
+        "required": [
+          "can_undo",
+          "can_redo"
+        ],
+        "title": "HistoryOut",
         "type": "object"
       },
       "JobListOut": {
@@ -2522,6 +3635,77 @@
         "title": "OpsResultOut",
         "type": "object"
       },
+      "OverlayRegionOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "corner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corner"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/RegionEvidence"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "next": {
+            "title": "Next",
+            "type": "string"
+          },
+          "overlay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "screen_region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset",
+          "found",
+          "confidence",
+          "evidence",
+          "times",
+          "next"
+        ],
+        "title": "OverlayRegionOut",
+        "type": "object"
+      },
       "PlaceRequest": {
         "properties": {
           "start": {
@@ -2911,6 +4095,17 @@
             "title": "Label",
             "type": "string"
           },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2918,6 +4113,20 @@
           "pix_fmt": {
             "title": "Pix Fmt",
             "type": "string"
+          },
+          "safe_area": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safe Area"
           },
           "video_codec": {
             "title": "Video Codec",
@@ -2981,6 +4190,102 @@
         "title": "PresetsOut",
         "type": "object"
       },
+      "PreviewRangeRequest": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "source": {
+            "default": "auto",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PreviewRangeRequest",
+        "type": "object"
+      },
+      "PreviewRangeStartOut": {
+        "properties": {
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "cached",
+          "key",
+          "revision"
+        ],
+        "title": "PreviewRangeStartOut",
+        "type": "object"
+      },
       "ProjectListOut": {
         "properties": {
           "projects": {
@@ -2999,9 +4304,30 @@
       },
       "ProjectOut": {
         "properties": {
+          "canvas": {
+            "$ref": "#/components/schemas/CanvasOut"
+          },
+          "chapters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
           "duration": {
             "title": "Duration",
             "type": "number"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -3023,6 +4349,7 @@
         "required": [
           "name",
           "duration",
+          "canvas",
           "tracks"
         ],
         "title": "ProjectOut",
@@ -3128,6 +4455,17 @@
                 "type": "null"
               }
             ]
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit"
           },
           "gain": {
             "anyOf": [
@@ -3323,6 +4661,63 @@
           "probability"
         ],
         "title": "RangeWordOut",
+        "type": "object"
+      },
+      "RegionBox": {
+        "properties": {
+          "h": {
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "RegionBox",
+        "type": "object"
+      },
+      "RegionEvidence": {
+        "properties": {
+          "analysis_size": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Analysis Size",
+            "type": "array"
+          },
+          "corners": {
+            "items": {
+              "$ref": "#/components/schemas/CornerEvidence"
+            },
+            "title": "Corners",
+            "type": "array"
+          },
+          "frames": {
+            "title": "Frames",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "corners",
+          "frames",
+          "analysis_size"
+        ],
+        "title": "RegionEvidence",
         "type": "object"
       },
       "RegisterAssetRequest": {
@@ -3962,6 +5357,21 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           },
           "width": {
             "anyOf": [
@@ -4648,6 +6058,227 @@
         "title": "SearchRangeOut",
         "type": "object"
       },
+      "SectionOut": {
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "key_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "score_parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Score Parts",
+            "type": "object"
+          },
+          "screen_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Screen Terms",
+            "type": "array"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/SectionSignalsOut"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "starts_because": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Starts Because",
+            "type": "array"
+          },
+          "title_hint": {
+            "title": "Title Hint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "duration",
+          "rank",
+          "score",
+          "score_parts",
+          "title_hint",
+          "key_terms",
+          "screen_terms",
+          "opening",
+          "starts_because",
+          "signals"
+        ],
+        "title": "SectionOut",
+        "type": "object"
+      },
+      "SectionSignalsOut": {
+        "properties": {
+          "activity_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Max"
+          },
+          "activity_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Mean"
+          },
+          "dead_share": {
+            "title": "Dead Share",
+            "type": "number"
+          },
+          "scene_cuts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Cuts"
+          },
+          "silence_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Share"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words"
+          },
+          "words_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Per Minute"
+          }
+        },
+        "required": [
+          "words",
+          "words_per_minute",
+          "activity_mean",
+          "activity_max",
+          "silence_share",
+          "dead_share",
+          "scene_cuts"
+        ],
+        "title": "SectionSignalsOut",
+        "type": "object"
+      },
+      "SectionsOut": {
+        "description": "`sections.find_sections` (version 1); documented in docs/analysis.md.",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "params",
+          "signals",
+          "sections",
+          "total_seconds",
+          "notes"
+        ],
+        "title": "SectionsOut",
+        "type": "object"
+      },
       "SegmentOut": {
         "properties": {
           "color": {
@@ -4847,6 +6478,53 @@
           "truncated"
         ],
         "title": "SilenceOut",
+        "type": "object"
+      },
+      "SilenceSettings": {
+        "properties": {
+          "keep": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          },
+          "min_silence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Silence"
+          }
+        },
+        "title": "SilenceSettings",
+        "type": "object"
+      },
+      "SpanIn": {
+        "additionalProperties": true,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "SpanIn",
         "type": "object"
       },
       "SpanOut": {
@@ -5233,6 +6911,10 @@
             "title": "Id",
             "type": "string"
           },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -5253,6 +6935,7 @@
           }
         },
         "required": [
+          "index",
           "id",
           "kind",
           "magnetic",
@@ -5280,9 +6963,29 @@
             "title": "Language"
           },
           "model": {
-            "default": "base.en",
-            "title": "Model",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary"
           }
         },
         "title": "TranscribeRequest",
@@ -5299,6 +7002,81 @@
           "job_id"
         ],
         "title": "TranscribeStartResponse",
+        "type": "object"
+      },
+      "TranscriptDigestOut": {
+        "description": "One page of the transcript digest (`transcript_digest.transcript_digest`).",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "chunk_seconds": {
+            "title": "Chunk Seconds",
+            "type": "number"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/DigestChunkOut"
+            },
+            "title": "Chunks",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeBoundsOut"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/DigestSignalsOut"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          },
+          "total_words": {
+            "title": "Total Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset",
+          "duration",
+          "chunk_seconds",
+          "range",
+          "total_chunks",
+          "total_words",
+          "signals",
+          "count",
+          "chunks",
+          "next_cursor",
+          "notices"
+        ],
+        "title": "TranscriptDigestOut",
         "type": "object"
       },
       "TranscriptOut": {
@@ -5338,6 +7116,14 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "vocabulary": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Vocabulary",
+            "type": "array"
           }
         },
         "required": [
@@ -5803,6 +7589,23 @@
         "title": "VisualSearchOut",
         "type": "object"
       },
+      "WaveformPreparingOut": {
+        "properties": {
+          "detail": {
+            "default": "no waveform yet: POST this path to make one",
+            "title": "Detail",
+            "type": "string"
+          },
+          "status": {
+            "const": "preparing",
+            "default": "preparing",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "WaveformPreparingOut",
+        "type": "object"
+      },
       "WaveformResponse": {
         "properties": {
           "buckets": {
@@ -5898,270 +7701,6 @@
           "word"
         ],
         "title": "WordOut",
-        "type": "object"
-      },
-      "split_video__editor__compose__ExportRequest": {
-        "description": "`POST /compose/export`: one export operation with a mode. The render options are those of a single render\n(`RenderRequest`); `output` applies to mode timeline.",
-        "properties": {
-          "caption_font_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Font Size"
-          },
-          "caption_highlight_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Highlight Color"
-          },
-          "caption_position": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Position"
-          },
-          "caption_range": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CaptionRange"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "caption_tracks": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Tracks"
-          },
-          "captions": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Captions"
-          },
-          "fit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fit"
-          },
-          "height": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Height"
-          },
-          "mode": {
-            "title": "Mode",
-            "type": "string"
-          },
-          "only": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Only"
-          },
-          "output": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output"
-          },
-          "output_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Dir"
-          },
-          "output_format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Format"
-          },
-          "overwrite": {
-            "default": false,
-            "title": "Overwrite",
-            "type": "boolean"
-          },
-          "precise": {
-            "default": false,
-            "title": "Precise",
-            "type": "boolean"
-          },
-          "preset": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preset"
-          },
-          "project": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Project"
-          },
-          "timelines": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timelines"
-          },
-          "video": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Video"
-          },
-          "width": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Width"
-          }
-        },
-        "required": [
-          "mode"
-        ],
-        "title": "ExportRequest",
-        "type": "object"
-      },
-      "split_video__editor__schemas__ExportRequest": {
-        "properties": {
-          "manifest": {
-            "default": true,
-            "title": "Manifest",
-            "type": "boolean"
-          },
-          "output_format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Format"
-          },
-          "overwrite": {
-            "default": false,
-            "title": "Overwrite",
-            "type": "boolean"
-          },
-          "precise": {
-            "default": false,
-            "title": "Precise",
-            "type": "boolean"
-          },
-          "segments": {
-            "items": {
-              "$ref": "#/components/schemas/ExportSegmentIn"
-            },
-            "title": "Segments",
-            "type": "array"
-          }
-        },
-        "required": [
-          "segments"
-        ],
-        "title": "ExportRequest",
         "type": "object"
       }
     },
@@ -6757,6 +8296,114 @@
         "summary": "What Is Happening"
       }
     },
+    "/api/v1/assets/{asset_id}/condensed-plan": {
+      "post": {
+        "description": "Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the\nrecording's dead stretches out of them (`dead_mode` \"cut\", the default, or \"keep\"; `dead_stretches` replaces\nthe lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.\nOver or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to\nkeep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision.",
+        "operationId": "post_condensed_plan_api_v1_assets__asset_id__condensed_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CondensedPlanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CondensedPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Post Condensed Plan"
+      }
+    },
     "/api/v1/assets/{asset_id}/contact-sheet": {
       "get": {
         "description": "One image: `count` (1..64, default 12) frames evenly spread over `[start, end)` seconds (the centre\nof each equal sub-interval; `end` defaults to the asset's end), in a grid of `columns` (default\nnear-square, wider than tall) tiles `tile_width` px wide, each stamped with its time. Row-major; the\n`X-Sheet-Times` header lists the times.",
@@ -7058,6 +8705,166 @@
           }
         },
         "summary": "Get Contact Sheet Info"
+      }
+    },
+    "/api/v1/assets/{asset_id}/dead-stretches": {
+      "get": {
+        "description": "Spans where speech is sparse (at most `max_words_per_minute`) and screen activity is low (mean at most\n`max_activity`, 0 to 1) for at least `min_seconds`, each with the signals it was judged on. `preset` is default,\nstream or lecture and sets the three thresholds unless given. Without a transcript only the screen is judged\nand without scene data only speech (see `notes`). Reads stored signals only. 404 for an unknown asset; 422 for\nbad parameters; 409 when neither signal is stored.",
+        "operationId": "get_dead_stretches_api_v1_assets__asset_id__dead_stretches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_words_per_minute",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Words Per Minute"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_activity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Activity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeadStretchesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Dead Stretches"
       }
     },
     "/api/v1/assets/{asset_id}/frame": {
@@ -7981,6 +9788,118 @@
           }
         },
         "summary": "Search Ocr"
+      }
+    },
+    "/api/v1/assets/{asset_id}/overlay-region": {
+      "get": {
+        "description": "Propose the box of a baked-in overlay (webcam) and the recording without it, as crops (fractions of\nthe frame). `found: false` is a normal answer; confirm a proposal with the asset's frame first.",
+        "operationId": "overlay_region_api_v1_assets__asset_id__overlay_region_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "samples",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "title": "Samples",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayRegionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Overlay Region"
       }
     },
     "/api/v1/assets/{asset_id}/proxy": {
@@ -8939,6 +10858,176 @@
         "summary": "Search Visual"
       }
     },
+    "/api/v1/assets/{asset_id}/sections": {
+      "get": {
+        "description": "Minutes-long sections of the recording (about `target_seconds` each, default 300; never under `min_seconds` 120\nor over `max_seconds` 600), cut where the topic, the on-screen text or\nthe scene activity changes and never through a dead stretch, each with the signals it was judged on and a\n`score` that ranks how worth keeping it is. Reads stored signals only: without a transcript, on-screen text or\nscene data those are not judged (see `notes`). 404 for an unknown asset; 422 for bad parameters; 409 when none of\nthe three is stored.",
+        "operationId": "get_sections_api_v1_assets__asset_id__sections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "context_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Context Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_strength",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Strength"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dead_stretches",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dead Stretches",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dead_preset",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "title": "Dead Preset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Sections"
+      }
+    },
     "/api/v1/assets/{asset_id}/split": {
       "post": {
         "description": "Queue splitting the asset's recording at its silences and saving the segments as its project (a `split`\njob, result `{video, segments, revision, labels}`). 404 for an unknown asset, 422 for an asset without audio.",
@@ -9571,6 +11660,377 @@
         "summary": "Get Transcript"
       }
     },
+    "/api/v1/assets/{asset_id}/transcript/cleanup-candidates": {
+      "get": {
+        "description": "Filler words (um, uh, er, ah, hmm; `you know` and `like` only when set off by punctuation or pauses),\nrepeated words and false starts in the asset's stored transcript, each with its kind, text, source start and\nend, `first_word` / `last_word`, a confidence and the words around it. Words under `min_probability` are\nnever flagged. Whisper often drops fillers when it transcribes; `notes` says so when none are found. 404\nwithout a transcript, 422 for a bad setting.",
+        "operationId": "cleanup_candidates_api_v1_assets__asset_id__transcript_cleanup_candidates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replace the default hesitation list (repeat the key).",
+            "in": "query",
+            "name": "fillers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Replace the default hesitation list (repeat the key).",
+              "title": "Fillers"
+            }
+          },
+          {
+            "description": "Replace the contextual fillers (you know, like).",
+            "in": "query",
+            "name": "contextual",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Replace the contextual fillers (you know, like).",
+              "title": "Contextual"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_probability",
+            "required": false,
+            "schema": {
+              "default": 0.35,
+              "title": "Min Probability",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_confidence",
+            "required": false,
+            "schema": {
+              "default": 0.5,
+              "title": "Min Confidence",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pause",
+            "required": false,
+            "schema": {
+              "default": 0.25,
+              "title": "Pause",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "restart_pause",
+            "required": false,
+            "schema": {
+              "default": 0.4,
+              "title": "Restart Pause",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Only these kinds: filler, repeat, false_start.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these kinds: filler, repeat, false_start.",
+              "title": "Kinds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupCandidatesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Cleanup Candidates"
+      }
+    },
+    "/api/v1/assets/{asset_id}/transcript/digest": {
+      "get": {
+        "description": "A bounded digest of the whole transcript: fixed windows (`chunk_seconds`, default 60, 10 to 3600) each\nwith `start`, `end`, `words`, `words_per_minute`, `silence_share` and `activity` (null when that signal was\nnever computed), the first `text_chars` characters said (default 160) and `key_terms`. At most `limit`\nchunks per page (default 60, at most 200, and about 28 KB) and a `next_cursor` to pass back until it is null;\nread a chunk in full with `GET /assets/{id}/transcript?start=&end=&limit=`. 404 without a transcript; 422 for\na bad span, chunk size, limit or cursor.",
+        "operationId": "digest_transcript_api_v1_assets__asset_id__transcript_digest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chunk_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chunk Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "text_chars",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text Chars"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptDigestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Digest Transcript"
+      }
+    },
     "/api/v1/assets/{asset_id}/transcript/search": {
       "get": {
         "description": "Where the phrase `q` is said: case-insensitive whole-word match, punctuation ignored, across segment\nboundaries. Hits in time order with `time`, `end`, `text`, `context_before` / `context_after` (`context`\nwords each, default 8, at most 50), `segment` and `word` indices; `limit` per page (default 20, at most\n200) and a `next_cursor`. `start` / `end` keep hits whose first word overlaps that span. 404 without a\ntranscript; 422 for an empty or over-long query (500 characters), a bad span, limit or cursor.",
@@ -9742,7 +12202,7 @@
     },
     "/api/v1/assets/{asset_id}/waveform": {
       "get": {
-        "description": "The stored waveform of the asset: peaks and the loudness curve (see the module description). Never\ndecodes audio. 404 until a `waveform` job has run (or after the file changed), and for an asset without audio.",
+        "description": "The stored waveform of the asset: peaks and the loudness curve (see the module description). Never\ndecodes audio. 202 `preparing` until a `waveform` job has run (or after the file changed); 404 for an asset without audio.",
         "operationId": "get_waveform_api_v1_assets__asset_id__waveform_get",
         "parameters": [
           {
@@ -9765,6 +12225,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaveformPreparingOut"
+                }
+              }
+            },
+            "description": "No waveform stored yet."
           },
           "401": {
             "content": {
@@ -10157,7 +12627,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/split_video__editor__compose__ExportRequest"
+                "$ref": "#/components/schemas/ExportRequest"
               }
             }
           },
@@ -10399,6 +12869,210 @@
           }
         },
         "summary": "Get Project"
+      }
+    },
+    "/api/v1/compose/projects/{name}/chapters/export": {
+      "get": {
+        "description": "The chapters as a paste-ready YouTube list, checked against YouTube's rules (see `chapters.export`).",
+        "operationId": "export_chapters_api_v1_compose_projects__name__chapters_export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "intro_title",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intro Title"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChapterExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Export Chapters"
+      }
+    },
+    "/api/v1/compose/projects/{name}/cleanup": {
+      "post": {
+        "description": "Apply a reviewed cleanup as ONE edit: the kept `selection` is cut with `cut_words`, then the silences with\n`cut_silences` (when `silences` is given), all or none, one revision and one undo step. With `dry_run=true`\nnothing is written and `cleanup` says what would go and how many seconds it saves. 422 carries the ops\nreport, 409 a stale `If-Match` revision.",
+        "operationId": "apply_cleanup_api_v1_compose_projects__name__cleanup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsInvalidOut"
+                }
+              }
+            },
+            "description": "The batch has problems; they are in `errors`. Nothing was written."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Apply Cleanup"
       }
     },
     "/api/v1/compose/projects/{name}/clips": {
@@ -11310,7 +13984,7 @@
     },
     "/api/v1/compose/projects/{name}/ops": {
       "post": {
-        "description": "Apply a batch of timeline edits (add_clip, trim_clip, move_clip, remove_clip, set_transition,\nset_clip_properties, add_text_clip, set_text_properties, add_track, remove_track, move_track, place_clip) to the\nexisting project `name`, atomically: every op or none, saved once. Clips and tracks are addressed by id; a\ncreating op may be given an `id` that later ops in the batch use. The body is validated against\n`GET /api/v1/schemas/edit-ops` (strict). With `dry_run=true` nothing is written and the result carries the\nresulting project as `timeline`. The first op the project refuses stops the batch; `continue_on_error: true`\nin the body (dry run only) collects every independent problem. 422 carries the report, 409 a stale\nrevision (`If-Match`).",
+        "description": "Apply a batch of timeline edits (add_clip, trim_clip, split_clip, move_clip, remove_clip, set_transition,\nset_clip_properties, add_text_clip, set_text_properties, add_track, remove_track, move_track, place_clip) to the\nexisting project `name`, atomically: every op or none, saved once. Clips and tracks are addressed by id; a\ncreating op may be given an `id` that later ops in the batch use. The body is validated against\n`GET /api/v1/schemas/edit-ops` (strict). With `dry_run=true` nothing is written and the result carries the\nresulting project as `timeline`. The first op the project refuses stops the batch; `continue_on_error: true`\nin the body (dry run only) collects every independent problem. 422 carries the report, 409 a stale\nrevision (`If-Match`).",
         "operationId": "apply_ops_api_v1_compose_projects__name__ops_post",
         "parameters": [
           {
@@ -11544,6 +14218,452 @@
           }
         },
         "summary": "Apply Plan"
+      }
+    },
+    "/api/v1/compose/projects/{name}/preview-frame": {
+      "get": {
+        "description": "The edited result at `time` seconds as a JPEG (default) or PNG, `width` pixels wide (default 640, never\nabove the export's; height follows the export's aspect ratio). Main track, overlays, titles, colour and\ncrop are drawn by the export's own filter graph; captions and sound are not. `preset` and `fit` are the\nexport's, so a vertical preset previews the vertical frame. `source=auto` reads proxies where they exist\n(a frame within 1/15 s of the time), `original` reads the files like the export.",
+        "operationId": "get_preview_frame_api_v1_compose_projects__name__preview_frame_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "time",
+            "required": true,
+            "schema": {
+              "title": "Time",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Width"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "jpeg",
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quality",
+            "required": false,
+            "schema": {
+              "default": 85,
+              "title": "Quality",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "auto",
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The encoded image."
+          },
+          "304": {
+            "description": "The timeline and request are those of the `If-None-Match` ETag."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Preview Frame"
+      }
+    },
+    "/api/v1/compose/projects/{name}/preview-range": {
+      "post": {
+        "description": "Queue a low-resolution mp4 of the timeline from `start` to `end` seconds (at most 30 s), drawn by the\nexport's own filter graph with all audio mixed (no captions), cached by project revision: asking again for\nthe same range before an edit returns the chunk at once (`cached`). Fetch the finished chunk with\n`GET /compose/projects/{name}/preview-range/{key}`.",
+        "operationId": "start_named_api_v1_compose_projects__name__preview_range_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A client-chosen key: a retry with it is the same job, and DELETE /preview-range-requests/{key} cancels it",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A client-chosen key: a retry with it is the same job, and DELETE /preview-range-requests/{key} cancels it",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewRangeStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Start Named"
+      }
+    },
+    "/api/v1/compose/projects/{name}/preview-range/{key}": {
+      "get": {
+        "description": "The chunk `key` as `video/mp4` with Range support, while the timeline is still at the revision it was\nrendered from; 404 after an edit or once evicted (only the 8 most recent chunks are kept).",
+        "operationId": "get_named_chunk_api_v1_compose_projects__name__preview_range__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The mp4 (H.264 and AAC)."
+          },
+          "206": {
+            "description": "The requested byte range."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Named Chunk"
+      }
+    },
+    "/api/v1/compose/projects/{name}/redo": {
+      "post": {
+        "description": "Redo the edit the last undo reverted, as a new revision. 422 `history.empty` when there is none.",
+        "operationId": "redo_api_v1_compose_projects__name__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Redo"
       }
     },
     "/api/v1/compose/projects/{name}/render": {
@@ -12068,6 +15188,104 @@
           }
         },
         "summary": "Add Text"
+      }
+    },
+    "/api/v1/compose/projects/{name}/undo": {
+      "post": {
+        "description": "Undo the latest edit (any writer's) by saving the state before it as a new revision. 422 `history.empty`\nwhen there is nothing to undo; `history` on the project says in advance.",
+        "operationId": "undo_api_v1_compose_projects__name__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Undo"
       }
     },
     "/api/v1/compose/render-queue": {
@@ -12679,226 +15897,6 @@
           }
         },
         "summary": "Event stream (SSE)"
-      }
-    },
-    "/api/v1/export": {
-      "post": {
-        "operationId": "export_api_v1_export_post",
-        "parameters": [
-          {
-            "description": "Project id: the video's path relative to the browse root.",
-            "in": "query",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "description": "Project id: the video's path relative to the browse root.",
-              "title": "Path",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/split_video__editor__schemas__ExportRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportStartResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedOut"
-                }
-              }
-            },
-            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          }
-        },
-        "summary": "Export"
-      }
-    },
-    "/api/v1/export/{job_id}": {
-      "get": {
-        "operationId": "export_status_api_v1_export__job_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportStatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedOut"
-                }
-              }
-            },
-            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          }
-        },
-        "summary": "Export Status"
-      }
-    },
-    "/api/v1/export/{job_id}/cancel": {
-      "post": {
-        "description": "Stop an export (the same as `POST /jobs/{job_id}/cancel`): files already written stay, the one in progress is removed.",
-        "operationId": "export_cancel_api_v1_export__job_id__cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportStatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedOut"
-                }
-              }
-            },
-            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorOut"
-                }
-              }
-            },
-            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
-          }
-        },
-        "summary": "Export Cancel"
       }
     },
     "/api/v1/jobs": {
@@ -13532,6 +16530,69 @@
         "summary": "List Presets"
       }
     },
+    "/api/v1/preview-range-requests/{key}": {
+      "delete": {
+        "description": "Cancel the render started by the POST that carried `Idempotency-Key: {key}`, whether or not the client\never read its job id. A key whose POST has not arrived yet cancels that POST's job when it does. 204 always.",
+        "operationId": "cancel_request_api_v1_preview_range_requests__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Cancel Request"
+      }
+    },
     "/api/v1/project": {
       "post": {
         "description": "Replace the project's segments. Send `If-Match` with the revision they were edited from;\n409 `revision_conflict` if the project changed since (the response says its current revision).",
@@ -13983,6 +17044,460 @@
         "summary": "Apply Video Ops"
       }
     },
+    "/api/v1/project/preview-frame": {
+      "get": {
+        "description": "The same picture for the video's own timeline (the project the editor has open, `GET /project/timeline`),\naddressed by the video's `path`: the answer, headers and ETag are those of\n`GET /compose/projects/{name}/preview-frame`.",
+        "operationId": "get_video_preview_frame_api_v1_project_preview_frame_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "time",
+            "required": true,
+            "schema": {
+              "title": "Time",
+              "type": "number"
+            }
+          },
+          {
+            "description": "The video's path relative to the browse root (the project id the editor opens).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The video's path relative to the browse root (the project id the editor opens).",
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Width"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "jpeg",
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quality",
+            "required": false,
+            "schema": {
+              "default": 85,
+              "title": "Quality",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "auto",
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The encoded image."
+          },
+          "304": {
+            "description": "The timeline and request are those of the `If-None-Match` ETag."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Video Preview Frame"
+      }
+    },
+    "/api/v1/project/preview-range": {
+      "post": {
+        "description": "The same chunk for the video's own timeline (the project the editor has open), addressed by the video's\n`path`: the answer is that of `POST /compose/projects/{name}/preview-range`.",
+        "operationId": "start_video_api_v1_project_preview_range_post",
+        "parameters": [
+          {
+            "description": "The video's path relative to the browse root (the project id the editor opens).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The video's path relative to the browse root (the project id the editor opens).",
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A client-chosen key: a retry with it is the same job, and DELETE /preview-range-requests/{key} cancels it",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A client-chosen key: a retry with it is the same job, and DELETE /preview-range-requests/{key} cancels it",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewRangeStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Start Video"
+      }
+    },
+    "/api/v1/project/preview-range/{key}": {
+      "get": {
+        "description": "The chunk `key` of the video's own timeline, as `GET /compose/projects/{name}/preview-range/{key}`.",
+        "operationId": "get_video_chunk_api_v1_project_preview_range__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The video's path relative to the browse root (the project id the editor opens).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The video's path relative to the browse root (the project id the editor opens).",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The mp4 (H.264 and AAC)."
+          },
+          "206": {
+            "description": "The requested byte range."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Video Chunk"
+      }
+    },
+    "/api/v1/project/redo": {
+      "post": {
+        "description": "Redo the edit the last undo reverted, as a new revision. 422 `history.empty` when there is none.",
+        "operationId": "redo_video_api_v1_project_redo_post",
+        "parameters": [
+          {
+            "description": "The video's path relative to the browse root (the project id the editor opens).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The video's path relative to the browse root (the project id the editor opens).",
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Redo Video"
+      }
+    },
     "/api/v1/project/timeline": {
       "get": {
         "description": "The video's own timeline: its tracks and clips, and the `revision` writes are based on.",
@@ -14053,6 +17568,106 @@
           }
         },
         "summary": "Get Video Timeline"
+      }
+    },
+    "/api/v1/project/undo": {
+      "post": {
+        "description": "Undo the latest edit of the video's timeline by saving the state before it as a new revision (see\n`POST /compose/projects/{name}/undo`). 422 `history.empty` when there is nothing to undo.",
+        "operationId": "undo_video_api_v1_project_undo_post",
+        "parameters": [
+          {
+            "description": "The video's path relative to the browse root (the project id the editor opens).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The video's path relative to the browse root (the project id the editor opens).",
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Undo Video"
       }
     },
     "/api/v1/schemas/edit-ops": {

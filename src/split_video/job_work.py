@@ -1,7 +1,7 @@
-"""The work functions the job queue runs: export, audio analysis, timeline render, proxies, scans, transcription, scene analysis and on-screen text.
+"""The work functions the job queue runs: audio analysis, timeline render, proxies, scans, transcription, scene analysis and on-screen text.
 
 Each `*_work` builds a `Callable[[JobContext], Any]` for `JobQueue.submit`. They are thin: the
-actual operations are `project.run_export`, `project.run_analysis` and
+actual operations are `project.run_analysis` and
 `timeline_service.run_render`, which the CLI and MCP server also call inline, so there is one
 implementation. All that is added here is wiring the operation's progress callbacks to the job's
 `JobContext` and turning its outcome into a JSON-safe result.
@@ -18,6 +18,7 @@ from split_video import (
     library,
     media_report,
     ocr,
+    preview_range,
     project,
     proxy,
     scenes,
@@ -26,7 +27,7 @@ from split_video import (
 )
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, WaveformCache
-from split_video.jobs import PROXY, JobContext, JobQueue
+from split_video.jobs import PROXY, SPLIT, JobContext, JobQueue
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
 from split_video.timeline import Project
@@ -37,50 +38,6 @@ RENDER_STEPS = 1000
 TRANSCRIBE_STEPS = 1000
 # A scene analysis reports seconds of video done; as a job it counts thousandths of the video.
 SCENE_STEPS = 1000
-
-
-def export_work(
-    media: MediaStore,
-    plan: project.ExportPlan,
-    *,
-    precise: bool,
-    output_format: str | None,
-    write_manifest_file: bool,
-    parameters: dict[str, Any],
-) -> Callable[[JobContext], dict[str, Any]]:
-    """Write the planned files. Progress counts files, the message is the file being written, and
-    the partial result `{"files": [...]}` lists what is on disk so far; the final result adds
-    `output_dir` and `manifest_path`."""
-
-    def work(ctx: JobContext) -> dict[str, Any]:
-        files: list[str] = []
-
-        def on_file_start(filename: str) -> None:
-            ctx.progress(len(files), message=filename)
-
-        def on_file_done(media_id: str) -> None:
-            files.append(media.display_path(media_id))
-            ctx.progress(len(files))
-            ctx.set_result({"files": list(files)})
-
-        _, manifest_id = project.run_export(
-            media,
-            plan,
-            precise=precise,
-            output_format=output_format,
-            write_manifest_file=write_manifest_file,
-            parameters=parameters,
-            on_file_start=on_file_start,
-            on_file_done=on_file_done,
-            cancel=ctx,
-        )
-        return {
-            "output_dir": media.display_path(plan.output_dir),
-            "manifest_path": media.display_path(manifest_id) if manifest_id is not None else None,
-            "files": files,
-        }
-
-    return work
 
 
 def analysis_summary(cache: ClassificationCache) -> dict[str, Any]:
@@ -146,6 +103,15 @@ def split_work(
         )
 
     return work
+
+
+def submit_split(jobs: JobQueue, media: MediaStore, store: ProjectStore, source: str, **options: Any) -> str:
+    """Queue `split_work` as a `split` job and return its id: the one submission the HTTP route, the CLI and MCP share.
+    A recording without audio is refused up front (`ProjectError`), not as a failed job. `owner` is the job's owner."""
+    if not media.probe(source).has_audio:
+        raise project.ProjectError(project.AUDIO_MISSING)
+    owner = options.pop("owner", None)
+    return jobs.submit(SPLIT, split_work(media, store, source, **options), label=source, owner=owner)
 
 
 def report_prepare_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], dict[str, Any]]:
@@ -223,8 +189,9 @@ def transcribe_work(
     media: MediaStore,
     asset_id: str,
     *,
-    model: str = transcribe.DEFAULT_MODEL,
+    model: str | None = None,
     language: str | None = None,
+    vocabulary: list[str] | None = None,
     force: bool = False,
 ) -> Callable[[JobContext], dict[str, Any]]:
     """Transcribe the asset (`transcribe.transcribe`). Progress counts thousandths of the audio; the result is the
@@ -237,7 +204,14 @@ def transcribe_work(
 
         ctx.progress(0, TRANSCRIBE_STEPS)
         return transcribe.transcribe(
-            media, asset_id, model=model, language=language, force=force, on_progress=on_progress, cancel=ctx
+            media,
+            asset_id,
+            model=model,
+            language=language,
+            vocabulary=vocabulary,
+            force=force,
+            on_progress=on_progress,
+            cancel=ctx,
         )
 
     return work
@@ -319,5 +293,20 @@ def library_scan_work(
                 if a.has_video
             ]
         return result
+
+    return work
+
+
+def preview_range_work(media: MediaStore, plan: preview_range.RangePlan) -> Callable[[JobContext], dict[str, Any]]:
+    """Render the preview chunk `plan` (`preview_range.render_range`; a chunk that is already cached just
+    answers). Progress is `RENDER_STEPS` thousandths of the chunk; the result is the chunk's description
+    `{project, revision, key, media, path, mime, start, end, duration, width, height, fps, source, bytes, cached}`.
+    A cancelled job leaves no file."""
+
+    def work(ctx: JobContext) -> dict[str, Any]:
+        def on_progress(fraction: float) -> None:
+            ctx.progress(round(fraction * RENDER_STEPS), RENDER_STEPS)
+
+        return preview_range.render_range(media, plan, on_progress, ctx)
 
     return work

@@ -15,6 +15,9 @@ surfaces, not the browser.)
 | `inspector.spec.ts` | Change a clip's volume (saved, survives a reload); an out-of-range value is refused and nothing is saved |
 | `export.spec.ts` | Render the timeline to a tiny 720p file from the export dialog and check it with `ffprobe`; an existing file fails with a fix |
 | `live-refresh.spec.ts` | An outside CLI edit (`apply-ops`) appears in the open editor without a reload; removing the selected clip clears the selection |
+| `preview.spec.ts` | The preview shows a still at the playhead, follows ruler clicks with few requests, and redraws (same time, new picture) when an outside edit adds a picture-in-picture and a title |
+| `playback.spec.ts` | Space plays the composite from pre-rendered chunks: the playhead keeps wall-clock pace across a chunk join with no frame gap of 200 ms or more at the swap (only the swap is asserted; the largest gap anywhere is printed, a stall of a loaded runner is not a regression; a 404 counts only for a chunk of the newest revision), the playing picture is the composite (overlay and title) with sound, a seek recovers in under 3 s, a pause cancels a queued chunk job, an edit during playback rebuffers and resumes; while a chunk renders the main track plays as a draft (or the still stays with "Preparing preview" when it cannot) and hands over with one sound within 60 s (the chunk waits behind held renders; skipped if the browser cannot decode H.264 and AAC; about 30 s) |
+| `preview-range.spec.ts` | A preview range chunk plays in a `<video>` (`canplay`, duration, seek, audio decoded), a repeat request is a cache hit, and an outside edit makes the old chunk 404 (skipped if the browser cannot decode H.264 and AAC) |
 | `a11y.spec.ts` | axe checks of the first-run page, the library, the shell on every tab, the inspector and the export dialog |
 
 Not covered: visual regression (no screenshot comparison), and the old pages at `/` and `/compose.html`.
@@ -55,7 +58,7 @@ A full run takes under a minute on 4 workers; CI runs 2 and takes a few minutes.
 
 ## In CI
 
-The `e2e` job (`.github/workflows/ci.yml`) installs ffmpeg, uv and Node, builds the frontend, restores the Chromium
+The `e2e` job (`.github/workflows/ci.yml`) installs ffmpeg (the shared `.github/actions/install-ffmpeg`, which caches the .deb files and bounds apt with retries and `timeout`; the `test` job uses it too), uv and Node, builds the frontend, restores the Chromium
 download from the cache (keyed by `package-lock.json`, so a Playwright bump refreshes it), installs the browser and its
 system libraries (`npx playwright install --with-deps chromium`), and runs `npm run e2e`. On failure it uploads the
 `e2e-report` artifact (HTML report, and per failed test the trace, screenshot and the server's log).

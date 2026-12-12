@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import replace
 
 from split_video.timeline import (
+    CANVASES,
+    CLIP_FITS,
     TRACK_KINDS,
     TRANSITIONS,
     Clip,
@@ -43,8 +46,8 @@ class RuleViolation(TimelineError):
     `in_negative`, `out_past_end`, `too_short`, `crossfade_first`, `crossfade_duration`,
     `crossfade_room`, `start_negative`, `overlap`, `magnetic_start`, `free_index`, `index_range`,
     `move_on_free`, `crossfade_free_track`, `text_target`, `not_text_clip`, `last_video_track`,
-    `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `track_locked`,
-    `main_track_hidden`."""
+    `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
+    `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -219,6 +222,97 @@ def remove_clip(project: Project, clip_id: str) -> Project:
     return _with_clips(project, track, clips)
 
 
+def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip]:
+    """Cut a clip in two at `at` (timeline seconds). The left half keeps the id, the clip's start, its crossfade in
+    and every property; the right half starts where the left ends, uses the source from where it stops, and is a
+    plain cut with no export name. Neither half may be shorter than `MIN_CLIP`, and on the main track the cut may
+    not fall inside a crossfade (the track would shift). Returns the new project and the right half."""
+    track, i = find_clip(project, clip_id)
+    clip = track.clips[i]
+    if not clip.start + MIN_CLIP <= at <= clip.end - MIN_CLIP:
+        raise RuleViolation(
+            "split_point",
+            f"the cut at {at:g}s must be inside the clip ({clip.start:g}s..{clip.end:g}s), "
+            f"at least {MIN_CLIP:g}s from each edge",
+        )
+    middle = clip.in_point + (at - clip.start)
+    right = replace(
+        clip, id=new_id(), in_point=middle, start=at, transition="cut", transition_duration=0.0, export_name=None
+    )
+    clips = list(track.clips)
+    clips[i : i + 1] = [replace(clip, out_point=middle), right]
+    new = _with_clips(project, track, clips)
+    if abs(find_track(new, track.id).end - track.end) > 1e-6:
+        raise RuleViolation("split_in_fade", f"the cut at {at:g}s falls inside a crossfade; cut before or after it")
+    return new, find_clip_in(new, right.id)
+
+
+def remove_source_ranges(
+    project: Project,
+    track_id: str,
+    asset: str,
+    ranges: list[tuple[float, float]],
+    asset_of: Callable[[Clip], str] = lambda c: c.asset,
+    make_id: Callable[[], str] = new_id,
+) -> tuple[Project, list[dict[str, float | str]], list[dict[str, float | str]]]:
+    """Cut the source seconds in `ranges` (`(lo, hi)` pairs) out of every media clip of `asset` on the magnetic track
+    `track_id`, splitting clips as needed and closing the gaps (the track is re-laid out back to back). A clip keeps
+    its id for the first piece that is left; the other pieces are new clips (plain cuts, no export name) with the
+    clip's properties. A clip wholly inside a range is removed. A leftover piece shorter than `MIN_CLIP` is dropped
+    too (the editor cannot hold it). One edit: all clips are rewritten at once.
+
+    Returns `(project, removed, dropped)`: `removed` lists `{clip, start, end}` (source seconds taken out of that clip
+    by the ranges) and `dropped` the slivers `{clip, start, end}` that went with them."""
+    track = find_track(project, track_id)
+    if not track.magnetic:
+        raise RuleViolation("cut_needs_magnetic", f"track {track.id} places clips by start time; cut on the main track")
+    cuts: list[list[float]] = []
+    for lo, hi in sorted(ranges):
+        if cuts and lo <= cuts[-1][1]:
+            cuts[-1][1] = max(cuts[-1][1], hi)
+        else:
+            cuts.append([lo, hi])
+    removed: list[dict[str, float | str]] = []
+    dropped: list[dict[str, float | str]] = []
+    clips: list[Clip] = []
+    for clip in track.clips:
+        if clip.kind != "media" or asset_of(clip) != asset:
+            clips.append(clip)
+            continue
+        pieces: list[tuple[float, float]] = []
+        cursor = clip.in_point
+        touched = False
+        for lo, hi in cuts:
+            lo, hi = max(lo, clip.in_point), min(hi, clip.out_point)
+            if hi - lo <= 1e-9:
+                continue
+            touched = True
+            removed.append({"clip": clip.id, "start": lo, "end": hi})
+            if lo > cursor:
+                pieces.append((cursor, lo))
+            cursor = max(cursor, hi)
+        if not touched:
+            clips.append(clip)
+            continue
+        if cursor < clip.out_point:
+            pieces.append((cursor, clip.out_point))
+        for a, b in pieces:
+            if b - a < MIN_CLIP - 1e-9:
+                dropped.append({"clip": clip.id, "start": a, "end": b})
+        kept = [(a, b) for a, b in pieces if b - a >= MIN_CLIP - 1e-9]
+        for n, (a, b) in enumerate(kept):
+            if n == 0:
+                clips.append(replace(clip, in_point=a, out_point=b))
+            else:
+                clips.append(
+                    replace(
+                        clip, id=make_id(), in_point=a, out_point=b, transition="cut", transition_duration=0.0,
+                        export_name=None,
+                    )
+                )  # fmt: skip
+    return _with_clips(project, track, clips), removed, dropped
+
+
 def set_transition(project: Project, clip_id: str, transition: str, duration: float = 0.0) -> Project:
     """Set how `clip_id` joins the clip before it. Unlike the clamping done by
     `normalize_track`, a request that can't be honoured is an error."""
@@ -372,10 +466,18 @@ def _crop_changes(track: Track, clip: Clip, crop: object) -> dict[str, float]:
     return {"crop_x": c["x"], "crop_y": c["y"], "crop_w": c["w"], "crop_h": c["h"]}
 
 
+def _fit_changes(track: Track, clip: Clip, fit: object) -> dict[str, str]:
+    if clip.kind == "text" or track.kind == "audio":
+        raise RuleViolation("fit_not_applicable", "only a picture clip has a canvas fit")
+    if fit not in CLIP_FITS:
+        raise TimelineError(f"fit must be one of {', '.join(CLIP_FITS)}, not {fit!r}")
+    return {"fit": str(fit)}
+
+
 def set_clip_properties(
     project: Project, clip_id: str, **properties: float | bool | dict[str, float] | None
 ) -> Project:
-    """Change a clip's gain/mute, overlay placement, colour adjustment or crop.
+    """Change a clip's gain/mute, overlay placement, colour adjustment, crop or canvas `fit` (one of `CLIP_FITS`).
 
     Only the names in `CLIP_PROPERTY_RANGES` plus `muted` and `crop` are accepted, and a
     value outside its range is an error rather than being clamped. `crop` is a dict
@@ -390,13 +492,15 @@ def set_clip_properties(
             changes[name] = bool(value)
         elif name == "crop":
             changes.update(_crop_changes(track, track.clips[i], value))
+        elif name == "fit":
+            changes.update(_fit_changes(track, track.clips[i], value))
         elif name in CLIP_PROPERTY_RANGES:
             low, high = CLIP_PROPERTY_RANGES[name]
             if isinstance(value, bool) or not low <= value <= high:
                 raise TimelineError(f"{name} must be between {low:g} and {high:g}")
             changes[name] = float(value)
         else:
-            valid = ", ".join(["muted", "crop", *CLIP_PROPERTY_RANGES])
+            valid = ", ".join(["muted", "crop", "fit", *CLIP_PROPERTY_RANGES])
             raise TimelineError(f"unknown clip property {name!r}; choose from {valid}")
     clips = list(track.clips)
     clips[i] = replace(clips[i], **changes)
@@ -545,6 +649,14 @@ def set_track_flags(
         raise RuleViolation("hidden_audio_track", "only video tracks can be hidden; mute an audio track instead")
     changes = {k: v for k, v in (("locked", locked), ("hidden", hidden), ("muted", muted)) if v is not None}
     return _replace_track(project, replace(track, **changes))
+
+
+def set_canvas(project: Project, ratio: str) -> Project:
+    """Set the project's output ratio (a key of `timeline.CANVASES`). Clips are kept as they are, locked tracks
+    included; `timeline_service.canvas_view` says which of them no longer match the new ratio."""
+    if ratio not in CANVASES:
+        raise TimelineError(f"unknown canvas {ratio!r}; valid canvases: {', '.join(CANVASES)}")
+    return replace(project, canvas=ratio)
 
 
 def _main_id(project: Project) -> str | None:

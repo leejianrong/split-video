@@ -7,11 +7,14 @@ The picture is built bottom-up on a black canvas as long as the project:
    with `concat` for cuts or `xfade`/`acrossfade` for crossfades.
 2. Every clip on any other video track is overlaid at its own start time with
    its own position, size and opacity, in track order (later tracks on top).
-3. A cropped clip (`Clip.crop`, fractions of the source frame) is cut to its region first, in source
+3. A clip's own `fit` (letterbox or crop to fill) overrides the export's. A main-track clip's `scale`, `x`, `y`
+   and `opacity` place its fitted picture on a black frame of its own, so the join still sees full frames
+   (the defaults skip that step and give the plain padded picture).
+4. A cropped clip (`Clip.crop`, fractions of the source frame) is cut to its region first, in source
    pixels, before it is scaled to fit the frame or overlaid; it then fits like any other clip.
    Clips with a colour adjustment get ffmpeg's `eq` filter (brightness,
    contrast, saturation), before padding or overlaying.
-4. Audio: each clip's sound (the main track's already joined) gets its gain
+5. Audio: each clip's sound (the main track's already joined) gets its gain
    (muted clips contribute silence), is delayed to its start time, and all of
    it is summed with `amix` at unchanged levels.
 
@@ -149,23 +152,51 @@ def _fit(cw: int, ch: int, width: int, height: int, cropped: bool, fit: str = "l
     return f"scale={width}:{height}:force_original_aspect_ratio=decrease"
 
 
+def _clip_fit(clip: Clip, fit: str) -> str:
+    """The fit a clip is drawn with: its own, or the export's when it has none (`"default"`)."""
+    return fit if clip.fit == "default" else clip.fit
+
+
+def _placed(clip: Clip) -> bool:
+    """Whether a main-track clip is moved, scaled or faded (otherwise it just fills the frame)."""
+    return (clip.scale, clip.x, clip.y, clip.opacity) != (1.0, 0.5, 0.5, 1.0)
+
+
 def _gain(clip: Clip) -> str:
     return "0" if clip.muted else f"{clip.gain:g}"
 
 
 def _main_chain(
-    clips: list[Clip], first_input: int, infos: dict[str, MediaInfo], width: int, height: int, fps: int, fit: str
+    clips: list[Clip],
+    first_input: int,
+    infos: dict[str, MediaInfo],
+    width: int,
+    height: int,
+    fps: int,
+    fit: str,
+    audio: bool = True,
 ):
     """Filter parts joining the main track's clips; returns (parts, vlabel, alabel)."""
     parts: list[str] = []
     for n, clip in enumerate(clips):
         i = first_input + n
         crop, cw, ch = _crop(clip, infos[clip.source])
-        parts.append(
-            f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},"
-            f"{_fit(cw, ch, width, height, clip.cropped, fit)}{_eq(clip)},"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{n}]"
-        )
+        fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
+        picture = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}{crop},{fitted}{_eq(clip)}"
+        if _placed(clip):
+            k = clip.scale
+            sized = f",scale=max(2\\,trunc(iw*{k:g}/2)*2):max(2\\,trunc(ih*{k:g}/2)*2)" if k != 1.0 else ""
+            faded = f",format=yuva420p,colorchannelmixer=aa={clip.opacity:g}" if clip.opacity != 1.0 else ""
+            parts.append(f"{picture}{sized}{faded}[t{n}]")
+            parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={clip.duration:.3f}[bg{n}]")
+            parts.append(
+                f"[bg{n}][t{n}]overlay=x={width * clip.x:g}-w/2:y={height * clip.y:g}-h/2:eof_action=pass:format=auto,"
+                f"setsar=1,format=yuv420p[v{n}]"
+            )
+        else:
+            parts.append(f"{picture},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{n}]")
+        if not audio:
+            continue
         if infos[clip.source].has_audio:
             parts.append(
                 f"[{i}:a]asetpts=PTS-STARTPTS,{_fmt_audio()},atrim=0:{clip.duration:.3f},volume={_gain(clip)}[a{n}]"
@@ -185,12 +216,17 @@ def _main_chain(
                 # xfade refuses inputs with different timebases ("Error reinitializing filters").
                 parts.append(f"[{vlabel}]settb=1/{fps}[vt{n}]")
                 vlabel, joined_by_cut = f"vt{n}", False
-            parts.append(f"[{vlabel}][v{n}]xfade=transition=fade:duration={d:.3f}:offset={length - d:.3f}[{nv}]")
-            parts.append(f"[{alabel}][a{n}]acrossfade=d={d:.3f}[{na}]")
+            # ffmpeg 4.4's xfade drops one frame when the first input ends exactly where the fade does, which
+            # shows the incoming clip one frame late from then on (SPL-123); one cloned frame past the end avoids it.
+            parts.append(f"[{vlabel}]tpad=stop=1:stop_mode=clone[vp{n}]")
+            parts.append(f"[vp{n}][v{n}]xfade=transition=fade:duration={d:.3f}:offset={length - d:.3f}[{nv}]")
+            if audio:
+                parts.append(f"[{alabel}][a{n}]acrossfade=d={d:.3f}[{na}]")
             length += clip.duration - d
         else:
             parts.append(f"[{vlabel}][v{n}]concat=n=2:v=1:a=0[{nv}]")
-            parts.append(f"[{alabel}][a{n}]concat=n=2:v=0:a=1[{na}]")
+            if audio:
+                parts.append(f"[{alabel}][a{n}]concat=n=2:v=0:a=1[{na}]")
             joined_by_cut = True
             length += clip.duration
         vlabel, alabel = nv, na
@@ -206,22 +242,26 @@ def build_plan(
     fps: int = FPS,
     fit: str = "letterbox",
     captions_ass: tuple[str, str] | None = None,
+    audio: bool = True,
 ) -> Plan:
+    """The filter graph of the whole project. `audio=False` leaves the sound out (no audio inputs or labels), for
+    a picture-only render such as `preview.py`'s single frame."""
     main = _main_track(project)
     main_clips = list(main.clips) if main else []
     layers = _overlay_clips(project, main)  # picture clips and text, in stacking order
     overlays = [c for c in layers if c.kind == "media"]  # the ones that need an ffmpeg input
-    audio_clips = _audio_clips(project)
+    audio_clips = _audio_clips(project) if audio else []
     total = project.duration
     ordered = [*main_clips, *overlays, *audio_clips]
 
     parts: list[str] = []
     if main_clips:
-        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit)
+        chain, vmain, alabel = _main_chain(main_clips, 0, infos, width, height, fps, fit, audio)
         parts += chain
     else:
         alabel = "asilent"
-        parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{total:.3f},asetpts=PTS-STARTPTS[{alabel}]")
+        if audio:
+            parts.append(f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=0:{total:.3f},asetpts=PTS-STARTPTS[{alabel}]")
 
     parts.append(f"color=c=black:s={width}x{height}:r={fps}:d={total:.3f},format=yuv420p[canvas]")
     vlabel = "canvas"
@@ -247,7 +287,7 @@ def build_plan(
         media_seen += 1
         w = max(2, int(width * clip.scale) // 2 * 2)
         crop = _crop(clip, infos[clip.source])[0]
-        if fit == "crop" and not clip.cropped:
+        if _clip_fit(clip, fit) == "crop" and not clip.cropped:
             # Cover a box with the frame's aspect (like main-track clips cover the frame), cutting the overflow.
             box_h = max(2, round(w * height / width / 2) * 2)
             scaled = f"scale={w}:{box_h}:force_original_aspect_ratio=increase,crop={w}:{box_h}"
@@ -270,7 +310,7 @@ def build_plan(
 
     # Sound from everything that isn't the (already joined) main track.
     mix = [alabel]
-    for n, clip in enumerate([*overlays, *audio_clips]):
+    for n, clip in enumerate([*overlays, *audio_clips] if audio else []):
         if clip.muted or not infos[clip.source].has_audio:
             continue
         i = len(main_clips) + n
@@ -285,7 +325,7 @@ def build_plan(
         parts.append(f"{sources}amix=inputs={len(mix)}:normalize=0:duration=longest,alimiter=limit=0.95[amixed]")
         alabel = "amixed"
 
-    return Plan(ordered, ";".join(parts), vlabel, alabel, width, height, fps)
+    return Plan(ordered, ";".join(parts), vlabel, alabel if audio else "", width, height, fps)
 
 
 MIN_SIZE, MAX_SIZE = 64, 4096
@@ -323,37 +363,21 @@ def _clip_inputs(clips: list[Clip], paths: list[str]) -> list[str]:
     return args
 
 
-def render(
-    project: Project,
-    media: MediaStore,
-    out_id: str,
-    progress: Callable[[float], None] | None = None,
-    cancel: CancelToken | None = None,
-    *,
-    width: int | None = None,
-    height: int | None = None,
-    preset: str | None = None,
-    fit: str | None = None,
-    captions: captions_module.CaptionRequest | None = None,
-) -> dict[str, Any]:
-    """Write the project to `out_id` (an mp4 in `media`). `progress` gets 0.0..1.0. Returns what was used:
-    `{"preset", "fit", "width", "height", "fps"}`, plus `"captions"` (the report of `captions.build`) when captions were asked for.
+@dataclass(frozen=True)
+class Prepared:
+    """A project ready to plan: its clips resolved to current media ids, what each source is, the frame size and the
+    text font (None without text clips)."""
 
-    The picture is the first clip's size unless `width` and `height` (see `check_size`) or an export `preset`
-    (see `presets.py`, which also sets frame rate and encoder) say otherwise; explicit size beats the preset's.
-    Every clip then fits that frame: `fit="letterbox"` (default) scales it to fit and pads, `"crop"` scales it to
-    cover and cuts the overflow (clips with their own crop are not affected).
+    project: Project
+    infos: dict[str, MediaInfo]
+    width: int
+    height: int
+    font: str | None
 
-    With `captions` (a validated `captions.request`) the spoken words of the clips' transcripts are burned in, in the
-    chosen style, on top of everything else (see `captions.py`); the ASS file lives in a temporary directory.
 
-    With a `cancel` token (a job's `JobContext`), cancelling terminates ffmpeg at once, deletes
-    the partial output and raises `JobCancelledError`; a render that fails mid-way deletes its partial output too.
-
-    Clips are found by asset id (relinked if their file moved); a clip that can't be found
-    is a `SourceNotFoundError` naming the asset and its last known path."""
-    settings = presets.resolve_export(preset, width, height, fit)
-    size = settings.size
+def prepare(project: Project, media: MediaStore, settings: presets.ExportSettings) -> Prepared:
+    """What `render` and `preview.preview_frame` both start from, so the two cannot disagree on sources, frame size
+    or visibility. `TimelineError` for a project with no picture; `SourceNotFoundError` for a clip that is gone."""
     project = assets.resolve_project(media, project)  # every clip's `source` is now its file's current media id
     project = timeline_ops.for_render(project)  # hidden tracks left out, muted tracks silent (the lane toggles)
     video_clips = [c for t in project.tracks if t.kind == "video" for c in t.clips]
@@ -374,13 +398,52 @@ def render(
 
     main = _main_track(project)
     first = main.clips[0] if main else next((c for c in video_clips if c.kind == "media"), None)
-    if size is not None:
-        width, height = size
+    if settings.size is not None:
+        width, height = settings.size
     elif first is None:
         width, height = DEFAULT_SIZE
     else:
         width, height = infos[first.source].width // 2 * 2, infos[first.source].height // 2 * 2
     font = find_font() if any(c.kind == "text" for c in video_clips) else None
+    return Prepared(project, infos, width, height, font)
+
+
+def render(
+    project: Project,
+    media: MediaStore,
+    out_id: str,
+    progress: Callable[[float], None] | None = None,
+    cancel: CancelToken | None = None,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    preset: str | None = None,
+    fit: str | None = None,
+    captions: captions_module.CaptionRequest | None = None,
+) -> dict[str, Any]:
+    """Write the project to `out_id` (an mp4 in `media`). `progress` gets 0.0..1.0. Returns what was used:
+    `{"preset", "fit", "width", "height", "fps"}`, plus `"captions"` (the report of `captions.build`) when captions were asked for.
+
+    The picture is the first clip's size unless `width` and `height` (see `check_size`) or an export `preset`
+    (see `presets.py`, which also sets frame rate and encoder) say otherwise; explicit size beats the preset's. With neither, a project that has a canvas (`Project.canvas`) uses its preset.
+    Every clip then fits that frame: `fit="letterbox"` (default) scales it to fit and pads, `"crop"` scales it to
+    cover and cuts the overflow (clips with their own crop are not affected).
+
+    With `captions` (a validated `captions.request`) the spoken words of the clips' transcripts are burned in, in the
+    chosen style, on top of everything else (see `captions.py`); the ASS file lives in a temporary directory.
+
+    With a `cancel` token (a job's `JobContext`), cancelling terminates ffmpeg at once, deletes
+    the partial output and raises `JobCancelledError`; a render that fails mid-way deletes its partial output too.
+
+    Clips are found by asset id (relinked if their file moved); a clip that can't be found
+    is a `SourceNotFoundError` naming the asset and its last known path."""
+    settings = presets.resolve_export(
+        presets.canvas_preset(preset, width, height, project.canvas_preset), width, height, fit
+    )
+    prepared = prepare(project, media, settings)
+    project, infos, width, height, font = (
+        prepared.project, prepared.infos, prepared.width, prepared.height, prepared.font
+    )  # fmt: skip
     total = project.duration
 
     writing = False  # set once the output may exist, so a failure before that never deletes an older file
@@ -390,7 +453,13 @@ def render(
             if captions is not None:
                 caption_font = find_font()
                 built = captions_module.build(
-                    project, captions, lambda asset: transcribe.load(media, asset), width, height, caption_font
+                    project,
+                    captions,
+                    lambda asset: transcribe.load(media, asset),
+                    width,
+                    height,
+                    caption_font,
+                    settings.preset.safe_area if settings.preset else None,
                 )
                 caption_report = built.report
                 if built.ass is not None:
@@ -416,6 +485,9 @@ def render(
         "height": height,
         "fps": settings.fps,
     }
+    warnings = presets.length_warnings(settings.preset, total)
+    if warnings:
+        used["warnings"] = warnings  # only when there is one, like `captions`
     if caption_report is not None:
         used["captions"] = caption_report  # only when asked for, so renders without captions report what they did
     return used
@@ -441,9 +513,12 @@ def _run_ffmpeg(
     cancel: CancelToken | None = None,
     preset: presets.ExportPreset | None = None,
     stall_timeout: float | None = None,
+    seek: float = 0.0,
 ) -> None:
     """Run the render. A cancelled job stops it; so does ffmpeg's `-progress` output standing still for
-    `stall_timeout` seconds (default `ffmpeg.stall_seconds()`), which raises `ExtractError`."""
+    `stall_timeout` seconds (default `ffmpeg.stall_seconds()`), which raises `ExtractError`. `seek` drops that many
+    seconds from the start of the result (`preview_range.py` renders a window and cuts its lead-in off), and `total`
+    is the length written after it."""
     cmd = [
         _require_binary("ffmpeg"),
         "-nostdin",
@@ -458,6 +533,7 @@ def _run_ffmpeg(
         f"[{plan.video_label}]",
         "-map",
         f"[{plan.audio_label}]",
+        *(["-ss", f"{seek:.3f}"] if seek > 0 else []),
         "-t",
         f"{total:.3f}",
         *_encode_args(preset),

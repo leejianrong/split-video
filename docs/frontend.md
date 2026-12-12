@@ -40,6 +40,88 @@ contents, preview, the inspector's controls are described [below](#the-inspector
 first, then the inspector, so the preview keeps 480 px. Sizes and the selected tab persist in `localStorage` under
 `split-video.layout.v1` (try/catch; the layout works without it) and never go in the project.
 
+## Preview
+
+`shell/PreviewRegion.svelte` shows the composite of the timeline at the playhead: the server's own render with the
+export's filter graph (overlays, titles, colour, crop; no captions or sound yet), so it matches the export. The still
+comes from `GET /api/v1/project/preview-frame?path=&time=&width=` (the recording's own timeline; the named-project
+route is `/compose/projects/{name}/preview-frame`), fetched through the generated client as a blob so the API token is
+sent and the picture is kept as an object URL.
+
+- **Scheduling** (`state/stills.ts`, `StillScheduler`): the request goes out 150 ms after the playhead stops moving (a
+  drag moves it every frame, so it sends one request; a frame renders in well under 300 ms, which keeps a still inside the
+  ux-spec's 500 ms). A newer request aborts the one in flight with an `AbortController`, and an answer that is not the
+  newest is dropped. The same project, time, width and revision is not asked twice.
+- **Width** is the frame's width on screen times the device pixel ratio (at most 2), rounded up to 64 px and capped at
+  1280; the server never goes above the export's width.
+- **Canvas**: the top bar's ratio picker (16:9, 9:16, 1:1; `state/canvas.ts`) is the project canvas. It is project
+  data (SPL-82): `project.canvas` reads `timeline.canvas.ratio` (16:9 until one is chosen) and picking one sends
+  the `set_canvas` op through `project.applyOps`, so it is saved in the sidecar, restored on reopen and a new revision.
+  The Project panel of the inspector shows how many main-track clips are not the canvas's shape
+  (`canvas.needs_reframe`). The Export dialog's preset follows the canvas (it can still be changed there). Each choice is an export preset (`youtube-1080p`, `vertical-1080`, `square-1080`) sent as `preset` with
+  every still and every chunk request, so the engine renders the output's shape (the chunk cache key already includes the
+  preset). The frame box takes its ratio from the canvas at once; the old still is dropped and the new one arrives
+  within the usual still delay. A canvas change drops every chunk like an edit (see below). A clip's own fit
+  (inspector) is part of the project, so it arrives with the revision; the export-wide `fit` is not sent.
+- **While it renders** the previous still stays with a small spinner (`role="status"`). A failure leaves the still and
+  shows the catalogue's message and fix under it, inline, with no toast; editing carries on.
+- **Revision**: the project's revision is part of the request, so an edit (also one made by an agent, see live refresh)
+  asks for a new still. The route's `ETag` hashes revision and request and its `Cache-Control` is `no-cache`, so the
+  browser revalidates and an unchanged frame is a bodiless 304.
+- The previous object URL is revoked when it is replaced and when the editor is left. An empty timeline shows "Your
+  timeline shows here." and requests nothing. Fit, safe zones and captions are later cards. While a video is on screen
+  (playing, or paused on its last frame) no stills are requested; the still takes over once it has arrived for the paused
+  playhead.
+
+## Playback
+
+Play shows the full composite, overlays and all audio, by chaining the server's preview chunks
+([`compose.md`](compose.md#preview-a-range-as-a-video)) before a real-time compositor exists. The logic is
+`state/playback.svelte.ts` (`PlaybackStore`), written like `StillScheduler` so it is tested without a browser
+(`playback.test.ts`: fake slots, fake API, fake timers). `shell/PlaybackSurface.svelte` holds the three `<video>`
+elements, `state/videoSlot.ts` wraps one, `state/playbackApi.ts` talks to `POST /api/v1/project/preview-range`,
+`GET .../preview-range/{key}` (fetched as a blob through the client, so the token is sent) and the cancel by request key.
+
+- **Grid and lookahead**: chunks are 8 s ranges at multiples of 8 s (`CHUNK_SECONDS`), the one under the playhead and
+  `LOOKAHEAD` = 2 ahead. 8 s renders in about 1.5 s on a typical project (about 5x real time), so a cold start or a seek to
+  an uncached place is ready in under 2 s, and the next chunk is ready long before it is needed; the server keys chunks by
+  exact range, so the fixed grid is what makes replays and seeks cache hits. Three chunks in use leaves 5 of the server's
+  8 cached chunks (`KEEP`, unchanged) for the ones just played. The last chunk is cut at the timeline's end.
+- **One render at a time**: the server has one preview worker, so the store starts the current chunk first and the next
+  only when no request is rendering. Chunks outside the window are dropped and their jobs cancelled (`DELETE
+  /preview-range-requests/{key}` with the key each chunk's POST carried as `Idempotency-Key`, so it works even while the
+  POST is still in flight; real: ffmpeg stops); a pause, a seek away and an edit all cancel what is in flight.
+- **Lead-in** (SPL-126): every chunk but the first is requested from `LEAD_IN` = 1 s before its grid start (`[7, 16)` for
+  the second one), so the server's key (the range) already covers the lead-in and a replay is still a cache hit. The file's
+  first second is never shown; it lets the next element run before the join (a paused element needs about 0.1 s after
+  `play()` to deliver frames, which used to drop 2 to 5 frames at every join).
+- **Double buffer**: the chunk playing is in one `<video>`, the next is loaded in the other and parked 0.75 s into its
+  lead-in. A 16 ms ticker watches the playing element; 0.5 s before its end the next one plays, muted and hidden, 0.25 s
+  ahead of the playing one. When the playing one reaches the same timeline time (within half a frame) the next one is
+  unmuted and shown and the old one is paused and cleared, its blob revoked, so one sound and one picture are on at any
+  moment and no element or object URL is left per chunk. If the next never lines up, the swap happens 0.1 s before the end
+  anyway. Underrun (the next chunk not ready) holds the still with "Preparing preview" and rebuffers.
+- **The playhead**: while playing, the video's `currentTime` is the single source of truth (`playhead.advance`, which does
+  not notify). A user seek (`playhead.seek`: ruler, Home/End) takes over: inside what is in memory it is a seek in the
+  video; elsewhere the still shows at once (SPL-71) and the chunk of the new place is requested first. Play at the very end
+  starts from 0; playback stops at the end.
+- **Draft while a chunk renders**: when the chunk under the playhead is not ready, the main track's own file plays from
+  `GET /api/v1/media/asset/{id}` in a third `<video>` (no overlays, only the main track's sound) under a small "Draft
+  preview, overlays loading" label, and hands over to the composite at the playhead's time when the chunk is ready; the
+  draft is paused before the composite plays, so sounds never double up. If the file cannot be played in the browser (mkv,
+  HEVC, an API token, which a `<video src>` cannot send) the still stays with "Preparing preview" instead.
+- **Edits during playback**: a new project revision or canvas change (an edit, or an agent's, via live refresh) drops every chunk, stops the
+  old sound at once, and rebuffers from the same time; playback carries on as a draft or the still and resumes on the
+  edited composite when its chunk is ready. A paused preview just drops the video and shows the new still.
+- **Autoplay**: Play is always a user gesture; if the browser still rejects `play()` the store goes back to paused with
+  "The browser blocked playback. Press play to start the preview." A failed chunk pauses with "The preview could not be
+  prepared. Press play to try again."
+- **Controls**: the transport's Play/Pause (icon and `aria-pressed` toggle), Space or K, a click on the picture, Home/End
+  (playhead to start/end). Previous/next cut (buttons, Up/Down) jumps to the nearest clip edge on any track (0 and the end are the
+  limits; a cut within one frame of the playhead is skipped); J/L step 5 s and Comma/Period one frame (1/30 s, the rate of every canvas
+  preset). They are `playback.step` and `playback.cut`, which seek, so playing carries on from the new place. Left/Right stay free for
+  nudging the selected cut; shuttle speeds (J/L held) are not built.
+
 ## First run
 
 `lib/firstrun/StartView.svelte` (`#/`) is [ux-spec.md#first-run](ux-spec.md#first-run). State is in
@@ -125,7 +207,7 @@ The generated directory is excluded from eslint and prettier but is type-checked
 
 Things to know about the output:
 
-- Only `/api/v1` is in the schema (the deprecated unversioned aliases are not), so there is one function per
+- Every route is under `/api/v1`, so there is one function per
   operation. Names come from FastAPI's operation ids, so they are long (`whoamiApiV1WhoamiGet`,
   `listAssetsApiV1AssetsGet`); fixing that means setting `operation_id`s in the backend, not renaming in the frontend.
 - The client throws on failure (`throwOnError: true`), and success returns `{ data, request, response }`.
@@ -276,8 +358,8 @@ there are none. Actions:
 start (message, `Fix:`, Retry), the suggestions could not be read (message, `Fix:`, Try again), none found ("No highlight
 stood out in this recording" with a fix) and every card dismissed.
 
-**Known limits.** The preview does not draw frames yet, so a card "previews" through the playhead and the range on the
-timeline. A card's title is the engine's `title_hint` (the first on-screen text or spoken line), else "Highlight N".
+**Known limits.** The preview shows a still at the playhead, not a playing clip, so a card "previews" through the
+playhead and the range on the timeline. A card's title is the engine's `title_hint` (the first on-screen text or spoken line), else "Highlight N".
 Captions are not clips: the `shorts` captions are burned in at [export](#export).
 
 ## Export
@@ -324,8 +406,9 @@ chooser; the style of the burned-in captions is fixed to Shorts.
 `lib/timeline/` implements [ux-spec.md#timeline](ux-spec.md#timeline): lanes with headers, a ruler, the playhead, zoom,
 selection, a filmstrip and waveform on the main track, and drag, trim and keyboard editing. It draws `project.timeline`
 (`GET /project/timeline`) and holds no editing rule: every gesture ends in **one** call, `project.applyOps(ops)`
-(`POST /project/ops`, [edit ops](edit-ops.md) with `If-Match`), and the engine says yes or no. Undo will wrap that one
-function. A stale revision reloads the project and shows "This project changed somewhere else, so your change was not
+(`POST /project/ops`, [edit ops](edit-ops.md) with `If-Match`), and the engine says yes or no. Undo and redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y, and the toolbar buttons) call
+`project.step('undo' | 'redo')`: the engine's history, a new revision, so the timeline, selection, playhead, preview and
+playback follow it like an agent's edit; the buttons follow `project.history` (`can_undo`, `can_redo`). A stale revision reloads the project and shows "This project changed somewhere else, so your change was not
 applied" (the same path as every edit); a refused edit (a locked lane, an overlap) shows the engine's message and fix.
 
 | Piece | File | Notes |
@@ -334,10 +417,10 @@ applied" (the same path as every edit); a refused edit (a locked lane, an overla
 | Lanes | `timeline/lanes.ts` | Tracks to rows: overlay and text tracks (latest on top), Main · Video, Main · Audio, then audio tracks ("Music"); a lane exists only with content, except the two main ones. |
 | Edits | `timeline/edits.ts`, `drag.svelte.ts` | Pointer maths to ops: `trim_clip` (clamped to the source, the shortest clip and, on a free track, the neighbours), `move_clip` (main track: the index among the clips by their middles), `place_clip` (free tracks: time and lane of its kind), `add_clip` for a dropped card. One commit on release; Escape cancels. |
 | View | `state/timelineView.svelte.ts` | Zoom and scroll; starts fitted; Ctrl+wheel zooms around the pointer, `+` `-` around the playhead, Shift+Z fits, Shift+wheel scrolls. |
-| Playhead | `state/playhead.svelte.ts` | Click or drag the ruler or the red head; the preview readout follows. The preview does not play yet. |
+| Playhead | `state/playhead.svelte.ts` | Click or drag the ruler or the red head; the preview readout and still follow. The preview does not play yet. |
 | Selection | `state/clipSelection.svelte.ts` | Click, Shift- or Ctrl-click adds, Escape clears; the inspector header names it ("Selected: Song 2, 4 min 12 s"). |
 | Filmstrip | `timeline/thumbs.ts`, `state/thumbs.svelte.ts` | Frames from `GET /assets/{id}/frame` for the visible part of each clip only, on a time grid shared across zoom levels, 4 requests at a time, never the same URL twice; a tile that has not arrived is not drawn. |
-| Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then). The finer of the two stored curves is drawn as columns for the visible part. |
+| Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then, from a 202 `preparing` answer, so the console stays free of 4xx). The finer of the two stored curves is drawn as columns for the visible part. |
 
 **Performance.** Only the clips that touch the screen (plus 240 px) are elements, found with binary searches; ticks, tiles
 and waveform columns are the visible ones; wheel zoom is coalesced to one update per frame. A 3 h project with 108 segments
@@ -351,7 +434,14 @@ step, and with Ctrl also held its start. The result is spoken ("Moved Song 3 to 
 lanes other than the main one) and mute (audio lanes) buttons are `aria-pressed` toggles and change the track's flags
 through `set_track_flags`.
 
-**Not yet** (later cards): snapping, ripple, undo and redo, split at the playhead, delete, box selection, dragging a cut
+**Split at the playhead** (`S`, Ctrl/Cmd+B, or the scissors button): `shell/TimelineRegion.svelte` sends one `split_clip`
+op per target through `project.applyOps`, so a split is one edit and one revision. The targets (`splitTargets` in
+`timeline/edits.ts`) are the selected clips the playhead is strictly inside, or with nothing selected the topmost clip
+under it (lanes top to bottom: later overlay and title tracks, the main track, music); locked lanes are skipped. The
+right-hand halves become the selection and the playhead stays. A playhead off every clip shows a warning toast; one
+within 0.1 s of an edge is refused by the engine (`ops.clip.split_point`) and shown as any edit error.
+
+**Not yet** (later cards): snapping, ripple, delete, box selection, dragging a cut
 between two segments, double click to rename, a Captions lane (the model has no caption clips), and playback.
 
 ## The inspector
@@ -369,12 +459,12 @@ listed as working below.
 | One video clip | Tabs **Video**, **Audio**, **Speed**, **Crop**, **Captions** |
 | An audio-lane clip | **Audio** only |
 | A title | Text, size (% of the frame height), colour, position |
-| Several clips of one kind | Only what is valid for all of them: **Audio**, and **Video** (scale, position, opacity) when all are on overlay lanes; one batch, one revision |
+| Several clips of one kind | Only what is valid for all of them: **Audio**, and **Video** (scale, position, opacity) when all are video clips on overlay lanes; one batch, one revision |
 | Titles mixed with media | A note to select one kind |
 
 | Tab | Controls | Op field |
 |---|---|---|
-| Video | Scale, position X/Y, opacity (overlay lanes only), brightness, contrast, saturation, **Reset clip** | `scale`, `x`, `y`, `opacity`, `brightness`, `contrast`, `saturation` |
+| Video | Canvas fit (Export setting, Crop to fill, Letterbox), scale, position X/Y, opacity, brightness, contrast, saturation, **Reset clip** | `fit`, `scale`, `x`, `y`, `opacity`, `brightness`, `contrast`, `saturation` |
 | Audio | Volume in dB (field and slider, -40 to +12; the bottom is silence) and Mute | `gain` (linear: `10^(dB/20)`), `muted` |
 | Crop | 9:16, 1:1, 16:9 (the largest centred crop of the source picture; the buttons need the asset's size), Full frame, and Left/Top/Width/Height in percent | `crop` (`{x,y,w,h}` or null) |
 | Speed | disabled, with a note | none: the engine has no clip speed |
@@ -382,18 +472,18 @@ listed as working below.
 
 Things to know:
 
-- **Main-track clips fill the frame.** The engine (and the export) ignores position, scale and opacity on the main
-  track, so those controls are disabled there with a note; Crop is how a main-track clip is reframed. They work for
-  clips on overlay lanes.
-- **Canvas fit** is shown disabled: fit is an export-wide option today, not a per-clip property.
+- **Main-track clips** honour scale, position and opacity too (SPL-122): the fitted picture is scaled and placed on a
+  black frame of its own, so a join or crossfade still sees full frames. 100% scale at the centre, the default, is the
+  plain fitted picture. On an overlay lane scale is a fraction of the frame width; on the main track, of the fitted picture.
+- **Canvas fit** is per clip (`fit`: `default` follows the Export dialog's option, `crop` or `letterbox` override it). A
+  main-track clip with its own fit is no longer listed in `canvas.needs_reframe`. "Reframe" (a chosen region) is the Crop tab.
 - **Pick region** (dragging a box on the preview) needs the preview (E12); the Left/Top/Width/Height fields are the
   honest version until then. A region outside the frame is refused locally with a `Fix:` hint and nothing is sent.
 - **Commit rules.** A number is committed on Enter or when the field loses focus, never per keystroke; an invalid
   value stays in the box with a `Fix:` hint and nothing is sent (the engine still checks every range). A slider
   commits when the value has settled for 350 ms, so holding an arrow key writes one revision.
 - **Locked lanes** disable the controls with a note.
-- Keyframes, undo steps per drag and the preview of the result are not here yet; there is no preview, so "shows in
-  the preview" is checked through the engine's timeline state instead.
+- Keyframes are not here yet; a drag is one edit, so one undo step.
 
 ## Caching
 

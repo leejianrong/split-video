@@ -81,9 +81,10 @@ def test_atomic_save_goes_through_a_temp_file_and_leaves_none_behind(tmp_path, m
     monkeypatch.setattr("split_video.local_store.os.replace", spy)
     store.save_split("v.mp4", [SavedSegment(start=0.0, end=1.0)])
     store.save_timeline("show", _project())
-    assert len(replaced) == 2
+    assert len(replaced) == 3  # the two projects and the timeline's undo log
     # No temp files left behind, and no `.lock` files beside the videos: the locks are in a hidden directory.
     assert sorted(p.name for p in tmp_path.iterdir()) == [
+        ".split-video-history",
         ".split-video-locks",
         "show.split-video-timeline.json",
         "v.mp4.split-video-project.json",
@@ -93,6 +94,7 @@ def test_atomic_save_goes_through_a_temp_file_and_leaves_none_behind(tmp_path, m
         "v.mp4.split-video-project.json.lock",
     ]
     assert all(p.stat().st_size == 0 for p in (tmp_path / ".split-video-locks").iterdir())
+    assert [p.name for p in (tmp_path / ".split-video-history").iterdir()] == ["show.split-video-timeline.json.json"]
 
 
 def test_locking_still_excludes_writers_with_the_lock_in_the_hidden_directory(tmp_path):
@@ -233,7 +235,7 @@ def test_hand_written_timeline_without_magnetic_flags_loads_and_round_trips(tmp_
     resaved = json.loads(path.read_text())
     assert resaved.pop("revision") == 1  # a file without one was revision 0
     assert resaved == timeline.to_dict(loaded)
-    assert resaved["version"] == 2 and resaved["tracks"][0]["magnetic"] is True  # re-saved in the current format
+    assert resaved["version"] == 5 and resaved["tracks"][0]["magnetic"] is True  # re-saved in the current format
     assert store.load_timeline("old") == loaded
     free = Project(tracks=(Track(id="t", kind="audio", magnetic=False),))
     store.save_timeline("old", free)

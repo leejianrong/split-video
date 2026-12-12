@@ -17,9 +17,10 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, timeline, timeline_ops
+from split_video import assets, captions, chapters, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
+from split_video.history import HistoryState
 from split_video.jobs import CancelToken
 from split_video.media_store import MediaError, MediaOutsideRootError, MediaStore
 from split_video.presets import resolve_export
@@ -86,7 +87,7 @@ def load_existing(
     is how a front door that turns clip numbers into ids does so against the version the caller saw.
 
     With `media`, its clips are linked to assets (see `assets.link_project`): a version 1 project
-    gains asset ids and a moved file is found again. The result is the version 2 model, but the
+    gains asset ids and a moved file is found again. The result is the current model, but the
     project file is not rewritten by reading; the next edit saves it, or `migrate_project` does."""
     project = store.load_existing_timeline(name)
     store_module.check_base_revision("timeline project", name, project.revision, base_revision)
@@ -94,9 +95,9 @@ def load_existing(
 
 
 def migrate_project(store: ProjectStore, media: MediaStore, name: str, *, base_revision: int | None = None) -> Project:
-    """Link `name`'s clips to assets and save the project now, rewriting a version 1 file as
-    version 2. A clip whose file is missing keeps its `source` and stays unlinked."""
-    return store.update_timeline(name, lambda p: assets.link_project(media, p), base_revision)
+    """Link `name`'s clips to assets and save the project now, rewriting an older file in
+    the current version. A clip whose file is missing keeps its `source` and stays unlinked."""
+    return store.update_timeline(name, lambda p: assets.link_project(media, p), base_revision, "Update project")
 
 
 def create_project(store: ProjectStore, name: str) -> Project:
@@ -111,19 +112,21 @@ def edit(
     media: MediaStore | None = None,
     *,
     base_revision: int | None = None,
+    label: str = "Edit",
 ) -> Project:
-    """Load `name`, apply `change`, save and return the result (stamped with its new revision).
+    """Load `name`, apply `change`, save and return the result (stamped with its new revision). `label` names the
+    undo entry the save records (`history.py`).
 
     The load-modify-save runs under the store's write lock (across processes for the local store), so
     concurrent edits never lose each other. With `base_revision` the edit only applies if the project
     is still at that revision, else `RevisionConflictError` and nothing is written; without it, the
     edit applies to the latest version. Given `media`, the clips are linked to assets first, so the
-    first edit of a version 1 project saves it as version 2."""
+    first edit of an older project saves it in the current version."""
 
     def apply(project: Project) -> Project:
         return change(project if media is None else assets.link_project(media, project))
 
-    return store.update_timeline(name, apply, base_revision)
+    return store.update_timeline(name, apply, base_revision, label)
 
 
 # --- operations -------------------------------------------------------------
@@ -197,7 +200,7 @@ def add_clip(
         )
         return new
 
-    return edit(store, name, change, media, base_revision=base_revision)
+    return edit(store, name, change, media, base_revision=base_revision, label="Add clip")
 
 
 def trim_clip(
@@ -222,7 +225,7 @@ def trim_clip(
             raise TimelineError("the clip's source file is missing or unreadable")
         return timeline_ops.trim_clip(project, clip_id, duration, in_point=in_point, out_point=out_point)
 
-    return edit(store, name, change, media, base_revision=base_revision)
+    return edit(store, name, change, media, base_revision=base_revision, label="Trim clip")
 
 
 def add_text_clip(
@@ -240,7 +243,7 @@ def add_text_clip(
         new, _ = timeline_ops.add_text_clip(project, track_id, text, duration, **options)
         return new
 
-    return edit(store, name, change, media, base_revision=base_revision)
+    return edit(store, name, change, media, base_revision=base_revision, label="Add text")
 
 
 def set_clip_properties(
@@ -254,7 +257,7 @@ def set_clip_properties(
 ) -> Project:
     return edit(
         store, name, lambda p: timeline_ops.set_clip_properties(p, clip_id, **properties), media,
-        base_revision=base_revision,
+        base_revision=base_revision, label="Change clip",
     )  # fmt: skip
 
 
@@ -298,7 +301,7 @@ def set_clip_crop(
             )
         return timeline_ops.set_clip_properties(project, clip_id, crop=region)
 
-    return edit(store, name, change, media, base_revision=base_revision)
+    return edit(store, name, change, media, base_revision=base_revision, label="Crop clip")
 
 
 def set_text_properties(
@@ -312,7 +315,7 @@ def set_text_properties(
 ) -> Project:
     return edit(
         store, name, lambda p: timeline_ops.set_text_properties(p, clip_id, **properties), media,
-        base_revision=base_revision,
+        base_revision=base_revision, label="Edit text",
     )  # fmt: skip
 
 
@@ -323,7 +326,7 @@ def add_track(
         new, _ = timeline_ops.add_track(project, kind)
         return new
 
-    return edit(store, name, change, media, base_revision=base_revision)
+    return edit(store, name, change, media, base_revision=base_revision, label="Add track")
 
 
 def move_track(
@@ -336,7 +339,12 @@ def move_track(
     base_revision: int | None = None,
 ) -> Project:
     return edit(
-        store, name, lambda p: timeline_ops.move_track(p, track_id, to_index), media, base_revision=base_revision
+        store,
+        name,
+        lambda p: timeline_ops.move_track(p, track_id, to_index),
+        media,
+        base_revision=base_revision,
+        label="Move track",
     )
 
 
@@ -354,14 +362,119 @@ def set_track_flags(
     """Lock, hide or mute a track (the lane header toggles); a flag left as None is unchanged."""
     return edit(
         store, name, lambda p: timeline_ops.set_track_flags(p, track_id, locked=locked, hidden=hidden, muted=muted),
-        media, base_revision=base_revision,
+        media, base_revision=base_revision, label="Change track",
     )  # fmt: skip
+
+
+def set_canvas(
+    store: ProjectStore, name: str, ratio: str, media: MediaStore | None = None, *, base_revision: int | None = None
+) -> Project:
+    """Set the project's output ratio (`timeline_ops.set_canvas`); clips are kept."""
+    return edit(
+        store, name, lambda p: timeline_ops.set_canvas(p, ratio), media, base_revision=base_revision, label="Set canvas"
+    )
+
+
+def stack_layout(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    clip_id: str,
+    bottom: dict[str, float],
+    top: dict[str, float] | None = None,
+    top_share: float | None = None,
+    track_id: str | None = None,
+    *,
+    base_revision: int | None = None,
+) -> dict:
+    """Lay a main-track clip out as a stacked 9:16 short (the `stack_layout` op, `reframe.stack_layout`): returns the
+    op batch's summary, whose `results[0].ids` name the bottom clip and its track."""
+    from split_video import edit_ops  # edit_ops builds on this module
+
+    op: dict = {"op": "stack_layout", "clip": clip_id, "bottom": bottom}
+    for key, value in (("top", top), ("top_share", top_share), ("track", track_id)):
+        if value is not None:
+            op[key] = value
+    return edit_ops.apply_ops(
+        media, store, {"schema_version": 1, "project": name, "ops": [op]}, base_revision=base_revision
+    )
+
+
+def add_chapter(
+    store: ProjectStore,
+    name: str,
+    title: str,
+    media: MediaStore | None = None,
+    *,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Add a chapter (`chapters.add_chapter`); the single-edit twin of the `add_chapter` op. The new chapter is the
+    last of `project.chapters`."""
+    chapter_id = timeline.new_id()
+    return edit(
+        store,
+        name,
+        lambda p: chapters.add_chapter(p, chapter_id, title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Add chapter",
+    )
+
+
+def set_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    title: str | None = None,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.set_chapter(p, chapter_id, title=title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Change chapter",
+    )
+
+
+def remove_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.remove_chapter(p, chapter_id),
+        media,
+        base_revision=base_revision,
+        label="Remove chapter",
+    )
 
 
 def remove_track(
     store: ProjectStore, name: str, track_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
 ) -> Project:
-    return edit(store, name, lambda p: timeline_ops.remove_track(p, track_id), media, base_revision=base_revision)
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.remove_track(p, track_id),
+        media,
+        base_revision=base_revision,
+        label="Remove track",
+    )
 
 
 def place_clip(
@@ -376,7 +489,7 @@ def place_clip(
 ) -> Project:
     return edit(
         store, name, lambda p: timeline_ops.place_clip(p, clip_id, start=start, track_id=track_id), media,
-        base_revision=base_revision,
+        base_revision=base_revision, label="Move clip",
     )  # fmt: skip
 
 
@@ -389,13 +502,101 @@ def move_clip(
     *,
     base_revision: int | None = None,
 ) -> Project:
-    return edit(store, name, lambda p: timeline_ops.move_clip(p, clip_id, to_index), media, base_revision=base_revision)
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.move_clip(p, clip_id, to_index),
+        media,
+        base_revision=base_revision,
+        label="Reorder clip",
+    )
 
 
 def remove_clip(
     store: ProjectStore, name: str, clip_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
 ) -> Project:
-    return edit(store, name, lambda p: timeline_ops.remove_clip(p, clip_id), media, base_revision=base_revision)
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.remove_clip(p, clip_id),
+        media,
+        base_revision=base_revision,
+        label="Remove clip",
+    )
+
+
+def split_clip(
+    store: ProjectStore,
+    name: str,
+    clip_id: str,
+    at: float,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Cut a clip in two at `at` timeline seconds (`timeline_ops.split_clip`): one edit, one revision."""
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.split_clip(p, clip_id, at)[0],
+        media,
+        base_revision=base_revision,
+        label="Split clip",
+    )
+
+
+def cut_words(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    spans: list[dict[str, Any]] | None = None,
+    *,
+    start_time: float | None = None,
+    end_time: float | None = None,
+    asset: str | None = None,
+    track_id: str | None = None,
+    pad: float = transcript_cut.DEFAULT_PAD,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the words named by `spans` (or `start_time`..`end_time`), source seconds of `asset`'s transcript, out of the
+    main track (`transcript_cut.cut_words`): one edit, one revision, one undo step. Returns the project and the
+    report of what was removed. Refusals are `transcript_cut.CutWordsError` (a `TimelineError`)."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        wanted = transcript_cut.normalize_spans(spans, start_time, end_time)
+        new, report = transcript_cut.cut_words(media, project, wanted, asset=asset, track_id=track_id, pad=pad)
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut words")
+    return project, done[-1]
+
+
+def cut_silences(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    *,
+    asset: str | None = None,
+    track_id: str | None = None,
+    min_silence: float = silence_cut.DEFAULT_MIN_SILENCE,
+    keep: float = silence_cut.DEFAULT_KEEP,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the stored silences of `min_silence` seconds or more out of the main track, keeping `keep` seconds on each
+    side (`silence_cut.cut_silences`): one edit, one revision, one undo step. Returns the project and the report."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        new, report = silence_cut.cut_silences(
+            media, project, asset=asset, track_id=track_id, min_silence=min_silence, keep=keep
+        )
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut silences")
+    return project, done[-1]
 
 
 def set_transition(
@@ -410,7 +611,7 @@ def set_transition(
 ) -> Project:
     return edit(
         store, name, lambda p: timeline_ops.set_transition(p, clip_id, transition, duration), media,
-        base_revision=base_revision,
+        base_revision=base_revision, label="Set transition",
     )  # fmt: skip
 
 
@@ -479,14 +680,38 @@ def render_result(name: str, filename: str, project: Project, used: dict[str, An
 # --- describing ---------------------------------------------------------------
 
 
-def describe(media: MediaStore, name: str, project: Project, *, read_only: bool = False) -> dict[str, Any]:
-    """JSON-friendly view of a project, with clips numbered from 1 per track.
+def canvas_view(project: Project, rows: dict[str, Any]) -> dict[str, Any]:
+    """The project's canvas as every surface shows it: `ratio` (16:9 until one is chosen), the export `preset` it
+    stands for, and `needs_reframe`, the ids of main-track media clips whose picture (their crop, if any) is not the
+    canvas's shape, so they are letterboxed or cropped by the export's fit (a clip with its own fit is not listed). Clips with an unknown source are left out.
+    `rows` maps a clip id to its located asset (or None)."""
+    ratio = project.canvas_ratio
+    num, den = (int(n) for n in ratio.split(":"))
+    main = next((t for t in project.tracks if t.kind == "video"), None)
+    flagged = []
+    for c in main.clips if main else ():
+        row = rows.get(c.id) if c.kind == "media" and c.fit == "default" else None  # an own fit settles it
+        if row is None or not row.asset.width or not row.asset.height:
+            continue
+        shape = (row.asset.width * c.crop_w) / (row.asset.height * c.crop_h)
+        if abs(shape / (num / den) - 1) > 0.02:
+            flagged.append(c.id)
+    return {"ratio": ratio, "preset": timeline.CANVASES[ratio], "needs_reframe": flagged}
+
+
+def describe(
+    media: MediaStore, name: str, project: Project, *, read_only: bool = False, history: HistoryState | None = None
+) -> dict[str, Any]:
+    """JSON-friendly view of a project, with clips numbered from 1 per track: the `ProjectOut` document of the HTTP API.
 
     Each media clip shows its `asset` id and its file's current path as `source` (found by
     asset id, so a renamed file shows where it is now); an unresolvable clip shows its hint.
 
     With `read_only` the asset table is only read (`assets.peek`): no file is relocated, hashed or registered,
-    so the table is never written; the path shown is the recorded one. Dry runs use it."""
+    so the table is never written; the path shown is the recorded one. Dry runs use it.
+
+    With `history` (`store.history_state(...)`) the view also carries `history`: `can_undo`, `can_redo` and the labels
+    of the next undo and redo."""
     find = assets.peek if read_only else assets.lookup
     with assets.open_book(media) as book:
         rows = {c.id: find(book, c.asset, c.source) for t in project.tracks for c in t.clips if c.kind == "media"}
@@ -494,20 +719,26 @@ def describe(media: MediaStore, name: str, project: Project, *, read_only: bool 
         "name": name,
         "revision": project.revision,
         "duration": timeline.ms(project.duration),
+        "canvas": canvas_view(project, rows),
+        "chapters": [r.to_dict() for r in chapters.resolve(project)],
+        **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
             {
                 "index": n + 1,
                 "id": t.id,
                 "kind": t.kind,
                 "magnetic": t.magnetic,
+                "locked": t.locked,
+                "hidden": t.hidden,
+                "muted": t.muted,
                 "clips": [
                     {
                         "index": i + 1,
                         "id": c.id,
                         "asset": rows[c.id].asset.id if rows.get(c.id) else c.asset,
                         "source": rows[c.id].source if rows.get(c.id) else c.source,
-                        "in": timeline.ms(c.in_point),
-                        "out": timeline.ms(c.out_point),
+                        "in_point": timeline.ms(c.in_point),
+                        "out_point": timeline.ms(c.out_point),
                         "start": timeline.ms(c.start),
                         "end": timeline.ms(c.end),
                         "duration": timeline.ms(c.duration),
@@ -528,6 +759,10 @@ def describe(media: MediaStore, name: str, project: Project, *, read_only: bool 
                         "contrast": c.contrast,
                         "saturation": c.saturation,
                         "crop": timeline.shown_crop(c.crop),
+                        "fit": c.fit,
+                        "label": c.label,
+                        "label_color": c.label_color,
+                        "included": c.included,
                     }
                     for i, c in enumerate(t.clips)
                 ],

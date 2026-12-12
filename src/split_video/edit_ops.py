@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, timeline, timeline_ops, timeline_service
+from split_video import assets, chapters, reframe, silence_cut, timeline, timeline_ops, timeline_service, transcript_cut
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
@@ -56,7 +56,7 @@ from split_video.edit_plan import (
 )
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
-from split_video.timeline import TRACK_KINDS, Project, TimelineError
+from split_video.timeline import CLIP_FITS, TRACK_KINDS, Project, TimelineError
 
 SCHEMA_VERSION = 1
 SCHEMA_ID = "urn:split-video:edit-ops:1"
@@ -83,7 +83,7 @@ def _id_field(kind: str) -> Field:
 
 
 def _ref(name: str, required: bool = True, extra: str = "") -> Field:
-    kind = "clip" if name == "clip" else "track"
+    kind = name if name in ("clip", "chapter") else "track"
     return Field(
         name,
         "string",
@@ -113,6 +113,22 @@ _PROPERTY_FIELDS = tuple(
         nullable=True,
         description=next(f for f in CLIP_FIELDS if f.name == "crop").description + " `null` removes the crop.",
     ),
+    Field(
+        "fit",
+        "string",
+        "How the picture fills the frame when its shape differs: `letterbox` (bars), `crop` (cover, cut the overflow) "
+        "or `default` (the export's fit).",
+        enum=CLIP_FITS,
+    ),
+)
+_REGION_FIELDS = tuple(
+    Field(name, "number", f"{what} (fraction of the source {dim}).", required=True)
+    for name, what, dim in (
+        ("x", "Left edge", "width"),
+        ("y", "Top edge", "height"),
+        ("w", "Width", "width"),
+        ("h", "Height", "height"),
+    )
 )
 _TEXT_FIELDS = (
     Field("text", "string", "The title's words (not blank).", max_length=MAX_TEXT_LENGTH),
@@ -126,14 +142,14 @@ class OpSpec:
     name: str
     summary: str
     fields: tuple[Field, ...]  # includes the `op` field
-    creates: str | None = None  # "clip" or "track": the kind of id a creating op allocates
+    creates: str | None = None  # "clip", "track" or "chapter": the kind of id a creating op allocates
     any_of: tuple[str, ...] = ()  # at least one of these fields must be given (the op would change nothing)
     needs_media_source: bool = False  # one of `asset` / `source` is required
 
     @property
     def refs(self) -> tuple[str, ...]:
-        """The fields that name an existing clip or track."""
-        return tuple(f.name for f in self.fields if f.name in ("clip", "track") and f.name != "id")
+        """The fields that name an existing clip, track or chapter."""
+        return tuple(f.name for f in self.fields if f.name in ("clip", "track", "chapter") and f.name != "id")
 
 
 def _spec(name: str, summary: str, *fields: Field, **kw: Any) -> OpSpec:
@@ -177,6 +193,20 @@ OPS: dict[str, OpSpec] = {
             any_of=("in", "out"),
         ),
         _spec(
+            "split_clip",
+            "Cut a clip in two at a time on the timeline (`timeline_service.split_clip`).",
+            _id_field("right-hand clip"),
+            _ref("clip"),
+            Field(
+                "at",
+                "number",
+                "Where to cut, seconds on the timeline; at least 0.1 s inside the clip on both sides.",
+                required=True,
+                minimum=0.0,
+            ),
+            creates="clip",
+        ),
+        _spec(
             "move_clip",
             "Move a clip within its magnetic track (`timeline_service.move_clip`).",
             _ref("clip"),
@@ -198,7 +228,7 @@ OPS: dict[str, OpSpec] = {
         ),
         _spec(
             "set_clip_properties",
-            "Change gain, mute, overlay placement, colour or crop of a clip (`timeline_service.set_clip_properties`).",
+            "Change gain, mute, placement, colour, crop or canvas fit of a clip (`timeline_service.set_clip_properties`).",
             _ref("clip"),
             *_PROPERTY_FIELDS,
             any_of=tuple(f.name for f in _PROPERTY_FIELDS),
@@ -270,6 +300,136 @@ OPS: dict[str, OpSpec] = {
             Field("muted", "boolean", "A muted track is silent in the preview and the export."),
             any_of=("locked", "hidden", "muted"),
         ),
+        _spec(
+            "cut_words",
+            "Delete spoken words from the main track by transcript: the video under them is cut out, clips are split "
+            "where needed and the gap closes (`timeline_service.cut_words`).",
+            Field(
+                "asset",
+                "string",
+                "Asset id whose stored transcript the spans are in (default: the one asset the main track uses).",
+            ),
+            _ref("track", required=False, extra="; a magnetic track, default: the main video track"),
+            Field(
+                "spans",
+                "array",
+                "What to delete, one object per span, as many as you like (each run of neighbouring words is one "
+                "cut). A span is `{start, end}` in SOURCE seconds (a word is in it when its middle is) or "
+                "`{first_word, last_word}`, inclusive indexes into the transcript's word list (the `word` of a "
+                "transcript_search hit).",
+                items=(
+                    Field("start", "number", "Span start, source seconds.", minimum=0.0),
+                    Field("end", "number", "Span end, source seconds.", minimum=0.0),
+                    Field("first_word", "integer", "Index of the first word to delete.", minimum=0),
+                    Field("last_word", "integer", "Index of the last word to delete (inclusive).", minimum=0),
+                ),
+            ),
+            Field("start_time", "number", "Shortcut for one more `{start, end}` span: where it starts.", minimum=0.0),
+            Field("end_time", "number", "Where the shortcut span ends (given with `start_time`).", minimum=0.0),
+            Field(
+                "pad",
+                "number",
+                "Seconds added to both edges of a cut so it does not clip a syllable; never reaches past the middle "
+                "of the gap to a word that stays.",
+                minimum=0.0,
+                maximum=transcript_cut.MAX_PAD,
+                default=transcript_cut.DEFAULT_PAD,
+            ),
+            any_of=("spans", "start_time"),
+        ),
+        _spec(
+            "cut_silences",
+            "Remove the silences inside the main track's clips, keeping a short breathing gap on each side: the "
+            "stored silence scan decides, the clips are split and the gap closes (`timeline_service.cut_silences`).",
+            Field(
+                "asset",
+                "string",
+                "Limit the cut to this asset (default: every asset the main track plays that has a stored scan).",
+            ),
+            _ref("track", required=False, extra="; a magnetic track, default: the main video track"),
+            Field(
+                "min_silence",
+                "number",
+                "Only silences at least this long (seconds) are cut.",
+                minimum=silence_cut.MIN_SILENCE,
+                maximum=silence_cut.MAX_MIN_SILENCE,
+                default=silence_cut.DEFAULT_MIN_SILENCE,
+            ),
+            Field(
+                "keep",
+                "number",
+                "Seconds of silence left on EACH side of a cut, so the speech does not run together.",
+                minimum=0.0,
+                maximum=silence_cut.MAX_KEEP,
+                default=silence_cut.DEFAULT_KEEP,
+            ),
+        ),
+        _spec(
+            "set_canvas",
+            "Set the project's output ratio. Clips are kept; `canvas.needs_reframe` in the timeline view lists the "
+            "ones whose picture does not match it (`timeline_ops.set_canvas`).",
+            Field("ratio", "string", "The canvas ratio.", required=True, enum=tuple(timeline.CANVASES)),
+        ),
+        _spec(
+            "stack_layout",
+            "Lay a main-track clip out as a stacked 9:16 short: `top` region above, `bottom` region below, each cropped "
+            "to its box. Sets the canvas to 9:16 and adds the bottom region as a muted clip on an overlay track "
+            "(`reframe.stack_layout`).",
+            _id_field("bottom clip"),
+            _ref("clip"),
+            _ref("track", required=False, extra=" for the bottom region (default: a new overlay video track)"),
+            Field(
+                "top",
+                "object",
+                "The region shown above, as a crop `{x,y,w,h}` (fractions of the source frame). Default: the whole "
+                "frame. For a recording with a baked-in webcam use `screen_region` of find_overlay_region.",
+                properties=_REGION_FIELDS,
+            ),
+            Field(
+                "bottom",
+                "object",
+                "The region shown below, as a crop `{x,y,w,h}`, e.g. the webcam box (`overlay` of "
+                "find_overlay_region) or a zoom on the area of interest.",
+                required=True,
+                properties=_REGION_FIELDS,
+            ),
+            Field(
+                "top_share",
+                "number",
+                "Fraction of the canvas height for the top region (default: its height at full width, kept "
+                "between 0.3 and 0.6).",
+                minimum=reframe.MIN_SHARE,
+                maximum=reframe.MAX_SHARE,
+            ),
+            creates="clip",
+        ),
+        _spec(
+            "add_chapter",
+            "Add a chapter (a titled point of the finished video). Give where as `at`, seconds in the finished "
+            "video, or as `source_at`, a second of the recording: that form survives cuts and re-timing, so use it "
+            "when picking chapters from the transcript (`chapters.add_chapter`).",
+            _id_field("chapter"),
+            Field("title", "string", "The chapter title, at most 100 characters.", required=True, max_length=100),
+            Field("at", "number", "Seconds into the finished video; it must fall inside a main-track clip.", minimum=0),
+            Field(
+                "asset",
+                "string",
+                "With `source_at`: the recording's asset id. Optional when the main track shows only one.",
+            ),
+            Field("source_at", "number", "Seconds into the recording the chapter starts at.", minimum=0),
+            creates="chapter",
+        ),
+        _spec(
+            "set_chapter",
+            "Retitle a chapter, or move it to another time or moment (`chapters.set_chapter`).",
+            _ref("chapter"),
+            Field("title", "string", "The new title, at most 100 characters.", max_length=100),
+            Field("at", "number", "Seconds into the finished video; it must fall inside a main-track clip.", minimum=0),
+            Field("asset", "string", "With `source_at`: the recording's asset id."),
+            Field("source_at", "number", "Seconds into the recording.", minimum=0),
+            any_of=("title", "at", "source_at"),
+        ),
+        _spec("remove_chapter", "Delete a chapter (`chapters.remove_chapter`).", _ref("chapter")),
     )
 }
 
@@ -545,6 +705,8 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "duration",
         "shorten the crossfade or lengthen the neighbouring clips",
     ),
+    "split_point": ("ops.clip.split_point", "at", "pick a time inside the clip, not on its edge"),
+    "split_in_fade": ("ops.clip.split_in_fade", "at", "pick a time outside the crossfades at the clip's ends"),
     "start_negative": ("ops.clip.start_negative", "start", "start at 0 or later"),
     "overlap": ("plan.clip.overlap", "start", "move it later, put it on another track, or shorten the earlier clip"),
     "magnetic_start": (
@@ -575,6 +737,11 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "crop",
         "only media clips on video tracks have a picture to crop",
     ),
+    "fit_not_applicable": (
+        "plan.clip.field_not_applicable",
+        "fit",
+        "only media clips on video tracks have a picture to fit",
+    ),
     "not_text_clip": ("ops.clip.not_text", "clip", "only clips created by add_text_clip have text properties"),
     "last_video_track": ("ops.track.last_video", "track", "a project keeps at least one video track"),
     "kind_mismatch": ("ops.clip.track_kind_mismatch", "track", "a clip can only move to a track of its own kind"),
@@ -583,9 +750,17 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "track",
         "the main track keeps clips back to back; use move_clip or add_clip",
     ),
+    "cut_needs_magnetic": ("ops.cut_words.track_not_magnetic", "track", "cut on the main track"),
     "track_locked": ("ops.track.locked", None, "unlock the track first: set_track_flags with locked false"),
     "main_track_hidden": ("ops.track.main_hidden", "hidden", "the main video track is always drawn; mute it instead"),
     "hidden_audio_track": ("ops.track.hidden_audio", "hidden", "audio tracks are muted, not hidden"),
+    "chapter_title": ("ops.chapter.title", "title", "a title of 1 to 100 characters"),
+    "chapter_anchor": (
+        "ops.chapter.anchor",
+        "at",
+        "give `at` (a time inside a main-track clip) or `source_at` (a second of the recording), not both",
+    ),
+    "chapter_not_found": ("ops.chapter.not_found", "chapter", "chapter ids come from show_timeline"),
 }
 
 
@@ -611,6 +786,7 @@ class _Run:
     report: OpsReport
     batch_hash: str
     taken: set[str]  # every id in the project and every explicit id of the batch: generated ids avoid them
+    detail: dict[str, Any] | None = None  # what the op just applied reports beyond its summary
 
 
 def _track(run: _Run, project: Project, op: _Op, name: str = "track") -> timeline.Track:
@@ -645,7 +821,13 @@ def _new_id(run: _Run, project: Project, op: _Op, kind: str) -> str:
     """The id a creating op gives its clip or track: the one it names, or a generated one. A named id that the
     project already uses is `ops.id.duplicate`."""
     given = op.raw.get("id")
-    existing = {c.id for t in project.tracks for c in t.clips} if kind == "clip" else {t.id for t in project.tracks}
+    existing = (
+        {c.id for t in project.tracks for c in t.clips}
+        if kind == "clip"
+        else {c.id for c in project.chapters}
+        if kind == "chapter"
+        else {t.id for t in project.tracks}
+    )
     if given is not None:
         if given in existing:
             raise _fail(
@@ -783,6 +965,21 @@ def _op_trim_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return new, f"trimmed clip {clip.id} to {new_in:g}s..{new_out:g}s", {"clip": clip.id, "track": track.id}
+
+
+def _op_split_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    track, _ = _clip(project, op)
+    right_id = _new_id(run, project, op, "clip")
+    try:
+        new, right = timeline_ops.split_clip(project, op.raw["clip"], float(op.raw["at"]))
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    new = _rename(new, "clip", right.id, right_id)
+    return (
+        new,
+        f"split clip {op.raw['clip']} at {float(op.raw['at']):g}s, the second half is {right_id}",
+        {"clip": op.raw["clip"], "right": right_id, "track": track.id},
+    )
 
 
 def _op_move_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
@@ -939,9 +1136,199 @@ def _op_set_track_flags(run: _Run, project: Project, op: _Op) -> tuple[Project, 
     return new, f"set track {track.id}: {shown}", {"track": track.id}
 
 
+def _op_cut_words(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    raw = op.raw
+
+    def asset_of(clip: timeline.Clip) -> str:
+        found = None if clip.asset or not clip.source else assets.peek(run.book, "", clip.source)
+        return clip.asset or (found.asset.id if found else "")
+
+    try:
+        spans = transcript_cut.normalize_spans(raw.get("spans"), raw.get("start_time"), raw.get("end_time"))
+        new, detail = transcript_cut.cut_words(
+            run.ctx.media,
+            project,
+            spans,
+            asset=raw.get("asset"),
+            track_id=raw.get("track"),
+            pad=float(raw.get("pad", transcript_cut.DEFAULT_PAD)),
+            asset_of=asset_of,
+            make_id=lambda: _generated_id(run.batch_hash, "clip", op.index, taken=run.taken),
+        )
+    except transcript_cut.CutWordsError as exc:
+        raise _fail(op, exc.code, str(exc), exc.hint, exc.field or None) from None
+    except (timeline.AssetNotFoundError, timeline.SourceNotFoundError) as exc:
+        raise _fail(op, "plan.asset.unknown", str(exc), "use an id from list_assets", "asset") from None
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    for w in detail["warnings"]:
+        run.report.warn(op.path, w["code"], w["message"], "")
+    run.detail = detail
+    n = len(detail["cuts"])
+    summary = (
+        f"cut {detail['removed_words']} words in {n} cut{'s' if n != 1 else ''}: "
+        f"{detail['source_seconds']:g}s of source, {detail['output_seconds_saved']:g}s saved"
+    )
+    return (
+        new,
+        summary,
+        {"track": detail["track"], "asset": detail["asset"]},
+    )
+
+
+def _op_cut_silences(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    raw = op.raw
+
+    def asset_of(clip: timeline.Clip) -> str:
+        found = None if clip.asset or not clip.source else assets.peek(run.book, "", clip.source)
+        return clip.asset or (found.asset.id if found else "")
+
+    try:
+        new, detail = silence_cut.cut_silences(
+            run.ctx.media,
+            project,
+            asset=raw.get("asset"),
+            track_id=raw.get("track"),
+            min_silence=raw.get("min_silence", silence_cut.DEFAULT_MIN_SILENCE),
+            keep=raw.get("keep", silence_cut.DEFAULT_KEEP),
+            asset_of=asset_of,
+            make_id=lambda: _generated_id(run.batch_hash, "clip", op.index, taken=run.taken),
+        )
+    except silence_cut.CutSilencesError as exc:
+        raise _fail(op, exc.code, str(exc), exc.hint, exc.field or None) from None
+    except (timeline.AssetNotFoundError, timeline.SourceNotFoundError) as exc:
+        raise _fail(op, "plan.asset.unknown", str(exc), "use an id from list_assets", "asset") from None
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    for w in detail["warnings"]:
+        run.report.warn(op.path, w["code"], w["message"], "")
+    run.detail = detail
+    n = detail["removed_silences"]
+    summary = (
+        f"cut {n} silence{'s' if n != 1 else ''}: "
+        f"{detail['source_seconds']:g}s of source, {detail['output_seconds_saved']:g}s saved"
+    )
+    return new, summary, {"track": detail["track"]}
+
+
+def _op_set_canvas(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    try:
+        new = timeline_ops.set_canvas(project, op.raw["ratio"])
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"set canvas {op.raw['ratio']}", {"canvas": op.raw["ratio"]}
+
+
+def _region(op: _Op, name: str) -> dict[str, float]:
+    raw = op.raw.get(name)
+    if raw is None:
+        return {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+    try:
+        return timeline_ops.check_crop(raw["x"], raw["y"], raw["w"], raw["h"])
+    except timeline_ops.RuleViolation as exc:
+        raise _rule_failure(op, exc) from None
+
+
+def _op_stack_layout(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    track, i = _clip(project, op)
+    clip = track.clips[i]
+    if clip.kind != "media" or not track.magnetic or track.kind != "video":
+        raise _fail(
+            op,
+            "ops.stack.not_main_clip",
+            f"clip {clip.id!r} is not a media clip on the main video track",
+            "stack_layout lays out a main-track clip (the highlight span); add the span with add_clip first",
+            "clip",
+        )
+    found = assets.peek(run.book, clip.asset, clip.source)
+    if found is None or not found.asset.width or not found.asset.height:
+        raise _fail(
+            op, "ops.clip.source_missing", f"the source of clip {clip.id!r} has no known picture size", "", "clip"
+        )
+    top, bottom = _region(op, "top"), _region(op, "bottom")
+    try:
+        layout = reframe.stack_layout(found.asset.width, found.asset.height, top, bottom, op.raw.get("top_share"))
+    except TimelineError as exc:
+        raise _fail(op, "ops.stack.invalid", str(exc), "", "top_share") from None
+    bottom_id = _new_id(run, project, op, "clip")
+    new = project
+    try:
+        new = timeline_ops.set_canvas(new, "9:16")
+        if "track" in op.raw:
+            dest = _track(run, new, op)
+        else:
+            new, dest = timeline_ops.add_track(new, "video")
+            track_id = _generated_id(run.batch_hash, "track", op.index, taken=run.taken)
+            new = _rename(new, "track", dest.id, track_id)
+            dest = timeline_ops.find_track(new, track_id)
+        new, added = timeline_ops.add_clip(
+            new, dest.id, clip.source, found.asset.duration,
+            in_point=clip.in_point, out_point=clip.out_point, start=clip.start, asset=clip.asset,
+        )  # fmt: skip
+        new = _rename(new, "clip", added.id, bottom_id)
+        for target, spec_, extra in ((clip.id, layout["top"], {}), (bottom_id, layout["bottom"], {"muted": True})):
+            new = timeline_ops.set_clip_properties(
+                new, target, crop=spec_["crop"], x=spec_["x"], y=spec_["y"], scale=spec_["scale"], **extra
+            )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    dest_id = next(t.id for t in new.tracks if any(c.id == bottom_id for c in t.clips))
+    return (
+        new,
+        f"stacked clip {clip.id}: top region on the main track, bottom region as clip {bottom_id} on track {dest_id}",
+        {"clip": clip.id, "bottom_clip": bottom_id, "track": dest_id},
+    )
+
+
+def _op_add_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    chapter_id = _new_id(run, project, op, "chapter")
+    raw = op.raw
+    try:
+        new = chapters.add_chapter(
+            project, chapter_id, raw["title"], at=raw.get("at"), asset=raw.get("asset"), source_at=raw.get("source_at")
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"added chapter {chapter_id}: {raw['title']}", {"chapter": chapter_id}
+
+
+def _chapter_exists(project: Project, op: _Op) -> None:
+    if op.raw["chapter"] not in {c.id for c in project.chapters}:
+        raise _fail(
+            op,
+            "ops.chapter.not_found",
+            f"no chapter {op.raw['chapter']!r}",
+            "chapter ids come from show_timeline, or from the `id` of an add_chapter earlier in this batch",
+            "chapter",
+        )
+
+
+def _op_set_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    _chapter_exists(project, op)
+    raw = op.raw
+    try:
+        new = chapters.set_chapter(
+            project,
+            raw["chapter"],
+            title=raw.get("title"),
+            at=raw.get("at"),
+            asset=raw.get("asset"),
+            source_at=raw.get("source_at"),
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"changed chapter {raw['chapter']}", {"chapter": raw["chapter"]}
+
+
+def _op_remove_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    _chapter_exists(project, op)
+    return chapters.remove_chapter(project, op.raw["chapter"]), f"removed chapter {op.raw['chapter']}", {}
+
+
 _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str, str]]]] = {
     "add_clip": _op_add_clip,
     "trim_clip": _op_trim_clip,
+    "split_clip": _op_split_clip,
     "move_clip": _op_move_clip,
     "remove_clip": _op_remove_clip,
     "set_transition": _op_set_transition,
@@ -953,6 +1340,13 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "move_track": _op_move_track,
     "place_clip": _op_place_clip,
     "set_track_flags": _op_set_track_flags,
+    "cut_words": _op_cut_words,
+    "cut_silences": _op_cut_silences,
+    "set_canvas": _op_set_canvas,
+    "stack_layout": _op_stack_layout,
+    "add_chapter": _op_add_chapter,
+    "set_chapter": _op_set_chapter,
+    "remove_chapter": _op_remove_chapter,
 }
 assert set(_HANDLERS) == set(OPS)
 
@@ -969,6 +1363,7 @@ def _run_ops(
     errors, and returns the project as it stands after the ops that applied."""
     poisoned: set[tuple[str, str]] = set()  # ids a failed or skipped creating op would have made
     taken = {t.id for t in project.tracks} | {c.id for t in project.tracks for c in t.clips}
+    taken |= {c.id for c in project.chapters}
     taken |= {i for op in ops if (i := op.creates_id())}
     with assets.open_book(media) as book:  # read only: `assets.peek` and the table lookups never mark it dirty
         run = _Run(_Context(media, book, report), book, report, batch_hash, taken)
@@ -983,7 +1378,7 @@ def _run_ops(
                 blocked = next(
                     (
                         (kind, op.raw[name])
-                        for name, kind in (("clip", "clip"), ("track", "track"))
+                        for name, kind in (("clip", "clip"), ("track", "track"), ("chapter", "chapter"))
                         if name in spec.refs and (kind, op.raw.get(name)) in poisoned
                     ),
                     None,
@@ -1006,7 +1401,10 @@ def _run_ops(
                         failed = [PlanIssue(op.path, "ops.rule.violated", str(exc), "")]
                     else:
                         report.applied += 1
-                        report.results.append({"index": op.index, "ok": True, "summary": summary, "ids": ids})
+                        entry: dict[str, Any] = {"index": op.index, "ok": True, "summary": summary, "ids": ids}
+                        if run.detail is not None:
+                            entry["detail"], run.detail = run.detail, None
+                        report.results.append(entry)
                         continue
             if failed:
                 report.errors.extend(failed)
@@ -1039,7 +1437,9 @@ class OpsTarget:
 
     name: str
     load: Callable[[], Project]  # read only; the project stamped with its revision
-    update: Callable[[Callable[[Project], Project], int | None], Project]  # atomic read-modify-write
+    update: Callable[
+        [Callable[[Project], Project], int | None, str], Project
+    ]  # atomic read-modify-write; the undo label
 
 
 def with_project(doc: Any, name: str) -> Any:
@@ -1066,7 +1466,7 @@ def named_target(media: MediaStore, store: ProjectStore, name: str) -> OpsTarget
     return OpsTarget(
         name,
         lambda: store.load_existing_timeline(name),
-        lambda change, base: store.update_timeline(name, change, base),
+        lambda change, base, label: store.update_timeline(name, change, base, label),
     )
 
 
@@ -1238,6 +1638,12 @@ def _view(media: MediaStore, name: str, project: Project, revision: int) -> dict
     return timeline_service.describe(media, name, replace(project, revision=revision), read_only=True)
 
 
+def _undo_label(parsed: list[_Op]) -> str:
+    """The batch as one undo entry: its op's name ("Split clip") or, for mixed ops, their count."""
+    names = {op.spec.name for op in parsed if op.spec}
+    return next(iter(names)).replace("_", " ").capitalize() if len(names) == 1 else f"{len(parsed)} edits"
+
+
 def apply_ops(
     media: MediaStore,
     store: ProjectStore,
@@ -1281,5 +1687,5 @@ def apply_ops(
             raise OpsInvalidError(report)  # nothing is written: update_timeline saves only what `change` returns
         return done
 
-    saved = target.update(change, base)
+    saved = target.update(change, base, _undo_label(parsed))
     return _summary(name, saved, saved.revision, report, doc, False)

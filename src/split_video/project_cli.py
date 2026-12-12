@@ -21,14 +21,20 @@ from rich.console import Console
 from rich.table import Table
 
 from split_video import cli_errors, project
+from split_video.compose_cli import _show
 from split_video.editor.cache import ClassificationCache
 from split_video.editor.classify import ModelNotFoundError
+from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out
+from split_video.error_catalogue import ErrorInfo
 from split_video.ffmpeg import ExtractError, FfmpegNotFoundError, ProbeError
+from split_video.job_work import submit_split
+from split_video.jobs import InProcessJobQueue
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore, SavedSegment
 from split_video.timefmt import format_timestamp, parse_time
+from split_video.timeline import TimelineError
 
 console = Console()
 error_console = Console(stderr=True)
@@ -179,6 +185,77 @@ def propose_cmd(
         console.print("[green]Saved[/green] — replaced the project's splits (labels and exclusions reset).")
 
 
+def split_by_silence_cmd(
+    source: Path = _Source,
+    silence_threshold: float = typer.Option(-35.0, "--silence-threshold", help="Silence level in dB."),
+    min_silence_duration: float = typer.Option(2.0, "--min-silence-duration", help="Shortest gap between songs (s)."),
+    min_song_length: float = typer.Option(30.0, "--min-song-length", help="Shortest song kept on its own (s)."),
+    silence_padding: float = typer.Option(0.15, "--silence-padding", help="Silence kept on each side of a cut (s)."),
+    label_prefix: str | None = typer.Option(
+        None, "--label-prefix", help='Label the pieces "<prefix> 1", "<prefix> 2" ... (for example Song).'
+    ),
+    base_revision: int | None = _BaseRevision,
+    as_json: bool = _Json,
+) -> None:
+    """Split a video at its silences and save the pieces as its segments, as a `split` job (what `POST /assets/{id}/split`
+    queues). The command waits for the job and prints it (`--json`: the job as `GET /jobs/{id}` shows it, its `result`
+    is `{video, segments, revision, labels}`); Ctrl+C cancels it and saves nothing (exit 1)."""
+    jobs = InProcessJobQueue(max_workers=1)
+    try:
+        store, media, source_id = _stores(source)
+        job_id = submit_split(
+            jobs,
+            media,
+            store,
+            source_id,
+            silence_threshold=silence_threshold,
+            min_silence_duration=min_silence_duration,
+            min_song_length=min_song_length,
+            padding=silence_padding,
+            label_prefix=label_prefix,
+            base_revision=base_revision,
+        )
+        try:
+            info = jobs.wait(job_id)
+        except KeyboardInterrupt:
+            jobs.cancel(job_id)
+            info = jobs.wait(job_id, CANCEL_WAIT_SECONDS)
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json, source)
+    finally:
+        jobs.shutdown()
+    if info.state == "error":
+        failure = info.error_info or {}
+        error = ErrorInfo(failure["code"], failure["message"], failure["fix"])
+        cli_errors.report(error, as_json)
+        raise typer.Exit(code=error.spec.exit_code)
+    if as_json:
+        _emit_json(job_out(info).model_dump())
+    if info.state != "done":
+        error_console.print("[yellow]Cancelled[/yellow] — nothing was saved.")
+        raise typer.Exit(code=1)
+    if not as_json:
+        console.print(f"Saved {info.result['segments']} segment(s) as revision {info.result['revision']}.")
+
+
+def add_asset_clip_cmd(
+    source: Path = _Source,
+    asset: str = typer.Option(..., "--asset", help="An asset id from `library list`."),
+    at: int | None = typer.Option(None, "--at", min=1, help="Insert as this clip number (default: the end)."),
+    base_revision: int | None = _BaseRevision,
+    as_json: bool = _Json,
+) -> None:
+    """Add a library asset as a clip on the video's own main track (what `POST /project/clips` does)."""
+    try:
+        store, media, source_id = _stores(source)
+        saved = project.add_asset_clip(
+            store, media, source_id, asset, index=None if at is None else at - 1, base_revision=base_revision
+        )
+    except (*_EXPECTED_ERRORS, TimelineError) as exc:
+        raise _fail(exc, as_json, source)
+    _show(store, media, source_id, saved, as_json, "split")
+
+
 def add_split_cmd(
     source: Path = _Source,
     at: str = typer.Option(..., "--at", help="Where to cut: seconds (83.5) or a clock time (1:23.5)."),
@@ -273,55 +350,6 @@ def label_cmd(
     _report(source, segments, as_json, f"Updated segment {segment}", revision, segment=segment)
 
 
-def export_cmd(
-    source: Path = _Source,
-    only: str | None = typer.Option(
-        None, "--only", help="Comma-separated segment numbers to write (e.g. 1,3). Overrides include/exclude."
-    ),
-    output_format: str | None = typer.Option(None, "--format", help="Force a container/codec (implies re-encoding)."),
-    precise: bool = typer.Option(False, "--precise/--no-precise", help="Re-encode for frame-accurate cuts."),
-    overwrite: bool = typer.Option(False, "--overwrite", help="Replace files that already exist."),
-    manifest: bool = typer.Option(True, "--manifest/--no-manifest", help="Write manifest.json alongside the files."),
-    as_json: bool = _Json,
-) -> None:
-    """Write the project's segments to '<video>_split/'. Same result as the editor's Export button."""
-    try:
-        only_numbers = [int(n) for n in only.split(",") if n.strip()] if only is not None else None
-    except ValueError:
-        raise typer.BadParameter("--only takes comma-separated segment numbers, e.g. 1,3") from None
-    try:
-        _, media, source_id = _stores(source)
-        chosen = project.select_for_export(_current(source), only_numbers)
-        plan = project.plan_export(
-            media,
-            source_id,
-            [(s.start, s.end, s.export_name) for s in chosen],
-            output_format=output_format,
-            overwrite=overwrite,
-        )
-        written, manifest_path = project.run_export(
-            media,
-            plan,
-            precise=precise,
-            output_format=output_format,
-            write_manifest_file=manifest,
-            on_file_start=None if as_json else lambda name: console.print(f"[dim]writing {name}[/dim]"),
-        )
-    except _EXPECTED_ERRORS as exc:
-        raise _fail(exc, as_json, source)
-    if as_json:
-        _emit_json(
-            {
-                "source": str(source),
-                "output_dir": media.display_path(plan.output_dir),
-                "files": [media.display_path(p) for p in written],
-                "manifest": media.display_path(manifest_path) if manifest_path else None,
-            }
-        )
-    else:
-        console.print(f"[green]Done.[/green] Wrote {len(written)} file(s) to '{media.display_path(plan.output_dir)}'")
-
-
 def analyze_cmd(
     source: Path = _Source,
     force: bool = typer.Option(False, "--force", help="Re-run even if a cached analysis exists."),
@@ -354,9 +382,10 @@ def analyze_cmd(
 def register(app: typer.Typer) -> None:
     app.command("segments")(segments_cmd)
     app.command("propose")(propose_cmd)
+    app.command("split-by-silence")(split_by_silence_cmd)
+    app.command("add-asset-clip")(add_asset_clip_cmd)
     app.command("add-split")(add_split_cmd)
     app.command("move-split")(move_split_cmd)
     app.command("remove-split")(remove_split_cmd)
     app.command("label")(label_cmd)
-    app.command("export")(export_cmd)
     app.command("analyze")(analyze_cmd)

@@ -19,13 +19,16 @@ so renaming or moving a video does not break a project. In the editor, the
 - Select a clip to set its volume and mute, position, size and opacity (for
   overlays), brightness/contrast/saturation, or a title's words, size and
   colour.
-- Play previews the main track; **Render** writes an mp4 next to your
+- Play shows the whole composite (overlays, titles and all audio) in the editor's preview, rendered a few seconds
+  ahead of the playhead in preview chunks; **Render** writes an mp4 next to your
   sources with everything mixed in (overlays, titles and all audio).
 
 The same project can be built from the command line. Every command takes
 `--json` and `--root DIR` (default: the current directory); clips are numbered
 from 1 within their track, and tracks from 1 in the order `show` lists them
-(1 is the main track, which is also the default `--track`):
+(1 is the main track, which is also the default `--track`). `--json` prints the same project document as the
+HTTP API's `ProjectOut` (and MCP `show_timeline`): a clip's source range is `in_point` / `out_point`. Before SPL-130
+it was `in` / `out`, so scripts reading those keys must change:
 
 ```bash
 split-video compose new mix
@@ -44,6 +47,8 @@ split-video compose show mix
 split-video compose render mix                                     # writes mix-render.mp4
 split-video compose crop mix 1 --aspect 9:16 --center-x 0.3       # vertical crop of a 16:9 clip (or --x --y --w --h)
 split-video compose render mix --size 1080x1920 --overwrite       # a 9:16 short; the crop then fills the frame
+split-video compose set-canvas mix 9:16                            # the project's output ratio: 16:9, 9:16 or 1:1
+split-video compose undo mix                                       # and `redo`: step through the edit history (a new revision)
 split-video presets                                                # named export destinations
 split-video compose render mix --preset vertical-1080 --overwrite  # 1080x1920, 30 fps, tuned encoder
 split-video compose render mix --preset youtube-1080p --fit crop --overwrite  # cover the frame instead of black bars
@@ -53,18 +58,139 @@ split-video compose render mix --captions classic --caption-range 10-40 --overwr
 ```
 
 **Export presets** name a destination instead of codec flags: `youtube-1080p` (1920x1080, 30 fps),
-`vertical-1080` (1080x1920, 30 fps), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
+`vertical-1080` (1080x1920, 30 fps), `shorts` and `reels` (also 1080x1920 at 30 fps, with a length limit and a caption safe area, below), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
 encoder and lower quality, for quick review renders). All are mp4 with H.264/AAC and `+faststart`; `split-video presets`
 (or `--json`) shows every setting. Precedence for the frame size is `--size` over `--preset` over the first clip's,
 and without a preset renders are as before. When a clip's aspect differs from the frame, `--fit letterbox` (default)
 scales it to fit and pads with black bars, `--fit crop` scales it to cover the frame and cuts the overflow, centered; a
-clip with its own `compose crop` region keeps that crop either way. The same options are `preset` and `fit` on
+clip with its own `compose crop` region keeps that crop either way. A clip can override the choice for itself with `compose set <project> <clip> --fit letterbox|crop|default` (also `fit` on `set_timeline_clip` and the `set_clip_properties` op). The same options are `preset` and `fit` on
 `POST /api/v1/compose/projects/{name}/render` (list: `GET /api/v1/presets`) and on the MCP tool `render_timeline`
 (list: `list_export_presets`). Presets are about how to export, so they are not part of an edit plan.
+
+**Preview one frame** of the edited result without rendering the whole timeline: the main track, overlays, titles, colour
+and crop at a time, drawn by the export's own filter graph (cut to that instant, so ffmpeg seeks each source and decodes a
+few frames). It takes a fraction of a second for a typical 1080p project (measured 0.2 to 0.3 s, with or without proxies)
+and is synchronous, not a job. Captions and sound are not drawn.
+
+```bash
+split-video compose preview-frame mix 12.5 --width 640 --out look.jpg     # prints JSON: project, revision, time, size, source, out
+split-video compose preview-frame mix 1:02 --preset vertical-1080 --width 270 --format png
+split-video compose preview-frame --video talk.mp4 12.5     # a recording's own timeline, the one the editor shows
+curl -o look.jpg "localhost:8765/api/v1/compose/projects/mix/preview-frame?time=12.5&width=640"
+```
+
+A recording's own timeline (the project the editor has open) is addressed by the video's path instead of a name:
+`GET /api/v1/project/preview-frame?path=talk.mp4&time=12.5`, `compose preview-frame --video talk.mp4 12.5` and the MCP
+tool `preview_frame` with `video` (give `name` or `video`, not both). The answer is the same.
+
+The same options (`time`, `width`, `preset`, `fit`, `format`, `quality`, `source`) are on
+`GET /api/v1/compose/projects/{name}/preview-frame` and the MCP tool `preview_frame`, which all say the same thing about
+the frame: `project`, `revision` (of the timeline it came from), `time` (the frame shown: the requested time on the
+output's frame grid, at most one frame earlier), `requested_time`, `width`, `height` (the export's aspect ratio; `width`
+defaults to 640 and is never above the export's), `mime`, `format`, `source`, `duration` and `bytes`. The CLI adds `out`; the
+HTTP route sends them as `X-Preview-*` headers and the image as the body (`image/jpeg` or `image/png`) with an `ETag` that
+hashes the revision and the request, so `If-None-Match` gets a `304` without a render while the timeline has not changed;
+MCP returns an image block plus the JSON text block (width at most 1280, as the image is inlined). `source=auto` (default)
+reads a clip's proxy when it has one (right to within 1/15 s), `original` reads the files like the export, which never
+reads a proxy. A time past the end is `time.out_of_range`.
+
+How close it is to the export: with `source=original` and the same size, the frame equals the export's frame at that
+time up to the H.264 encoding of the export, which the golden-frame tests below pin down. The frame
+after a cross-fade is on time too: the render graph pads the outgoing clip with one cloned frame, because ffmpeg 4.4's
+`xfade` otherwise drops a frame and shows the incoming clip one frame late (SPL-123).
+
+### Preview a range as a video
+
+**Preview a range** to judge transitions and pacing, which need motion: a low-resolution mp4 of up to 30 s of the
+edited result, drawn by the same code as the export and the single frame (the project is cut to the window, so ffmpeg
+seeks each source and decodes only the chunk). All tracks are drawn and all audio is mixed (clip gain and mute included);
+captions are not. It is slow work, so over HTTP it is a `preview_range` job (cancel and progress as for any job); the CLI
+and MCP tool run it inline.
+
+```bash
+split-video compose preview-range mix 12 22 --height 360      # prints JSON: key, path of the mp4, start, end, size, source, bytes, cached
+split-video compose preview-range --video talk.mp4 12 22      # a recording's own timeline
+curl -X POST localhost:8765/api/v1/compose/projects/mix/preview-range -H 'content-type: application/json' \
+     -d '{"start": 12, "end": 22}'                             # {job_id, cached, key, revision, result}
+curl localhost:8765/api/v1/jobs/JOB_ID                         # state done: result is the chunk
+curl -o chunk.mp4 localhost:8765/api/v1/compose/projects/mix/preview-range/KEY   # video/mp4, Range supported
+```
+
+A client that may abort the POST before the job id comes back (the editor does when playback moves on) sends an
+`Idempotency-Key` header of its own making. The same key answers with the same job instead of queuing another, and
+`DELETE /api/v1/preview-range-requests/{key}` cancels that job by key (204 whether or not the job exists, so it is safe
+to repeat). A DELETE that overtakes its POST is remembered: the POST then queues a job that is cancelled at once. Keys
+belong to the principal that sent them, and the server remembers the 256 most recent. The CLI and MCP tool render
+inline and return no job, so they have no key.
+
+The chunk is H.264 (Constrained Baseline, `ultrafast`, crf 30) and AAC 64 kbit/s in an mp4 with `+faststart`, which every
+browser plays and seeks in without downloading it first. It is `height` pixels high (default 480, at most 720, never above
+the export's) with the export's aspect ratio and frame rate (`preset` and `fit` are the export's). `source=auto` (default)
+reads clips' proxies where they exist (15 fps and mono audio, so motion is coarser), `original` reads the files. A range
+longer than 30 s is `preview.range_too_long` (400 over HTTP): ask for consecutive ranges. 30 s keeps one render to a few
+seconds and one file to a few MB; an `end` past the timeline is cut to it. A `start` inside a cross-fade is exact: ffmpeg
+renders from the fade's start and the lead-in is cut off.
+
+Every surface says the same thing: `project`, `revision`, `key`, `media` (the chunk's opaque media id), `path` (where the
+mp4 is, `display_path` of the media id), `mime`, `start`, `end`, `duration`, `width`, `height`, `fps`, `source` (`proxy`,
+`original` or `mixed`), `bytes` and `cached`. MCP (`preview_range`) returns this reference and never the video bytes. A
+recording's own timeline is `POST /api/v1/project/preview-range?path=` and `GET /api/v1/project/preview-range/{key}?path=`,
+`compose preview-range --video` and MCP `video`.
+
+The editor plays by chaining chunks on a fixed grid: 8 s ranges starting at multiples of 8 s, each (but the first) asked
+from 1 s earlier, a lead-in that the next `<video>` plays muted before the join so it is on the right frame at it and no
+frame is dropped. The lead-in is part of the range, so it is part of the key (`[7, 16)`, not `[8, 16)`), and replays and
+seeks ask for ranges that are already cached. It keeps the one playing and two ahead (3 of the 8 cached chunks; the other 5 are the
+ones just played, so a short rewind is a cache hit). See [the frontend docs](frontend.md#playback).
+
+The cache lives in the video's `.split-video-cache/` sidecar (for a named project, next to its `<name>.timeline` anchor),
+never under `~/.cache`. The key hashes the project revision, the range, the options and the size and modification time
+of each source file the chunk is rendered from (the proxy where `source=auto` uses one), so any edit or replaced source
+gives new keys: the old key answers `404` for an edit, and the old files are deleted when the next chunk is stored.
+Asking again for the same range before that answers at once (`cached: true`, no ffmpeg; a job that is already `done`).
+Two limits apply per project, least recently used first out: at most 8 chunks and at most 256 MiB in all (`MAX_BYTES`;
+8 chunks of 30 s are about 25 MB, so the byte cap only matters for unusually heavy chunks). The chunk just rendered is
+always kept. Chunks of a replaced source are never asked for again and stay on disk until those limits push them out.
+
+Measured on a 1080p project (two 40 s main clips with a cross-fade, a picture-in-picture, a title; `source=original`,
+854x480): a 10 s range renders in 1.8 s (930 KB), a 30 s range in 5.7 s (2.4 MB; test footage is noisier than most);
+a cache hit takes under a millisecond in the engine.
+
+### Golden-frame tests
+
+`tests/unit/test_golden_frames.py` (harness in `tests/unit/golden.py`) renders a small project per feature, exports
+it, and compares the preview's frame with the export's frame at the same time and size. Fixtures are made with ffmpeg
+`lavfi` at test time. Cases: overlay (position, scale, opacity), a clip with its own fit, a placed main-track clip, cross-fade (before, during, after), colour grade and
+title text. A case passes when the mean absolute difference per channel and the share of samples off by more than 24 are
+under its `Tolerance`, and, for moving footage, the frame is 3 times closer than the export's frame 0.2 s later.
+
+`test_the_canvas_preset_gives_the_export_frame` does the same for the canvas presets the top bar offers (vertical and
+square): the preview at the preset against the export at the preset's own size. `test_cli_and_mcp_exports_without_a_preset_match_the_canvas_preview` runs `export_modes.submit_export` (what the CLI, API and MCP call) on a project with a 9:16 canvas, timeline and segments modes, and compares it to the preview; with preset `original` the segment is still a 640x360 stream copy.
+
+Run them with `uv run pytest tests/unit/test_golden_frames.py -s` (about 20 s; the `-s` prints each measurement). A
+failure reads `mean difference 3.4 is over 2.5` or `1.8% of the samples differ by more than 24`: the preview and the
+export disagree about that feature at that time. Look at both frames before touching a limit.
+
+The `test_a_changed_renderer_is_reported` cases change one thing on the preview side only (an overlay moved 5 px,
+opacity 0.7 to 0.55, contrast 1.4 to 1.3, other text, a shorter fade) and require a failure. On ffmpeg 4.4 an
+unchanged frame measures a mean of 0.9 to 1.8 (shares up to 0.07%), the smallest of those changes 3.4 or a share of
+1.8%, so each limit sits between the two. To add a case, write a builder in the test module, list its times and
+tolerance in `CASES` and add a mutation to `MUTATIONS`.
+
+What this does not catch: preview and export both call `render.build_plan`, so a change there moves both frames and the
+comparison still passes. `test_pinned_colours_do_not_drift_in_either_renderer` covers that for colour, opacity blending
+and grading with flat sources and fixed pixel values. `test_pinned_text_box_does_not_drift_in_either_renderer` pins
+white title text on black (SPL-125): the bright pixels' box must be 224 x 30 px centred on (238.5, 134.5) at 480x270,
+within 4 px on the centre, 8 on the width and 3 on the height, in both renderers. The margins allow for a pixel or two
+of glyph-hinting drift between ffmpeg and font versions and sit just under the smallest change it must catch (text
+moved 5 px, or one font-size step that adds 15 px of width); `test_a_moved_or_resized_text_box_is_reported` checks that. Captions and
+audio are not drawn by the preview and not compared.
 
 **Several renders at once** (the highlight reel plus shorts) run as a background queue with limited concurrency:
 `split-video compose render-queue batch.json`, `POST /api/v1/compose/render-queue`, MCP `queue_renders`; see
 [docs/render-queue.md](render-queue.md).
+
+An export with no `--preset` and no size follows the canvas too: `compose export` with mode `timeline` renders at it, and mode `segments` renders each segment at it instead of copying the stream (the top bar's canvas is on the recording's own timeline). To export at the source shape anyway, pass preset `original` (`--preset original`, MCP `preset: "original"`, API `preset`): segments stay a stream copy and a timeline renders at the first clip's size. Projects with no canvas are unchanged. `original` is not a preset in `presets`; modes other than segments and timeline do not take it.
 
 To export a recording's segments, a whole timeline or accepted highlights as shorts in one call: `split-video compose export`,
 `POST /api/v1/compose/export`, MCP `export_project` ([export modes](render-queue.md#export-modes-segments-timeline-highlights)).
@@ -96,6 +222,50 @@ file is missing stays in the project and is linked once the file is back.
 `set_track_flags` (`locked`, `hidden`, `muted`). A locked track refuses every edit of its clips (`track.locked`); a hidden
 video track and a muted track are left out of the render (a muted track is silent), the main video track cannot be hidden.
 They are saved on the track as optional `locked`, `hidden`, `muted` (written only when on), so the file version stays 2.
+
+**Canvas.** The project's output ratio (16:9, 9:16 or 1:1, the editor's top bar) is set with `compose set-canvas <project> <ratio>`
+(`--base-revision`; any other ratio is refused as `timeline.invalid`), `apply-ops` and `set_canvas` (`ratio`), carries revisions like any edit and is saved as an optional `canvas` (written only once chosen). Adding it
+made the file format version 3: a version 1 or 2 file migrates on load (no canvas, shown as 16:9) and is written back as
+3, on the next edit or `compose migrate`. A render, `preview-frame` or `preview-range` that names no `--preset`
+and no size uses the canvas's preset (`youtube-1080p`, `vertical-1080`, `square-1080`); a project that never chose one
+keeps the first clip's size. Switching keeps every clip, and so does an `apply-plan` replace, which keeps the canvas. `show`, `GET /api/v1/compose/projects/{name}` and MCP
+`show_timeline` return `canvas: {ratio, preset, needs_reframe}`, where `needs_reframe` lists the main-track clips whose
+picture (after their crop) is not the canvas's shape and that have no `fit` of their own, so the export letterboxes or
+crops them as it is told to.
+
+**Shorts and Reels presets.** `shorts` (YouTube Shorts, up to 180 s) and `reels` (Instagram Reels, 90 s) are 1080x1920 like
+`vertical-1080` and add two fields shown by `split-video presets --json`, `GET /api/v1/presets` and `list_export_presets`:
+`max_seconds` and `safe_area` (`top`, `bottom`, `left`, `right`, fractions of the frame the platform's own interface
+covers). A render longer than `max_seconds` still finishes; its result (CLI `--json`, the job result, MCP) carries
+`warnings: [{"code": "preset.over_length", "message", "max_seconds", "seconds"}]` and the CLI prints it. Burned-in
+captions with such a preset are kept inside the safe area: the text sits above the bottom margin (below the top one for
+`--caption-position top`) and its rows are shortened to the width between the side margins. The limits are data at the top of
+`presets.py`, with their source: Shorts have taken 3 minutes since October 2024; Instagram has raised the Reels upload
+cap more than once and published guides disagree, so `reels` uses 90 s, the length past which Reels are no longer
+recommended. Change the table if a platform changes. Highlight exports still default to `vertical-1080`; pass `preset: shorts`
+to get the safe area.
+
+**Webcam in a screen recording, and the stacked 9:16 layout.** A recording with a webcam baked into a corner is split
+with the clip's own `crop` (fractions of the source frame, so previews and exports agree). `split-video overlay-region
+<video|asset> [--start --end --samples] [--json]`, `GET /api/v1/assets/{id}/overlay-region` and the MCP tool
+`find_overlay_region` return the same JSON: `found`, `corner`, `confidence`, `overlay` (the webcam box), `screen_region`
+(the larger rectangle of the recording without it) as `{x,y,w,h}` crops, `evidence` (a score and box per corner, the frame
+count) and the sampled `times`. It samples frames and looks for a bordered box that stays put in a corner. It only
+proposes: check it with `get_frame` (`source` original) before applying it, and when `found` is false give the
+region yourself. To drop the webcam: `set_clip_properties` with `crop` = `screen_region`. To make a vertical short, the
+`stack_layout` op (`apply-ops`, `apply_ops`, `POST .../ops`) takes a main-track clip (the highlight's span), a `top`
+region (default the whole frame), a `bottom` region, optionally `top_share` (0.2..0.8 of the height; default the top
+region's height at full width, kept between 0.3 and 0.6) and `track`. It sets the canvas to 9:16, crops and places the
+clip as the upper part, and adds the same span on an overlay track (a new one unless `track` is given), muted, cropped
+to the lower region. Each region is trimmed around its centre to its box's aspect, so nothing is stretched. It uses only
+the clip fields that already exist (`crop`, `x`, `y`, `scale`), so the project format is unchanged. Render with
+`--preset shorts` (or `vertical-1080`); preview with `preview-frame` shows the same picture.
+
+**Per-clip fit and main-track placement (format version 4).** A media clip's optional `fit` (`letterbox` or `crop`;
+absent is `default`, the render's fit) is saved only when set. The main track now honours `x`, `y`, `scale` and
+`opacity` like an overlay does: the fitted picture is scaled by `scale`, centred on (`x`, `y`) and faded over black.
+These four were stored but ignored there, so the version 3 to 4 migration resets them to neutral on main-track media
+clips; nothing drawn before changes. A build that only knows version 3 ignores `fit` and writes version 3 back.
 
 Other commands: `list`, `assets`, `migrate`, `trim`, `move` (reorder the main track), `place`
 (move a clip in time or to another track), `remove`, `remove-track`,
@@ -130,3 +300,8 @@ split-video ops-schema                                                          
 
 Over HTTP it is `POST /api/v1/compose/projects/{name}/ops?dry_run=` (schema at `GET /api/v1/schemas/edit-ops`); MCP has
 `apply_ops` and `get_edit_ops_schema`. The ops, error codes and examples are in [docs/edit-ops.md](edit-ops.md).
+
+**Chapters.** The project's chapters (`add_chapter`, `set_chapter`, `remove_chapter`; see `docs/edit-ops.md`) are saved
+as an optional `chapters` list, `{id, title, asset, at}` each, written only when there are some. Adding it made the
+file format version 5; a version 4 file loads as it is (no chapters) and is written back as version 5. A build that
+only knows version 4 ignores the list and drops it on its next save.
