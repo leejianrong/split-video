@@ -595,7 +595,7 @@ def test_every_op_has_a_handler_a_doc_row_and_a_single_edit_twin():
         "add_clip", "trim_clip", "split_clip", "move_clip", "remove_clip", "delete_range", "set_transition",
         "set_clip_properties", "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip",
         "set_track_flags", "cut_words", "cut_silences", "set_canvas", "set_loudness", "stack_layout", "add_chapter",
-        "set_chapter", "remove_chapter", "add_redaction", "remove_redaction",
+        "set_chapter", "remove_chapter", "add_marker", "set_marker", "remove_marker", "add_redaction", "remove_redaction",
     ]  # fmt: skip
 
 
@@ -922,7 +922,7 @@ def test_plan_and_ops_dry_runs_share_shape_and_report_type(world):
     assert (
         set(plan_dry["timeline"])
         == set(ops_dry["timeline"])
-        == {"name", "revision", "duration", "canvas", "loudness", "chapters", "redactions", "tracks"}
+        == {"name", "revision", "duration", "canvas", "loudness", "chapters", "markers", "redactions", "tracks"}
     )
     assert plan_dry["tracks"][0].keys() == ops_dry["tracks"][0].keys()
     assert issubclass(edit_ops.OpsReport, edit_plan.PlanReport) and issubclass(OpsInvalidError, TimelineError)

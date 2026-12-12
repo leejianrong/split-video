@@ -1568,6 +1568,8 @@ def create_server(
         `dry_run=true`, which writes nothing and returns the resulting project as `timeline`). `ops` is the document
         `{"schema_version": 1, "project": "<name>", "ops": [{"op": "add_clip", "id": "c1", "asset": "a_...", "in": 0,
         "out": 10}, {"op": "set_transition", "clip": "c1", "transition": "crossfade", "duration": 1}, ...]}`; the ops
+        are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip, set_transition, set_clip_properties (incl. `crop`), add_text_clip,
+        set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), add_chapter, set_chapter, remove_chapter, add_marker, set_marker, remove_marker (named flags on the timeline, listed in show_timeline), set_canvas (the output ratio), set_loudness (normalise the export to a LUFS target), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
         are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip (`ripple`), delete_range (a timeline span, rippled on the main track), set_transition, set_clip_properties (incl. `crop`), add_text_clip,
         set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), add_chapter, set_chapter, remove_chapter, set_canvas (the output ratio), set_loudness (normalise the export to a LUFS target), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
         track); call get_edit_ops_schema for every field

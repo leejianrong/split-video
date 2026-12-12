@@ -39,6 +39,7 @@ from typing import Any
 from split_video import (
     assets,
     chapters,
+    markers,
     redactions,
     reframe,
     silence_cut,
@@ -93,7 +94,7 @@ def _id_field(kind: str) -> Field:
 
 
 def _ref(name: str, required: bool = True, extra: str = "") -> Field:
-    kind = name if name in ("clip", "chapter", "redaction") else "track"
+    kind = name if name in ("clip", "chapter", "marker", "redaction") else "track"
     return Field(
         name,
         "string",
@@ -179,7 +180,9 @@ class OpSpec:
     name: str
     summary: str
     fields: tuple[Field, ...]  # includes the `op` field
-    creates: str | None = None  # "clip", "track", "chapter" or "redaction": the kind of id a creating op allocates
+    creates: str | None = (
+        None  # "clip", "track", "chapter", "marker" or "redaction": the kind of id a creating op allocates
+    )
     any_of: tuple[str, ...] = ()  # at least one of these fields must be given (the op would change nothing)
     needs_media_source: bool = False  # one of `asset` / `source` is required
 
@@ -187,7 +190,9 @@ class OpSpec:
     def refs(self) -> tuple[str, ...]:
         """The fields that name an existing clip, track, chapter or redaction."""
         return tuple(
-            f.name for f in self.fields if f.name in ("clip", "track", "chapter", "redaction") and f.name != "id"
+            f.name
+            for f in self.fields
+            if f.name in ("clip", "track", "chapter", "marker", "redaction") and f.name != "id"
         )
 
 
@@ -499,6 +504,32 @@ OPS: dict[str, OpSpec] = {
             any_of=("title", "at", "source_at"),
         ),
         _spec("remove_chapter", "Delete a chapter (`chapters.remove_chapter`).", _ref("chapter")),
+        _spec(
+            "add_marker",
+            "Add a named marker on the timeline. Give where as `at`, seconds in the finished video, or as `source_at`, "
+            "a second of the recording: that form survives cuts and re-timing (`markers.add_marker`).",
+            _id_field("marker"),
+            Field("name", "string", "The marker's name, at most 100 characters.", required=True, max_length=100),
+            Field("at", "number", "Seconds into the finished video; it must fall inside a main-track clip.", minimum=0),
+            Field(
+                "asset",
+                "string",
+                "With `source_at`: the recording's asset id. Optional when the main track shows only one.",
+            ),
+            Field("source_at", "number", "Seconds into the recording the marker sits at.", minimum=0),
+            creates="marker",
+        ),
+        _spec(
+            "set_marker",
+            "Rename a marker, or move it to another time or moment (`markers.set_marker`).",
+            _ref("marker"),
+            Field("name", "string", "The new name, at most 100 characters.", max_length=100),
+            Field("at", "number", "Seconds into the finished video; it must fall inside a main-track clip.", minimum=0),
+            Field("asset", "string", "With `source_at`: the recording's asset id."),
+            Field("source_at", "number", "Seconds into the recording.", minimum=0),
+            any_of=("name", "at", "source_at"),
+        ),
+        _spec("remove_marker", "Delete a marker (`markers.remove_marker`).", _ref("marker")),
         _spec(
             "add_redaction",
             "Hide a span of a recording in every render and preview: `blur` or `box` a `region` of the picture, or "
@@ -903,6 +934,13 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "at",
         "give `at` (a time inside a main-track clip) or `source_at` (a second of the recording), not both",
     ),
+    "marker_name": ("ops.marker.name", "name", "a name of 1 to 100 characters"),
+    "marker_anchor": (
+        "ops.marker.anchor",
+        "at",
+        "give `at` (a time inside a main-track clip) or `source_at` (a second of the recording), not both",
+    ),
+    "marker_not_found": ("ops.marker.not_found", "marker", "marker ids come from show_timeline"),
     "chapter_not_found": ("ops.chapter.not_found", "chapter", "chapter ids come from show_timeline"),
     "redaction_span": ("ops.redaction.span", "end", "give 0 <= start < end, seconds into the recording"),
     "redaction_region": (
@@ -977,6 +1015,8 @@ def _new_id(run: _Run, project: Project, op: _Op, kind: str) -> str:
         if kind == "clip"
         else {c.id for c in project.chapters}
         if kind == "chapter"
+        else {m.id for m in project.markers}
+        if kind == "marker"
         else {r.id for r in project.redactions}
         if kind == "redaction"
         else {t.id for t in project.tracks}
@@ -1512,6 +1552,51 @@ def _op_remove_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, s
     return chapters.remove_chapter(project, op.raw["chapter"]), f"removed chapter {op.raw['chapter']}", {}
 
 
+def _op_add_marker(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    marker_id = _new_id(run, project, op, "marker")
+    raw = op.raw
+    try:
+        new = markers.add_marker(
+            project, marker_id, raw["name"], at=raw.get("at"), asset=raw.get("asset"), source_at=raw.get("source_at")
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"added marker {marker_id}: {raw['name']}", {"marker": marker_id}
+
+
+def _marker_exists(project: Project, op: _Op) -> None:
+    if op.raw["marker"] not in {m.id for m in project.markers}:
+        raise _fail(
+            op,
+            "ops.marker.not_found",
+            f"no marker {op.raw['marker']!r}",
+            "marker ids come from show_timeline, or from the `id` of an add_marker earlier in this batch",
+            "marker",
+        )
+
+
+def _op_set_marker(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    _marker_exists(project, op)
+    raw = op.raw
+    try:
+        new = markers.set_marker(
+            project,
+            raw["marker"],
+            name=raw.get("name"),
+            at=raw.get("at"),
+            asset=raw.get("asset"),
+            source_at=raw.get("source_at"),
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"changed marker {raw['marker']}", {"marker": raw["marker"]}
+
+
+def _op_remove_marker(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    _marker_exists(project, op)
+    return markers.remove_marker(project, op.raw["marker"]), f"removed marker {op.raw['marker']}", {}
+
+
 def _op_add_redaction(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     redaction_id = _new_id(run, project, op, "redaction")
     raw = op.raw
@@ -1556,6 +1641,9 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "add_chapter": _op_add_chapter,
     "set_chapter": _op_set_chapter,
     "remove_chapter": _op_remove_chapter,
+    "add_marker": _op_add_marker,
+    "set_marker": _op_set_marker,
+    "remove_marker": _op_remove_marker,
     "add_redaction": _op_add_redaction,
     "remove_redaction": _op_remove_redaction,
 }
@@ -1574,7 +1662,7 @@ def _run_ops(
     errors, and returns the project as it stands after the ops that applied."""
     poisoned: set[tuple[str, str]] = set()  # ids a failed or skipped creating op would have made
     taken = {t.id for t in project.tracks} | {c.id for t in project.tracks for c in t.clips}
-    taken |= {c.id for c in project.chapters} | {r.id for r in project.redactions}
+    taken |= {c.id for c in project.chapters} | {r.id for r in project.redactions} | {m.id for m in project.markers}
     taken |= {i for op in ops if (i := op.creates_id())}
     with assets.open_book(media) as book:  # read only: `assets.peek` and the table lookups never mark it dirty
         run = _Run(_Context(media, book, report), book, report, batch_hash, taken)
@@ -1593,6 +1681,7 @@ def _run_ops(
                             ("clip", "clip"),
                             ("track", "track"),
                             ("chapter", "chapter"),
+                            ("marker", "marker"),
                             ("redaction", "redaction"),
                         )
                         if name in spec.refs and (kind, op.raw.get(name)) in poisoned
