@@ -74,6 +74,7 @@ async def test_exposes_the_documented_tools(root):
         "get_secret_findings",
         "scan_secrets",
         "review_secrets",
+        "redact_secrets_in_project",
         "review_highlight",
         "make_short",
         "get_frame",

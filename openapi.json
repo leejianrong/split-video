@@ -4834,6 +4834,158 @@
         "title": "RangeWordOut",
         "type": "object"
       },
+      "RedactSecretsRequest": {
+        "properties": {
+          "asset": {
+            "description": "The library asset whose confirmed findings are redacted.",
+            "title": "Asset",
+            "type": "string"
+          },
+          "pad": {
+            "default": 1.0,
+            "description": "Seconds added each side of a finding.",
+            "title": "Pad",
+            "type": "number"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "{x, y, w, h} fractions of the frame for picture redactions; default the whole frame.",
+            "title": "Region"
+          },
+          "screen_kind": {
+            "default": "blur",
+            "title": "Screen Kind",
+            "type": "string"
+          },
+          "spoken": {
+            "default": "mute",
+            "title": "Spoken",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "title": "RedactSecretsRequest",
+        "type": "object"
+      },
+      "RedactSecretsResultOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "applied": {
+            "title": "Applied",
+            "type": "integer"
+          },
+          "clips": {
+            "title": "Clips",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta"
+          },
+          "ops": {
+            "title": "Ops",
+            "type": "integer"
+          },
+          "ops_hash": {
+            "title": "Ops Hash",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "redacted": {
+            "additionalProperties": true,
+            "title": "Redacted",
+            "type": "object"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/OpResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "timeline": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeline"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTrackOut"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssueOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "revision",
+          "action",
+          "dry_run",
+          "applied",
+          "ops",
+          "clips",
+          "duration",
+          "tracks",
+          "results",
+          "warnings",
+          "ops_hash",
+          "redacted"
+        ],
+        "title": "RedactSecretsResultOut",
+        "type": "object"
+      },
       "RedactionOut": {
         "properties": {
           "asset": {
@@ -15870,6 +16022,124 @@
           }
         },
         "summary": "Get Named Chunk"
+      }
+    },
+    "/api/v1/compose/projects/{name}/redact-secrets": {
+      "post": {
+        "description": "Redact the CONFIRMED findings of `asset` in the project as ONE edit (one revision, one undo step): picture\nfindings become a blur or box, spoken ones a mute or bleep, each widened by `pad`. Flagged and dismissed\nfindings are left alone. `dry_run=true` writes nothing. 422 carries the ops report, 409 a stale `If-Match`.",
+        "operationId": "redact_secrets_route_api_v1_compose_projects__name__redact_secrets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project revision this change is based on, as an integer, bare or quoted (`If-Match: \"3\"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactSecretsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactSecretsResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionConflictOut"
+                }
+              }
+            },
+            "description": "`If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsInvalidOut"
+                }
+              }
+            },
+            "description": "The batch has problems; they are in `errors`. Nothing was written."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Redact Secrets Route"
       }
     },
     "/api/v1/compose/projects/{name}/redo": {

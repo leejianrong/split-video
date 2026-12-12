@@ -2977,6 +2977,112 @@ export type RangeWordOut = {
 };
 
 /**
+ * RedactSecretsRequest
+ */
+export type RedactSecretsRequest = {
+    /**
+     * Asset
+     *
+     * The library asset whose confirmed findings are redacted.
+     */
+    asset: string;
+    /**
+     * Pad
+     *
+     * Seconds added each side of a finding.
+     */
+    pad?: number;
+    /**
+     * Region
+     *
+     * {x, y, w, h} fractions of the frame for picture redactions; default the whole frame.
+     */
+    region?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Screen Kind
+     */
+    screen_kind?: string;
+    /**
+     * Spoken
+     */
+    spoken?: string;
+};
+
+/**
+ * RedactSecretsResultOut
+ */
+export type RedactSecretsResultOut = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Applied
+     */
+    applied: number;
+    /**
+     * Clips
+     */
+    clips: number;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Meta
+     */
+    meta?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Ops
+     */
+    ops: number;
+    /**
+     * Ops Hash
+     */
+    ops_hash: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Redacted
+     */
+    redacted: {
+        [key: string]: unknown;
+    };
+    /**
+     * Results
+     */
+    results: Array<OpResultOut>;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Timeline
+     */
+    timeline?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Tracks
+     */
+    tracks: Array<PlanTrackOut>;
+    /**
+     * Warnings
+     */
+    warnings: Array<PlanIssueOut>;
+};
+
+/**
  * RedactionOut
  */
 export type RedactionOut = {
@@ -8904,6 +9010,65 @@ export type GetNamedChunkApiV1ComposeProjectsNamePreviewRangeKeyGetResponses = {
 };
 
 export type GetNamedChunkApiV1ComposeProjectsNamePreviewRangeKeyGetResponse = GetNamedChunkApiV1ComposeProjectsNamePreviewRangeKeyGetResponses[keyof GetNamedChunkApiV1ComposeProjectsNamePreviewRangeKeyGetResponses];
+
+export type RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostData = {
+    body: RedactSecretsRequest;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Dry Run
+         */
+        dry_run?: boolean;
+    };
+    url: '/api/v1/compose/projects/{name}/redact-secrets';
+};
+
+export type RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * The batch has problems; they are in `errors`. Nothing was written.
+     */
+    422: OpsInvalidOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostError = RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostErrors[keyof RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostErrors];
+
+export type RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: RedactSecretsResultOut;
+};
+
+export type RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostResponse = RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostResponses[keyof RedactSecretsRouteApiV1ComposeProjectsNameRedactSecretsPostResponses];
 
 export type RedoApiV1ComposeProjectsNameRedoPostData = {
     body?: never;
