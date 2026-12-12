@@ -31,6 +31,7 @@ from split_video.editor.cache import ClassificationCache, SilenceCache, Waveform
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
 from split_video.editor.classify import ClassificationRegion
 from split_video.editor.cleanup import make_router as make_cleanup_router
+from split_video.editor.clips import make_router as make_clips_router
 from split_video.editor.compose import make_media_router as make_compose_media_router
 from split_video.editor.compose import make_router as make_compose_router
 from split_video.editor.condensed_plan import make_router as make_condensed_plan_router
@@ -560,6 +561,7 @@ def create_app(
     app.include_router(make_highlights_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_clips_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)

@@ -1,4 +1,5 @@
-"""One export operation with three modes (SPL-117): each segment, the whole timeline, the accepted highlights as shorts.
+"""One export operation with four modes (SPL-117, SPL-161): each segment, the whole timeline, the accepted highlights as
+shorts, a list of clips of one recording as shorts.
 
 Exporting is a batch on the render queue (`render_queue.py`): one `render` job per output file, tagged with a
 shared batch id, so concurrency is bounded, each file has a state and progress, cancel is real and one file that
@@ -23,6 +24,14 @@ project's canvas when no size or preset is given; preset `original` renders at t
 `highlights` (a list of timeline names): each named timeline as a vertical short, `<name>.mp4`, default preset
 `vertical-1080` with `fit` crop, and the `shorts` captions when a clip's asset has a transcript.
 
+`clips` (a recording and a list of `{start, end, title?}`; the `clips` of `find_clips` work as returned): each span of
+`video` as a vertical short in `<video>_shorts/` (or `output_dir`), with the highlights' defaults (preset
+`vertical-1080`, fit `crop`, `shorts` captions when there is a transcript). No timeline is stored: each short is a
+one-clip timeline made for the render. A file is named after its content: the clip's `title`, else the first words
+of its `text` / `excerpt`, else `clip-N`, made safe for a filename (lower case, ASCII letters, digits and hyphens, at
+most `MAX_NAME_CHARS` characters); two clips that would get the same name get `-2`, `-3`, so one call never overwrites
+itself. One call queues all clips (at most `MAX_BATCH`); each is a render job with its own progress.
+
 What "accepted" means
 ---------------------
 The project data has no accepted flag. `suggest_highlights` returns candidates and an edit plan turns one into a
@@ -32,8 +41,10 @@ an agent) owns the list, so unreviewed suggestions are never exported, and nothi
 
 from __future__ import annotations
 
+import math
 import posixpath
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -55,7 +66,9 @@ from split_video.split_model import main_track_index
 from split_video.store import ProjectStore
 from split_video.timeline import Clip, OutputExistsError, Project, TimelineError, Track
 
-MODES = ("segments", "timeline", "highlights")
+MODES = ("segments", "timeline", "highlights", "clips")
+MAX_NAME_CHARS = 60
+NAME_WORDS = 6
 ORIGINAL = "original"  # preset value: no canvas, the recording's own shape (segments stay a stream copy)
 SHORT_PRESET = "vertical-1080"
 SHORT_FIT = "crop"
@@ -372,6 +385,117 @@ def _highlight_items(
     return items
 
 
+def slug(text: str) -> str:
+    """`text` as a filename stem: ASCII letters and digits in lower case joined by single hyphens, at most
+    `MAX_NAME_CHARS` characters, cut at a hyphen. Empty when nothing usable is left."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    plain = re.sub(r"[^a-z0-9]+", "-", plain.lower().replace("'", "")).strip("-")
+    if len(plain) > MAX_NAME_CHARS:
+        plain = plain[:MAX_NAME_CHARS]
+        if "-" in plain:
+            plain = plain[: plain.rfind("-")]
+    return plain.strip("-")
+
+
+def clip_names(specs: list[dict[str, Any]]) -> list[str]:
+    """One unique, filesystem-safe filename (`.mp4`) per clip: its title, else the first words of its text or excerpt,
+    else `clip-N` (N the clip's number in the list). A repeated name gets `-2`, `-3`, ... (compared without case)."""
+    names: list[str] = []
+    taken: set[str] = set()
+    for number, spec in enumerate(specs, 1):
+        title = spec.get("title")
+        text = next((spec[k] for k in ("text", "excerpt") if isinstance(spec.get(k), str) and spec[k].strip()), "")
+        base = (
+            slug(title if isinstance(title, str) else "")
+            or slug(" ".join(text.split()[:NAME_WORDS]))
+            or f"clip-{number}"
+        )
+        name, n = base, 1
+        while name in taken:
+            n += 1
+            name = f"{base}-{n}"
+        taken.add(name)
+        names.append(f"{name}.mp4")
+    return names
+
+
+def _number(spec: dict[str, Any], key: str, number: int) -> float:
+    value = spec.get(key)
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise ExportError(f"clip {number}: {key} must be a number of seconds")
+    return float(value)
+
+
+def _clip_items(
+    store: ProjectStore,
+    media: MediaStore,
+    video: str,
+    specs: Any,
+    output_dir: str | None,
+    overwrite: bool,
+    options: RenderOptions,
+) -> list[_Item]:
+    if not isinstance(specs, list | tuple) or not specs or not all(isinstance(c, dict) for c in specs):
+        raise ExportError(
+            "mode clips needs clips: a list of {start, end, title?} spans of the video "
+            "(the `clips` of find_clips work as they are)"
+        )
+    specs = list(specs)
+    if len(specs) > MAX_BATCH:
+        raise ExportError(f"at most {MAX_BATCH} clips per export, got {len(specs)}")
+    timeline = project.video_timeline(store, media, video)
+    template = next((c for t in timeline.tracks for c in t.clips if c.kind == "media" and c.asset), None)
+    if template is None:
+        raise ExportError(f"{media.name(video)} has no media clip to cut shorts from")
+    limit = timeline_service.source_duration(media, template.source)
+    shorts = replace(
+        options,
+        preset=options.preset if options.preset is not None else SHORT_PRESET,
+        fit=options.fit if options.fit is not None else SHORT_FIT,
+    )
+    folder = _directory(media, output_dir, media.join(posixpath.dirname(video), f"{_stem(video)}_shorts"))
+    if options.captions is None:
+        caption_value: str | bool | None = SHORT_CAPTIONS if _has_transcript(media, timeline) else None
+    else:
+        caption_value = None if options.captions == "off" else options.captions
+    names = clip_names(specs)
+    claimed: set[str] = set()
+    items: list[_Item] = []
+    for number, (spec, filename) in enumerate(zip(specs, names), 1):
+        try:
+            a, b = _number(spec, "start", number), _number(spec, "end", number)
+            if a < 0 or b <= a or (limit is not None and b > limit + 1e-6):
+                raise ExportError(
+                    f"clip {number}: start and end must satisfy 0 <= start < end"
+                    + (f" <= {limit:g} (the video's duration)" if limit is not None else "")
+                )
+        except ExportError as exc:
+            items.append(_Item(filename, error=exc))
+            continue
+        one = replace(
+            template,
+            id="short",
+            in_point=a,
+            out_point=b,
+            start=0.0,
+            transition="cut",
+            transition_duration=0.0,
+            gain=1.0,
+            muted=False,
+            crop_x=0.0,
+            crop_y=0.0,
+            crop_w=1.0,
+            crop_h=1.0,
+        )
+        items.append(
+            _render_item(
+                filename, _single_clip(one), media, media.join(folder, filename), filename, shorts, caption_value,
+                overwrite, claimed, {video, template.source},
+            )
+        )  # fmt: skip
+    return items
+
+
 def submit_export(
     jobs: JobQueue,
     store: ProjectStore,
@@ -381,6 +505,7 @@ def submit_export(
     video: str | None = None,
     project_name: str | None = None,
     timelines: list[str] | None = None,
+    clips: list[dict[str, Any]] | None = None,
     only: list[int] | None = None,
     output: str | None = None,
     output_dir: str | None = None,
@@ -393,19 +518,19 @@ def submit_export(
 ) -> dict[str, Any]:
     """Queue the export and return the batch's status (`render_queue.batch_status` plus `mode`), one job per file in
     output order. `video` is the recording's media id (already resolved); `project_name` a timeline's name;
-    `timelines` the accepted highlights' timeline names. A file that cannot be written (it exists, an unknown
+    `timelines` the accepted highlights' timeline names; `clips` (mode clips) the `{start, end, title?}` spans of `video`. A file that cannot be written (it exists, an unknown
     timeline, bad caption tracks) is already `failed` with `{code, message, fix}`; the others carry on. Raises
     `ExportError` (code `export.invalid`) or the usual `TimelineError`/`ProjectError`/`PresetError`/`CaptionError`
     when the request itself is wrong, before anything is queued."""
     options = options or RenderOptions()
     if mode not in MODES:
         raise ExportError(f"unknown export mode {mode!r}; valid modes: {', '.join(MODES)}")
-    original = options.preset == ORIGINAL and mode != "highlights"
+    original = options.preset == ORIGINAL and mode not in ("highlights", "clips")
     if original:
         options = replace(options, preset=None)
     # Options shared by every file are checked once, before anything is queued.
     resolve_export(
-        options.preset if options.preset is not None or mode != "highlights" else SHORT_PRESET,
+        options.preset if options.preset is not None or mode not in ("highlights", "clips") else SHORT_PRESET,
         options.width,
         options.height,
         options.fit,
@@ -419,6 +544,10 @@ def submit_export(
         )
     elif mode == "timeline":
         items = _timeline_items(store, media, video, project_name, output, output_dir, overwrite, options, original)
+    elif mode == "clips":
+        if video is None:
+            raise ExportError("mode clips needs video (the recording the clips are cut from)")
+        items = _clip_items(store, media, video, clips, output_dir, overwrite, options)
     else:
         items = _highlight_items(store, media, list(timelines or []), output_dir, overwrite, options)
     if len(items) > MAX_BATCH:
