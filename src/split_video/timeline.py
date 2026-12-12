@@ -79,13 +79,18 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # means all of them), each written only when set. Version 8 files have neither, so `_v8_to_v9` only stamps the
 # version. A build that only knows version 8 ignores both and drops them when it saves.
 #
-# Version 10 (keyframes, SPL-84): a clip's optional `keyframes`, `{"x"|"y"|"scale"|"opacity"|"volume": [{"at", "value"}]}`
+# Version 10 (markers, SPL-79): the project's optional `markers`, `{id, name, asset, at}` each, written only when there
+# are some. Stored like a chapter, anchored to a moment of a recording (see `markers.py`). Version 9 files have none,
+# so `_v9_to_v10` only stamps the version. A build that only knows version 9 ignores `markers` and drops them when it
+# saves.
+#
+# Version 11 (keyframes, SPL-84): a clip's optional `keyframes`, `{"x"|"y"|"scale"|"opacity"|"volume": [{"at", "value"}]}`
 # (each list in strictly increasing `at`, seconds into the SOURCE like `in` and `out`, so a trim or a split needs no
 # rewrite), written only when there are some. While a property has keyframes the render interpolates between them
 # linearly and holds the first and last value outside them; the static `x`, `y`, `scale`, `opacity` and `gain` are
-# ignored for it. Version 9 files have none, so `_v9_to_v10` only stamps the version. A build that only knows
-# version 9 ignores `keyframes` and drops them when it saves.
-FORMAT_VERSION = 10
+# ignored for it. Version 10 files have none, so `_v10_to_v11` only stamps the version. A build that only knows
+# version 10 ignores `keyframes` and drops them when it saves.
+FORMAT_VERSION = 11
 
 KEYFRAME_PROPERTIES = ("x", "y", "scale", "opacity", "volume")
 
@@ -235,6 +240,16 @@ class Chapter:
 
 
 @dataclass(frozen=True)
+class Marker:
+    """A named flag on the timeline, anchored like a chapter: `at` seconds into `asset` (see `markers.py`)."""
+
+    id: str
+    name: str
+    asset: str
+    at: float
+
+
+@dataclass(frozen=True)
 class Redaction:
     """A span of a recording hidden in the render: `start` to `end` seconds into `asset`. `kind` is one of
     `REDACTION_KINDS`; `blur` and `box` carry a `region` (x, y, w, h: fractions of the source frame with the origin
@@ -259,6 +274,7 @@ class Project:
     # without an explicit preset or size use its preset; with None they keep the first clip's size.
     canvas: str | None = None
     chapters: tuple[Chapter, ...] = ()
+    markers: tuple[Marker, ...] = ()
     redactions: tuple[Redaction, ...] = ()
     # The integrated loudness (LUFS) the render normalises the whole mix to; None leaves the levels as mixed.
     loudness: float | None = None
@@ -353,6 +369,11 @@ def to_dict(project: Project) -> dict[str, Any]:
         **(
             {"chapters": [{"id": c.id, "title": c.title, "asset": c.asset, "at": c.at} for c in project.chapters]}
             if project.chapters
+            else {}
+        ),
+        **(
+            {"markers": [{"id": m.id, "name": m.name, "asset": m.asset, "at": m.at} for m in project.markers]}
+            if project.markers
             else {}
         ),
         **({"redactions": [_redaction_to_dict(r) for r in project.redactions]} if project.redactions else {}),
@@ -467,6 +488,7 @@ MIGRATIONS = {
     7: lambda data: dict(data),
     8: lambda data: dict(data),
     9: lambda data: dict(data),
+    10: lambda data: dict(data),
 }
 
 
@@ -545,12 +567,17 @@ def from_dict(data: dict[str, Any]) -> Project:
         Chapter(id=str(c["id"]), title=str(c["title"]), asset=str(c["asset"]), at=float(c["at"]))
         for c in data.get("chapters", [])
     )
+    markers = tuple(
+        Marker(id=str(m["id"]), name=str(m["name"]), asset=str(m["asset"]), at=float(m["at"]))
+        for m in data.get("markers", [])
+    )
     loudness = data.get("loudness")
     redactions = tuple(_redaction_from_dict(r) for r in data.get("redactions", []))
     return Project(
         tracks=tuple(tracks),
         canvas=canvas,
         chapters=chapters,
+        markers=markers,
         redactions=redactions,
         loudness=None if loudness is None else float(loudness),
     )

@@ -106,6 +106,7 @@ ENGINE = [
     "timeline.py",
     "timeline_ops.py",
     "chapters.py",
+    "markers.py",
     "redact_secrets.py",
     "redactions.py",
     "assets.py",

@@ -112,7 +112,8 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `split_clip` | `id`, `clip`, `at` (required) | Cut a clip in two at `at`, seconds on the timeline, on any track kind. The left half keeps its id, start, crossfade in and properties; the right half (new `id`, reported as `ids.right`) starts where the left ends, uses the source from the cut on, copies the properties (volume, fit, crop, colour, text and style) and is a plain cut (a crossfade belongs to the left half's start; a crossfade of the next clip now joins the right half). The total duration does not change. Refused: a cut less than 0.1 s from either edge or outside the clip (`ops.clip.split_point`), and on the main track a cut inside a crossfade (`ops.clip.split_in_fade`). |
 | `set_keyframes` | `clip`, `property` (`x`/`y`/`scale`/`opacity`/`volume`), `keyframes` (both required) | Animate one property of a clip: `keyframes` is a list of `{at, value}` (at most 32), `at` in seconds into the **source** (like `in` and `out`), strictly increasing, from 0. Values use the static property's range (`volume` is a `gain` multiplier, 0 to 4). Replaces that property's keyframes; `[]` removes them. See *Keyframes* below. |
 | `move_clip` | `clip`, `to_index` | Move a clip within its magnetic track. |
-| `remove_clip` | `clip` | Remove a clip (the file is untouched). |
+| `remove_clip` | `clip`, `ripple` | Remove a clip (the file is untouched). **Ripple delete**: the main track is magnetic, so the clips after it always shift left and `ripple: false` is refused (`ops.delete.ripple_required`). On a free track the default leaves a hole where the clip was; `ripple: true` shifts the later clips of that track left by its length. |
+| `delete_range` | `track`, `start`, `end` (both required), `ripple` | Delete the span `start`..`end` (seconds on the timeline) from one track (default: the main video track), cutting clips at its edges: a clip inside goes, a clip across an edge keeps the part outside, a clip across both is split (the second half is a new clip, a plain cut with no fade in). Pieces under 0.1 s are dropped. The main track closes the gap (a clip that followed the cut starts as a plain cut, not a crossfade); on a free track `ripple: true` shifts everything after `end` left by `end - start`, the default leaves a hole. Other tracks are untouched, so an overlay stays put unless you delete the same span there too. |
 | `set_transition` | `clip`, `transition` (`cut`/`crossfade`), `duration` | Set how the clip joins the one before it. A request that cannot be honoured is an error, not clamped. |
 | `set_clip_properties` | `clip`, any of `gain`, `muted`, `denoise`, `duck`, `audio_tracks`, `x`, `y`, `scale`, `opacity`, `brightness`, `contrast`, `saturation`, `fade_in`, `fade_out`, `crop`, `fit` (at least one) | Change volume, noise reduction, ducking, audio tracks, placement, colour, fades, crop or canvas fit. `denoise` (0 to 1, 0 = off) cleans the clip's sound of steady noise at render time; `audio_tracks` (a list of 1-based audio stream numbers, as listed in the asset's `audio_tracks`; `null` = all of them, mixed) chooses which audio streams of the source the clip plays (see [Noise reduction and audio tracks](compose.md#noise-reduction-and-audio-tracks)). `duck` (dB, 0 to 18, 0 = off) lowers the clip's sound by about that much while the main track's sound is loud, for music under speech (see [Loudness and ducking](compose.md#loudness-and-ducking)); no effect on a main-track clip. All three are media clips only (a title is `plan.clip.field_not_applicable`); a list that is not distinct whole numbers from 1 is `ops.clip.audio_tracks_invalid`, and a number above the source's stream count (when the asset table knows it) `ops.clip.audio_track_unknown`. `fade_in` / `fade_out` (seconds, 0 to 10) ramp the picture (from and to black; an overlay's transparency) and the sound at the clip's ends; media clips only (a title is `plan.clip.field_not_applicable`) and together at most the clip's length (`ops.clip.fade_too_long`). A trim that makes the clip shorter than its fades shrinks them when drawn, the stored values stay. `split_clip` and `cut_words` keep the fade in on the first piece and the fade out on the last. `x`, `y`, `scale` and `opacity` apply on the main track too (the fitted picture is scaled, moved and faded on black). `fit` is `letterbox`, `crop` (cover the frame, cut the overflow) or `default` (the render's own `fit`); a clip with its own fit is not in `canvas.needs_reframe`. Only the fields you give change. `crop` is `{"x","y","w","h"}` (fractions of the source frame, see edit-plan.md) or `null` to remove it. |
 | `add_text_clip` | `id`, `track` (required), `text`, `duration` (both required), `start`, `font_size`, `color`, `x`, `y` | Add a title to a non-magnetic video track. |
@@ -128,6 +129,9 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `add_chapter` | `id`, `title` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows one recording) | A chapter of the finished video. It is stored as a moment of the recording, so it follows its content when clips are cut, trimmed or moved. |
 | `set_chapter` | `chapter`, any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
 | `remove_chapter` | `chapter` | Delete a chapter. |
+| `add_marker` | `id`, `name` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows only one) | Add a named marker (a flag for "fix this", "good take"). Markers are not exported. |
+| `set_marker` | `marker`, any of `name`, `at`, `source_at` (+ `asset`) | Rename a marker or move it. |
+| `remove_marker` | `marker` | Delete a marker. |
 | `add_redaction` | `id`, `asset`, `start`, `end` (seconds into the recording), `kind` (`blur`, `box`, `mute`, `bleep`), `region` (`{x, y, w, h}`, required for `blur` and `box`, not allowed for `mute` and `bleep`) | Hide a span of a recording in every render and preview. See [redactions](redactions.md). |
 | `remove_redaction` | `redaction` | Delete a redaction. |
 | `stack_layout` | `clip` (a main-track media clip), `bottom` (a crop `{x,y,w,h}`), optional `top` (crop, default the whole frame), `top_share` (0.2..0.8), `track` (an existing video track for the bottom region), `id` (of the new bottom clip) | A stacked 9:16 short from one clip: sets the canvas to 9:16, crops and places `clip` as the upper region and adds the same span as a muted clip on an overlay track, cropped to `bottom` and placed below. Each region is trimmed around its centre to its box's shape. Results: `ids.clip`, `ids.bottom_clip`, `ids.track`. See compose.md, "Webcam in a screen recording". Errors: `ops.stack.not_main_clip` (the clip is not a media clip on the main track), `ops.stack.invalid` (`top_share` out of range), `plan.clip.crop_invalid`. |
@@ -333,6 +337,8 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.cut_words.no_transcript` / `ops.cut_words.asset_required` / `ops.cut_words.asset_not_on_track` | The asset has no stored transcript; `asset` omitted while the track uses several; no clip of the track plays that asset. |
 | `ops.cut_words.track_not_magnetic` / `ops.cut_words.pad_invalid` / `ops.cut_words.not_on_timeline` | `track` is a free track; `pad` outside 0..0.25; none of the words is in the part of the source the track plays. |
 | `ops.cut_silences.no_scan` / `ops.cut_silences.setting_invalid` / `ops.cut_silences.no_media` | `cut_silences` where no asset has a stored silence scan; `min_silence` or `keep` out of range; the track has no media. A free track is `ops.cut_words.track_not_magnetic`. |
+| `ops.marker.name` / `ops.marker.anchor` / `ops.marker.not_found` | `add_marker` / `set_marker`: a blank or over-long `name`; `at` or `source_at` missing, both given, or `at` where no main-track clip plays; an unknown marker id. |
+| `ops.delete.ripple_required` / `ops.delete.range_invalid` / `ops.delete.range_empty` | `ripple: false` on the main track (it can't hold a gap); `delete_range` without `0 <= start < end`; no clip of the track plays in the span. |
 | `ops.keyframes.invalid` / `ops.keyframes.not_applicable` | `set_keyframes`: more than 32 points, a point without numeric `at` and `value`, `at` below 0 or not increasing, a value outside the property's range; a picture property on an audio-track clip, `volume` on a title, `scale` on a title. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
@@ -427,6 +433,16 @@ out of what is published. Pick chapters from the transcript by `source_at`, befo
 Replacing a project with a plan (`"mode": "replace"`) keeps its chapters. Clip speed is not in the model yet; when it
 lands the chapter times follow it.
 
+### Markers
+
+`add_marker`, `set_marker` and `remove_marker` keep the project's markers (the timeline view shows them as `markers`:
+`id`, `name`, `asset`, `at`, `start`, `status`, in order of time). They are stored and re-timed exactly like chapters:
+anchored to `at` seconds into an `asset`, so cutting, trimming or moving clips moves them with their content, and a
+marker whose moment was cut is `removed` until the cut is undone. Markers are flags for the editor and never reach the
+export. Replacing a project with a plan keeps its markers. They are saved in the project file (format version 10; a
+version 9 file loads unchanged, a build that only knows version 9 drops the markers when it saves). Snapping the
+playhead to markers is the editor's job: the ruler reads `markers[].start`.
+
 ### Keyframes
 
 `set_keyframes` makes one property of one clip change over time: `x`, `y` (the clip's centre as a fraction of the frame),
@@ -437,7 +453,7 @@ a clip never moves a keyframe against its picture; a keyframe outside the part t
 (the clip starts part-way along it). On the main track a clip with picture keyframes is drawn on the black frame like a
 placed clip. The timeline view lists them per clip as `keyframes: {property: [{at, value}]}`. `opacity` is applied per
 pixel by ffmpeg's `geq`, which is slower than a fixed opacity; keep opacity animation to short overlays. Easing curves are
-not supported. Clips carry them in the project file (format version 10; a build that only knows version 9 drops them).
+not supported. Clips carry them in the project file (format version 11; a build that only knows version 10 drops them).
 
 ### The YouTube chapter list
 

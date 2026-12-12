@@ -50,7 +50,8 @@ class RuleViolation(TimelineError):
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
     `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`,
     `sound_not_applicable`, `audio_tracks_invalid`, `audio_track_unknown`,
-    `duck_not_applicable`, `loudness_range`, `keyframes_invalid`, `keyframes_not_applicable`."""
+    `duck_not_applicable`, `loudness_range`, `ripple_required`, `range_invalid`, `range_empty`,
+    `keyframes_invalid`, `keyframes_not_applicable`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -218,10 +219,75 @@ def move_clip(project: Project, clip_id: str, to_index: int) -> Project:
     return _with_clips(project, track, clips)
 
 
-def remove_clip(project: Project, clip_id: str) -> Project:
+def remove_clip(project: Project, clip_id: str, ripple: bool | None = None) -> Project:
+    """Remove a clip. `ripple` says what happens to the time it leaves: True closes the gap (the clips after it
+    shift left by its length), False leaves a hole. The default is the track's own behaviour: the main (magnetic)
+    track always closes the gap, a free track leaves a hole. A hole on a magnetic track is refused
+    (`ripple_required`)."""
     track, i = find_clip(project, clip_id)
+    if ripple is False and track.magnetic:
+        raise RuleViolation(
+            "ripple_required", f"track {track.id} keeps its clips back to back, so a delete closes the gap"
+        )
     clips = list(track.clips)
-    del clips[i]
+    gone = clips.pop(i)
+    if ripple and not track.magnetic:
+        clips = [replace(c, start=c.start - gone.duration) if c.start >= gone.end - 1e-9 else c for c in clips]
+    return _with_clips(project, track, clips)
+
+
+def delete_range(
+    project: Project, start: float, end: float, track_id: str | None = None, ripple: bool | None = None
+) -> Project:
+    """Delete the timeline span `start`..`end` (seconds) from one track, cutting clips at its edges. A clip wholly
+    inside goes, a clip across an edge keeps the part outside, a clip across both is split in two. A leftover piece
+    shorter than `MIN_CLIP` is dropped. `ripple` as in `remove_clip`: the main track (default `track_id`) always
+    closes the gap; on a free track True shifts everything after `end` left by `end - start` and False (the
+    default) leaves a hole. Of a split clip the first half keeps the id, the second is new, a plain cut with no
+    fade in and no export name. Only this track is touched."""
+    if not (0 <= start < end) or not (math.isfinite(start) and math.isfinite(end)):
+        raise RuleViolation("range_invalid", f"the range {start:g}s..{end:g}s needs 0 <= start < end")
+    if track_id is None:
+        track_id = _main_id(project)
+        if track_id is None:
+            raise RuleViolation("range_empty", "the project has no video track")
+    track = find_track(project, track_id)
+    if ripple is False and track.magnetic:
+        raise RuleViolation(
+            "ripple_required", f"track {track.id} keeps its clips back to back, so a delete closes the gap"
+        )
+    width = end - start
+    clips: list[Clip] = []
+    touched = False
+    after_cut = False
+    for clip in track.clips:
+        if clip.end <= start + 1e-9 or clip.start >= end - 1e-9:
+            shift = ripple and not track.magnetic and clip.start >= end - 1e-9
+            if after_cut and clip.start >= end - 1e-9 and track.magnetic:
+                clip, after_cut = replace(clip, transition="cut", transition_duration=0.0), False
+            clips.append(replace(clip, start=clip.start - width) if shift else clip)
+            continue
+        touched = True
+        after_cut = True
+        pieces: list[Clip] = []
+        if clip.start < start:
+            pieces.append(replace(clip, out_point=clip.in_point + (start - clip.start), fade_out=0.0))
+        if clip.end > end:
+            right = replace(
+                clip, in_point=clip.in_point + (end - clip.start), start=end, fade_in=0.0, export_name=None,
+                transition="cut", transition_duration=0.0,
+            )  # fmt: skip
+            if pieces:
+                right = replace(right, id=new_id())
+            pieces.append(right)
+        for piece in pieces:
+            if piece.duration < MIN_CLIP - 1e-9:
+                continue
+            if not track.magnetic and ripple and piece.start >= end - 1e-9:
+                piece = replace(piece, start=piece.start - width)
+            clips.append(piece)
+    if not touched:
+        raise RuleViolation("range_empty", f"no clip of track {track.id} is playing between {start:g}s and {end:g}s")
     return _with_clips(project, track, clips)
 
 
@@ -789,6 +855,10 @@ def set_loudness(project: Project, target: float | None) -> Project:
             raise RuleViolation("loudness_range", f"the loudness target must be between {low:g} and {high:g} LUFS")
         target = float(target)
     return replace(project, loudness=target)
+
+
+def main_track_id(project: Project) -> str:
+    return _main_id(project) or ""
 
 
 def _main_id(project: Project) -> str | None:

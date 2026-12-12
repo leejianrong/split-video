@@ -3051,6 +3051,51 @@
         "title": "MakeItemIn",
         "type": "object"
       },
+      "MarkerOut": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "asset",
+          "at",
+          "start",
+          "status"
+        ],
+        "title": "MarkerOut",
+        "type": "object"
+      },
       "MissingOut": {
         "properties": {
           "how": {
@@ -4451,6 +4496,14 @@
               }
             ],
             "title": "Loudness"
+          },
+          "markers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MarkerOut"
+            },
+            "title": "Markers",
+            "type": "array"
           },
           "name": {
             "title": "Name",

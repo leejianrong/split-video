@@ -389,7 +389,8 @@ def random_op(rng, project, ids, n):
     tracks = list(project.tracks)
     pick = rng.choice
     kind = pick(
-        ["add_clip", "add_clip", "trim_clip", "move_clip", "remove_clip", "set_transition", "set_clip_properties",
+        ["add_clip", "add_clip", "trim_clip", "move_clip", "remove_clip", "delete_range", "set_transition",
+        "set_clip_properties",
          "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip"]
     )  # fmt: skip
     asset = pick(["a", "b", "c", "song"])
@@ -591,10 +592,10 @@ def test_every_op_has_a_handler_a_doc_row_and_a_single_edit_twin():
         for f in spec.fields:
             assert f"`{f.name}`" in text, (name, f.name)
     assert list(edit_ops.OPS) == [
-        "add_clip", "trim_clip", "set_keyframes", "split_clip", "move_clip", "remove_clip", "set_transition", "set_clip_properties",
-        "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip",
+        "add_clip", "trim_clip", "set_keyframes", "split_clip", "move_clip", "remove_clip", "delete_range", "set_transition",
+        "set_clip_properties", "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip",
         "set_track_flags", "cut_words", "cut_silences", "set_canvas", "set_loudness", "stack_layout", "add_chapter",
-        "set_chapter", "remove_chapter", "add_redaction", "remove_redaction",
+        "set_chapter", "remove_chapter", "add_marker", "set_marker", "remove_marker", "add_redaction", "remove_redaction",
     ]  # fmt: skip
 
 
@@ -660,6 +661,9 @@ def refusals(w):
         ({"op": "add_text_clip", "track": "au", "text": "x", "duration": 1}, "plan.clip.text_on_audio_track", "/track"),
         ({"op": "add_text_clip", "track": "ov", "text": "x", "duration": 1, "start": 1}, "plan.clip.overlap", "/start"),
         ({"op": "set_text_properties", "clip": first, "text": "x"}, "ops.clip.not_text", "/clip"),
+        ({"op": "remove_clip", "clip": first, "ripple": False}, "ops.delete.ripple_required", "/ripple"),
+        ({"op": "delete_range", "start": 5, "end": 5}, "ops.delete.range_invalid", "/end"),
+        ({"op": "delete_range", "start": 500, "end": 600}, "ops.delete.range_empty", "/start"),
         ({"op": "move_track", "track": "ov", "to_index": 9}, "ops.index.out_of_range", "/to_index"),
         ({"op": "place_clip", "clip": "ovc", "track": "au"}, "ops.clip.track_kind_mismatch", "/track"),
         ({"op": "place_clip", "clip": "ovc", "track": main_id}, "ops.clip.dest_is_magnetic", "/track"),
@@ -681,6 +685,13 @@ def test_every_refusal_has_its_code_and_path(world):
         seen.add(code)
     assert stored_bytes(world) == before
     assert len(seen) >= 25
+
+
+def test_delete_range_ripples_the_main_track(world):
+    seed(world)
+    edit_ops.apply_ops(world.media, world.store, doc([{"op": "delete_range", "start": 25, "end": 65}]))
+    clips = world.store.load_timeline(NAME).tracks[0].clips
+    assert [(c.start, c.end) for c in clips] == [(0.0, 25.0), (25.0, 50.0)]
 
 
 def test_the_last_video_track_stays(world):
@@ -911,7 +922,7 @@ def test_plan_and_ops_dry_runs_share_shape_and_report_type(world):
     assert (
         set(plan_dry["timeline"])
         == set(ops_dry["timeline"])
-        == {"name", "revision", "duration", "canvas", "loudness", "chapters", "redactions", "tracks"}
+        == {"name", "revision", "duration", "canvas", "loudness", "chapters", "markers", "redactions", "tracks"}
     )
     assert plan_dry["tracks"][0].keys() == ops_dry["tracks"][0].keys()
     assert issubclass(edit_ops.OpsReport, edit_plan.PlanReport) and issubclass(OpsInvalidError, TimelineError)

@@ -17,7 +17,17 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, chapters, redactions, silence_cut, timeline, timeline_ops, transcript_cut
+from split_video import (
+    assets,
+    captions,
+    chapters,
+    markers,
+    redactions,
+    silence_cut,
+    timeline,
+    timeline_ops,
+    transcript_cut,
+)
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -492,6 +502,70 @@ def remove_chapter(
     )
 
 
+def add_marker(
+    store: ProjectStore,
+    name: str,
+    marker_name: str,
+    media: MediaStore | None = None,
+    *,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Add a marker (`markers.add_marker`); the single-edit twin of the `add_marker` op. The new marker is the last of
+    `project.markers`."""
+    marker_id = timeline.new_id()
+    return edit(
+        store,
+        name,
+        lambda p: markers.add_marker(p, marker_id, marker_name, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Add marker",
+    )
+
+
+def set_marker(
+    store: ProjectStore,
+    name: str,
+    marker_id: str,
+    media: MediaStore | None = None,
+    *,
+    marker_name: str | None = None,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: markers.set_marker(p, marker_id, name=marker_name, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Change marker",
+    )
+
+
+def remove_marker(
+    store: ProjectStore,
+    name: str,
+    marker_id: str,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: markers.remove_marker(p, marker_id),
+        media,
+        base_revision=base_revision,
+        label="Remove marker",
+    )
+
+
 def add_redaction(
     store: ProjectStore,
     name: str,
@@ -584,12 +658,18 @@ def move_clip(
 
 
 def remove_clip(
-    store: ProjectStore, name: str, clip_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
+    store: ProjectStore,
+    name: str,
+    clip_id: str,
+    media: MediaStore | None = None,
+    *,
+    ripple: bool | None = None,
+    base_revision: int | None = None,
 ) -> Project:
     return edit(
         store,
         name,
-        lambda p: timeline_ops.remove_clip(p, clip_id),
+        lambda p: timeline_ops.remove_clip(p, clip_id, ripple),
         media,
         base_revision=base_revision,
         label="Remove clip",
@@ -614,6 +694,28 @@ def set_keyframes(
         media,
         base_revision=base_revision,
         label="Set keyframes",
+    )
+
+
+def delete_range(
+    store: ProjectStore,
+    name: str,
+    start: float,
+    end: float,
+    media: MediaStore | None = None,
+    *,
+    track_id: str | None = None,
+    ripple: bool | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Delete a timeline span from a track (`timeline_ops.delete_range`): one edit, one revision."""
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.delete_range(p, start, end, track_id, ripple),
+        media,
+        base_revision=base_revision,
+        label="Delete range",
     )
 
 
@@ -814,6 +916,7 @@ def describe(
         "canvas": canvas_view(project, rows),
         "loudness": project.loudness,
         "chapters": [r.to_dict() for r in chapters.resolve(project)],
+        "markers": [r.to_dict() for r in markers.resolve(project)],
         "redactions": [redactions.to_dict(r) for r in project.redactions],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
