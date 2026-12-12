@@ -58,6 +58,7 @@ from split_video import (
     render_queue,
     scenes,
     search,
+    speech_cleanup,
     time_index,
     timeline,
     timeline_service,
@@ -1228,7 +1229,7 @@ def create_server(
         `{"schema_version": 1, "project": "<name>", "ops": [{"op": "add_clip", "id": "c1", "asset": "a_...", "in": 0,
         "out": 10}, {"op": "set_transition", "clip": "c1", "transition": "crossfade", "duration": 1}, ...]}`; the ops
         are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip, set_transition, set_clip_properties (incl. `crop`), add_text_clip,
-        set_text_properties, add_track, remove_track, move_track, place_clip, set_canvas (the output ratio), set_track_flags (lock, hide or mute a
+        set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), set_canvas (the output ratio), set_track_flags (lock, hide or mute a
         track); call get_edit_ops_schema for every field
         (strict: unknown ops and fields are errors). Clips and tracks are addressed by id (show_timeline lists them);
         give a creating op (add_clip, add_text_clip, add_track) an `id` and later ops in the batch can use it. Indexes
@@ -1260,6 +1261,76 @@ def create_server(
             )
 
         return await run(apply)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def find_cleanup_candidates(
+        asset: str,
+        fillers: list[str] | None = None,
+        contextual: list[str] | None = None,
+        kinds: list[str] | None = None,
+        min_probability: float = speech_cleanup.DEFAULT_MIN_PROBABILITY,
+        min_confidence: float = speech_cleanup.DEFAULT_MIN_CONFIDENCE,
+        pause: float = speech_cleanup.DEFAULT_PAUSE,
+        restart_pause: float = speech_cleanup.DEFAULT_RESTART_PAUSE,
+        start: float | None = None,
+        end: float | None = None,
+    ) -> dict[str, Any]:
+        """Find filler words, repeated words and false starts in the stored transcript of the library asset `asset`,
+        as spans to REVIEW (nothing is changed). Each candidate has `kind` (filler | repeat | false_start), `text`,
+        source seconds `start` / `end`, `first_word` / `last_word` (what cut_words takes), `confidence`, `reason`,
+        `context_before` / `context_after` and the pauses around it. Fillers: um, uh, er, ah, hmm always; `you know`
+        and `like` only when set off by punctuation or pauses; `fillers` / `contextual` replace those lists. Words below
+        `min_probability` are never flagged (whisper invents low-probability words over silence). Whisper often drops
+        fillers when it transcribes, so none found (see `notes`) may only mean it left them out. Drop the candidates
+        you want to keep, then pass the rest to apply_cleanup. Without a transcript this is a tool error: run
+        transcribe_asset."""
+        return await run(
+            speech_cleanup.find_candidates,
+            media,
+            asset,
+            fillers=fillers,
+            contextual=contextual,
+            kinds=kinds,
+            min_probability=min_probability,
+            min_confidence=min_confidence,
+            pause=pause,
+            restart_pause=restart_pause,
+            start=start,
+            end=end,
+        )
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def apply_cleanup(
+        project: str,
+        selection: list[dict[str, Any]] | None = None,
+        silences: dict[str, Any] | None = None,
+        asset: str | None = None,
+        pad: float | None = None,
+        dry_run: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Apply a REVIEWED cleanup to the timeline project `project` as ONE edit (one revision, one undo step, all or
+        none). `selection` is the candidates of find_cleanup_candidates you kept (each with `first_word` and
+        `last_word`, or a plain `{start, end}` in source seconds); they are cut with cut_words. `silences`
+        (`{}` for the defaults, or `{"min_silence": 1.0, "keep": 0.25}`) also removes the stored silences inside the
+        main track's clips, keeping `keep` seconds each side; it needs a stored silence scan (media_report with prepare=true). `asset` says
+        whose transcript the selection is in (default: the one asset of the main track). `dry_run=true` writes
+        nothing: the result's `cleanup` lists what would go and `output_seconds_saved`. `base_revision` (from
+        show_timeline) fails with revision_conflict if the timeline moved on. Returns the apply_ops result plus
+        `cleanup` {words, silences, source_seconds, output_seconds_saved, duration_before, duration_after, warnings}.
+        Undo is one step."""
+        return await run(
+            speech_cleanup.apply_cleanup,
+            media,
+            store,
+            project,
+            selection,
+            silences,
+            asset=asset,
+            pad=pad,
+            dry_run=dry_run,
+            base_revision=base_revision,
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_edit_ops_schema() -> dict[str, Any]:

@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, timeline, timeline_ops, timeline_service, transcript_cut
+from split_video import assets, silence_cut, timeline, timeline_ops, timeline_service, transcript_cut
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
@@ -327,6 +327,33 @@ OPS: dict[str, OpSpec] = {
                 default=transcript_cut.DEFAULT_PAD,
             ),
             any_of=("spans", "start_time"),
+        ),
+        _spec(
+            "cut_silences",
+            "Remove the silences inside the main track's clips, keeping a short breathing gap on each side: the "
+            "stored silence scan decides, the clips are split and the gap closes (`timeline_service.cut_silences`).",
+            Field(
+                "asset",
+                "string",
+                "Limit the cut to this asset (default: every asset the main track plays that has a stored scan).",
+            ),
+            _ref("track", required=False, extra="; a magnetic track, default: the main video track"),
+            Field(
+                "min_silence",
+                "number",
+                "Only silences at least this long (seconds) are cut.",
+                minimum=silence_cut.MIN_SILENCE,
+                maximum=silence_cut.MAX_MIN_SILENCE,
+                default=silence_cut.DEFAULT_MIN_SILENCE,
+            ),
+            Field(
+                "keep",
+                "number",
+                "Seconds of silence left on EACH side of a cut, so the speech does not run together.",
+                minimum=0.0,
+                maximum=silence_cut.MAX_KEEP,
+                default=silence_cut.DEFAULT_KEEP,
+            ),
         ),
         _spec(
             "set_canvas",
@@ -1067,6 +1094,41 @@ def _op_cut_words(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
     )
 
 
+def _op_cut_silences(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    raw = op.raw
+
+    def asset_of(clip: timeline.Clip) -> str:
+        found = None if clip.asset or not clip.source else assets.peek(run.book, "", clip.source)
+        return clip.asset or (found.asset.id if found else "")
+
+    try:
+        new, detail = silence_cut.cut_silences(
+            run.ctx.media,
+            project,
+            asset=raw.get("asset"),
+            track_id=raw.get("track"),
+            min_silence=raw.get("min_silence", silence_cut.DEFAULT_MIN_SILENCE),
+            keep=raw.get("keep", silence_cut.DEFAULT_KEEP),
+            asset_of=asset_of,
+            make_id=lambda: _generated_id(run.batch_hash, "clip", op.index, taken=run.taken),
+        )
+    except silence_cut.CutSilencesError as exc:
+        raise _fail(op, exc.code, str(exc), exc.hint, exc.field or None) from None
+    except (timeline.AssetNotFoundError, timeline.SourceNotFoundError) as exc:
+        raise _fail(op, "plan.asset.unknown", str(exc), "use an id from list_assets", "asset") from None
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    for w in detail["warnings"]:
+        run.report.warn(op.path, w["code"], w["message"], "")
+    run.detail = detail
+    n = detail["removed_silences"]
+    summary = (
+        f"cut {n} silence{'s' if n != 1 else ''}: "
+        f"{detail['source_seconds']:g}s of source, {detail['output_seconds_saved']:g}s saved"
+    )
+    return new, summary, {"track": detail["track"]}
+
+
 def _op_set_canvas(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     try:
         new = timeline_ops.set_canvas(project, op.raw["ratio"])
@@ -1091,6 +1153,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "place_clip": _op_place_clip,
     "set_track_flags": _op_set_track_flags,
     "cut_words": _op_cut_words,
+    "cut_silences": _op_cut_silences,
     "set_canvas": _op_set_canvas,
 }
 assert set(_HANDLERS) == set(OPS)

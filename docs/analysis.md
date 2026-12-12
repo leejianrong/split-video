@@ -49,6 +49,7 @@ Over HTTP the same pages come from `GET /api/v1/assets/{id}/transcript?limit=&cu
 MCP has `transcript_range` and `transcript_search`. All three return the same JSON.
 A page holds at most 500 items (searches 200); a segment overlapping the start of
 the range is included whole. Searching three hours of speech takes milliseconds.
+Filler words, repeats and false starts in a transcript can be listed and cut: see [cleanup](cleanup.md).
 Speaker labels and translation are not included. The numbers behind the
 defaults are in [`docs/decisions/transcription.md`](decisions/transcription.md).
 

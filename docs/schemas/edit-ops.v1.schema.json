@@ -178,6 +178,43 @@
       ],
       "type": "object"
     },
+    "cut_silences": {
+      "additionalProperties": false,
+      "description": "Remove the silences inside the main track's clips, keeping a short breathing gap on each side: the stored silence scan decides, the clips are split and the gap closes (`timeline_service.cut_silences`).",
+      "properties": {
+        "asset": {
+          "description": "Limit the cut to this asset (default: every asset the main track plays that has a stored scan).",
+          "type": "string"
+        },
+        "keep": {
+          "default": 0.25,
+          "description": "Seconds of silence left on EACH side of a cut, so the speech does not run together.",
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "min_silence": {
+          "default": 1.0,
+          "description": "Only silences at least this long (seconds) are cut.",
+          "maximum": 60.0,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "op": {
+          "const": "cut_silences",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch); a magnetic track, default: the main video track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
     "cut_words": {
       "additionalProperties": false,
       "allOf": [
@@ -878,6 +915,9 @@
           },
           {
             "$ref": "#/$defs/cut_words"
+          },
+          {
+            "$ref": "#/$defs/cut_silences"
           },
           {
             "$ref": "#/$defs/set_canvas"
