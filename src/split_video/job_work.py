@@ -27,7 +27,7 @@ from split_video import (
 )
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, WaveformCache
-from split_video.jobs import PROXY, JobContext, JobQueue
+from split_video.jobs import PROXY, SPLIT, JobContext, JobQueue
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
 from split_video.timeline import Project
@@ -105,6 +105,15 @@ def split_work(
     return work
 
 
+def submit_split(jobs: JobQueue, media: MediaStore, store: ProjectStore, source: str, **options: Any) -> str:
+    """Queue `split_work` as a `split` job and return its id: the one submission the HTTP route, the CLI and MCP share.
+    A recording without audio is refused up front (`ProjectError`), not as a failed job. `owner` is the job's owner."""
+    if not media.probe(source).has_audio:
+        raise project.ProjectError(project.AUDIO_MISSING)
+    owner = options.pop("owner", None)
+    return jobs.submit(SPLIT, split_work(media, store, source, **options), label=source, owner=owner)
+
+
 def report_prepare_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], dict[str, Any]]:
     """Make the asset's missing cheap signals (`media_report.prepare_signals`: loudness, silence scan, audio
     classification). Progress is `media_report.PREPARE_STEPS` thousandths of the work; the result is `{asset,
@@ -180,8 +189,9 @@ def transcribe_work(
     media: MediaStore,
     asset_id: str,
     *,
-    model: str = transcribe.DEFAULT_MODEL,
+    model: str | None = None,
     language: str | None = None,
+    vocabulary: list[str] | None = None,
     force: bool = False,
 ) -> Callable[[JobContext], dict[str, Any]]:
     """Transcribe the asset (`transcribe.transcribe`). Progress counts thousandths of the audio; the result is the
@@ -194,7 +204,14 @@ def transcribe_work(
 
         ctx.progress(0, TRANSCRIBE_STEPS)
         return transcribe.transcribe(
-            media, asset_id, model=model, language=language, force=force, on_progress=on_progress, cancel=ctx
+            media,
+            asset_id,
+            model=model,
+            language=language,
+            vocabulary=vocabulary,
+            force=force,
+            on_progress=on_progress,
+            cancel=ctx,
         )
 
     return work

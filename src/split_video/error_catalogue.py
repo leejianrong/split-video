@@ -108,6 +108,13 @@ _register(
     status=400,
 )
 
+_register(
+    "plan.empty",
+    "A condensed plan has nothing left to keep: every span was outside the asset, cut away as dead time or too short.",
+    "Give at least one span of 0.1 s or more inside the asset that is not entirely dead time, or call with "
+    '`dead_mode` "keep" (CLI `--dead keep`) to leave the dead stretches in.',
+)
+
 # --- split projects: segments and splits --------------------------------------------------------------------------
 
 _register(
@@ -257,6 +264,17 @@ _register(
     status=400,
 )
 
+# --- storage ------------------------------------------------------------------------------------------------------
+
+_register(
+    "folder.not_writable",
+    "The editor's user cannot write into the workspace folder (for example a root-owned folder in Docker): a project "
+    "save, an undo log, a cache or an upload failed with a permission error.",
+    "Make the workspace folder writable by the user the editor runs as (for example `chown` it to your user), then "
+    "repeat the request.",
+    status=403,
+)
+
 # --- revisions ----------------------------------------------------------------------------------------------------
 
 _register(
@@ -326,6 +344,12 @@ _register(
     "The export request is unusable: an unknown mode, or the argument its mode needs is missing.",
     "Use mode segments (with `video`), timeline (with `project`, or `video` for a recording's own timeline) or "
     "highlights (with `timelines`, the names of the accepted highlights' timelines).",
+)
+_register(
+    "region.invalid",
+    "A region request is unusable: the time range or sample count of find_overlay_region is out of range, or a "
+    "stacked layout's top_share is.",
+    "Use `start` < `end` inside the asset's duration, `samples` from 2 to 12, and `top_share` from 0.2 to 0.8.",
 )
 _register(
     "render.size_invalid",
@@ -527,6 +551,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         return _cached
     from split_video import (
         captions,
+        dead_stretches,
         edit_ops,
         edit_plan,
         highlights,
@@ -535,6 +560,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         presets,
         render_queue,
         search,
+        sections,
         timeline,
         transcribe,
         transcript_search,
@@ -565,7 +591,12 @@ def _roles() -> dict[str, tuple[type, ...]]:
             "output_exists": (timeline.OutputExistsError, project_module.ExportConflictError),
             "transcript_missing": (transcript_search.TranscriptNotFoundError,),
             "ocr_data_missing": (ocr.OcrNotFoundError,),
-            "analysis_missing": (search.SearchNotFoundError, highlights.NoSignalsError),
+            "analysis_missing": (
+                search.SearchNotFoundError,
+                highlights.NoSignalsError,
+                dead_stretches.NoSignalsError,
+                sections.NoSignalsError,
+            ),
             "unknown_job": (jobs.UnknownJobError, render_queue.UnknownBatchError),
             "job_failed": (jobs.JobFailedError,),
             "render_request": (render_queue.RenderQueueError, render_queue.RenderRequestError),
@@ -632,6 +663,8 @@ def classify(exc: BaseException) -> tuple[str, _Details]:
     own = getattr(exc, "error_code", None)
     if own in REGISTRY:  # an exception may name its own code
         return own, dict(getattr(exc, "details", None) or {})
+    if isinstance(exc, PermissionError):
+        return "folder.not_writable", {}
     if _is(exc, "conflict"):
         return "revision.conflict", {
             "project": exc.project,  # type: ignore[attr-defined]
@@ -675,7 +708,9 @@ def describe(exc: BaseException) -> ErrorInfo:
     message = str(exc) or type(exc).__name__
     legacy: dict[str, Any] = {}
     extra_fix = ""
-    if code in ("preset.unknown", "fit.unknown", "caption.style_unknown"):
+    if code == "folder.not_writable":
+        message = "the editor cannot write to the workspace folder"  # the OS message would show an absolute path
+    elif code in ("preset.unknown", "fit.unknown", "caption.style_unknown"):
         details = {**details, "choices": choices_of(message)}
     elif code == "plan.invalid":
         report = exc.report  # type: ignore[attr-defined]

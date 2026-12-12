@@ -24,6 +24,8 @@ class PresetOut(BaseModel):
     audio_sample_rate: int
     container: str
     faststart: bool
+    max_seconds: float | None = None
+    safe_area: dict[str, float] | None = None
 
 
 class PresetsOut(BaseModel):

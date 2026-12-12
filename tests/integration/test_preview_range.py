@@ -1,7 +1,9 @@
 """Preview range chunks through the HTTP API, the CLI and MCP, with real ffmpeg (SPL-70)."""
 
 import json
+import os
 import subprocess
+import threading
 import time
 
 import pytest
@@ -162,6 +164,64 @@ def test_a_cancelled_render_leaves_no_file_and_no_cache_entry(workspace):
     assert chunks(workspace) == [] and preview_range.lookup(media, plan) is None
 
 
+@pytest.fixture
+def held_renders(monkeypatch):
+    """Every render waits until its job is cancelled (or the test ends), so the abort race is driven by hand."""
+    release = threading.Event()  # the test is over
+
+    def work_for(media, plan):
+        def work(ctx):
+            cancelled = threading.Event()
+            ctx.on_cancel(cancelled.set)
+            while not (cancelled.wait(0.05) or release.is_set()):
+                pass
+            ctx.raise_if_cancelled()
+            return {}
+
+        return work
+
+    monkeypatch.setattr("split_video.editor.preview_range.preview_range_work", work_for)
+    yield
+    release.set()
+
+
+def live(client):
+    return [
+        j for j in client.get("/api/v1/jobs?kind=preview_range").json()["jobs"] if j["state"] in ("queued", "running")
+    ]
+
+
+def test_cancelling_by_key_ends_a_render_whose_job_id_was_never_read(workspace, held_renders):
+    client = TestClient(create_app(workspace, DEFAULTS))
+    headers = {"Idempotency-Key": "chunk-1"}
+    first = client.post(URL, json=BODY, headers=headers).json()  # the browser aborted before reading this
+    again = client.post(URL, json={**BODY, "end": 2.0}, headers=headers).json()
+    assert again["job_id"] == first["job_id"]  # a retry with the same key is the same job
+    other = client.post(URL, json=BODY, headers={"Idempotency-Key": "chunk-2"}).json()
+    assert other["job_id"] != first["job_id"]
+
+    assert client.delete("/api/v1/preview-range-requests/chunk-1").status_code == 204
+    assert client.delete("/api/v1/preview-range-requests/chunk-1").status_code == 204  # idempotent
+    assert finish(client, first["job_id"])["state"] == "cancelled"
+    assert [j["id"] for j in live(client)] == [other["job_id"]]  # only the other key's render is left
+
+
+def test_a_cancel_that_arrives_before_its_post_leaves_no_job_running(workspace, held_renders):
+    client = TestClient(create_app(workspace, DEFAULTS))
+    assert client.delete("/api/v1/preview-range-requests/late").status_code == 204
+    late = client.post(URL, json=BODY, headers={"Idempotency-Key": "late"}).json()
+    assert finish(client, late["job_id"])["state"] == "cancelled" and live(client) == []
+
+
+def test_the_remembered_keys_are_bounded(workspace, held_renders):
+    client = TestClient(create_app(workspace, DEFAULTS))
+    for n in range(300):
+        client.delete(f"/api/v1/preview-range-requests/k{n}")
+    first = client.post(URL, json=BODY, headers={"Idempotency-Key": "k0"}).json()  # k0 was forgotten: a fresh job
+    job = client.get(f"/api/v1/jobs/{first['job_id']}").json()
+    assert job["cancel_requested"] is False and job["state"] in ("queued", "running")
+
+
 def test_the_cache_keeps_a_bounded_number_of_chunks(workspace, monkeypatch):
     monkeypatch.setattr(preview_range, "KEEP", 2)
     store, media = LocalProjectStore(workspace.resolve()), LocalMediaStore(workspace.resolve())
@@ -175,6 +235,40 @@ def test_the_cache_keeps_a_bounded_number_of_chunks(workspace, monkeypatch):
     assert preview_range.lookup(media, plans[1]) is None and not media.is_file(plans[1].chunk)
     assert preview_range.lookup(media, plans[0]) is not None and preview_range.lookup(media, plans[2]) is not None
     assert len(chunks(workspace)) == 2
+
+
+def test_replacing_a_source_gives_a_fresh_chunk_for_the_same_revision_and_range(workspace):
+    store, media = LocalProjectStore(workspace.resolve()), LocalMediaStore(workspace.resolve())
+    project = timeline_service.load_existing(store, "show", media)
+    anchor = preview_range.anchor_of_project("show")
+
+    def plan():
+        return preview_range.plan_range(project, media, anchor, 0, 0.5, name="show", height=90)
+
+    first = plan()
+    assert preview_range.render_range(media, first)["cached"] is False
+    assert plan().key == first.key and preview_range.render_range(media, plan())["cached"] is True
+    red = workspace / "red.mp4"
+    stat = red.stat()
+    os.utime(red, (stat.st_atime, stat.st_mtime + 10))  # same size, replaced a moment later
+    second = plan()
+    assert second.key != first.key and second.revision == first.revision
+    assert preview_range.render_range(media, second)["cached"] is False
+
+
+def test_the_cache_never_exceeds_the_byte_cap_and_drops_the_oldest_first(workspace, monkeypatch):
+    store, media = LocalProjectStore(workspace.resolve()), LocalMediaStore(workspace.resolve())
+    project = timeline_service.load_existing(store, "show", media)
+    anchor = preview_range.anchor_of_project("show")
+    plans = [preview_range.plan_range(project, media, anchor, n, n + 0.5, name="show", height=90) for n in (0, 1, 2)]
+    size = preview_range.render_range(media, plans[0])["bytes"]
+    monkeypatch.setattr(preview_range, "MAX_BYTES", size * 2 + size // 2, raising=False)  # room for about two chunks
+    preview_range.render_range(media, plans[1])
+    preview_range.render_range(media, plans[2])
+    total = sum((workspace / ".split-video-cache" / n).stat().st_size for n in chunks(workspace))
+    assert total <= size * 2 + size // 2
+    assert preview_range.lookup(media, plans[0]) is None and not media.is_file(plans[0].chunk)
+    assert preview_range.lookup(media, plans[2]) is not None
 
 
 def test_a_range_starting_inside_a_cross_fade_is_exact_and_mixes_the_sound(workspace):

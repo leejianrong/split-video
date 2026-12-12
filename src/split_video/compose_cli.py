@@ -29,6 +29,7 @@ from rich.table import Table
 
 from split_video import (
     assets,
+    chapters,
     cli_errors,
     export_modes,
     frames,
@@ -138,8 +139,8 @@ def _show(
                 str(c["index"]),
                 f"“{c['text']}”" if c["kind"] == "text" else c["source"],
                 c["asset"] or ("" if c["kind"] == "text" else "(unlinked)"),
-                format_timestamp(c["in"], total),
-                format_timestamp(c["out"], total),
+                format_timestamp(c["in_point"], total),
+                format_timestamp(c["out_point"], total),
                 format_timestamp(c["start"], total),
                 format_timestamp(c["duration"], total),
                 ", ".join(details),
@@ -210,6 +211,33 @@ def show_cmd(
     except (*_EXPECTED_ERRORS, MediaOutsideRootError) as exc:
         raise _fail(exc, as_json)
     _show(store, media, name, project, as_json, "timeline" if video is None else "split")
+
+
+def chapters_cmd(
+    name: str = _Name,
+    intro_title: str | None = typer.Option(
+        None, "--intro-title", help="Add a chapter with this title at 0:00 if the first one starts later."
+    ),
+    root: Path = _Root,
+    as_json: bool = _Json,
+) -> None:
+    """Print the chapters as a paste-ready YouTube list. Exit 1 (problems on stderr) if YouTube would ignore it."""
+    root = root.resolve()
+    try:
+        report = chapters.export(
+            timeline_service.load_existing(LocalProjectStore(root), name, LocalMediaStore(root)), intro_title
+        )
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json)
+    if as_json:
+        typer.echo(json.dumps(report, indent=2))
+    else:
+        if report["text"]:
+            typer.echo(report["text"])
+        for p in report["problems"]:
+            error_console.print(f"[red]{p['code']}[/red]: {p['message']}")
+    if not report["ok"]:
+        raise typer.Exit(code=1)
 
 
 def add_clip_cmd(
@@ -770,6 +798,8 @@ def render_cmd(
         typer.echo(json.dumps(timeline_service.render_result(name, filename, project, used), indent=2))
     else:
         console.print(f"[green]Rendered[/green] {filename}")
+        for warning in used.get("warnings", []):
+            console.print(f"[yellow]Warning[/yellow] ({warning['code']}): {warning['message']}", highlight=False)
         if used.get("captions"):
             report = used["captions"]
             console.print(
@@ -1078,6 +1108,7 @@ def register(app: typer.Typer) -> None:
         ("place", place_cmd),
         ("set", set_cmd),
         ("set-canvas", set_canvas_cmd),
+        ("chapters", chapters_cmd),
         ("undo", undo_cmd),
         ("redo", redo_cmd),
         ("crop", crop_cmd),

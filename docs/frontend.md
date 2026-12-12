@@ -80,7 +80,7 @@ Play shows the full composite, overlays and all audio, by chaining the server's 
 `state/playback.svelte.ts` (`PlaybackStore`), written like `StillScheduler` so it is tested without a browser
 (`playback.test.ts`: fake slots, fake API, fake timers). `shell/PlaybackSurface.svelte` holds the three `<video>`
 elements, `state/videoSlot.ts` wraps one, `state/playbackApi.ts` talks to `POST /api/v1/project/preview-range`,
-`GET .../preview-range/{key}` (fetched as a blob through the client, so the token is sent) and the job queue's cancel.
+`GET .../preview-range/{key}` (fetched as a blob through the client, so the token is sent) and the cancel by request key.
 
 - **Grid and lookahead**: chunks are 8 s ranges at multiples of 8 s (`CHUNK_SECONDS`), the one under the playhead and
   `LOOKAHEAD` = 2 ahead. 8 s renders in about 1.5 s on a typical project (about 5x real time), so a cold start or a seek to
@@ -88,12 +88,19 @@ elements, `state/videoSlot.ts` wraps one, `state/playbackApi.ts` talks to `POST 
   exact range, so the fixed grid is what makes replays and seeks cache hits. Three chunks in use leaves 5 of the server's
   8 cached chunks (`KEEP`, unchanged) for the ones just played. The last chunk is cut at the timeline's end.
 - **One render at a time**: the server has one preview worker, so the store starts the current chunk first and the next
-  only when no request is rendering. Chunks outside the window are dropped and their jobs cancelled (`POST
-  /jobs/{id}/cancel`, real: ffmpeg stops); a pause, a seek away and an edit all cancel what is in flight.
-- **Double buffer**: the chunk playing is in one `<video>`, the next is loaded and paused at its first frame in the other.
-  A 16 ms ticker watches the playing element; 0.1 s before its end the next one starts, the old one stays on screen and
-  loaded for 0.3 s (a hidden element draws no frames) and is then cleared and its blob revoked, so no element or object URL
-  is left per chunk. Underrun (the next chunk not ready) holds the still with "Preparing preview" and rebuffers.
+  only when no request is rendering. Chunks outside the window are dropped and their jobs cancelled (`DELETE
+  /preview-range-requests/{key}` with the key each chunk's POST carried as `Idempotency-Key`, so it works even while the
+  POST is still in flight; real: ffmpeg stops); a pause, a seek away and an edit all cancel what is in flight.
+- **Lead-in** (SPL-126): every chunk but the first is requested from `LEAD_IN` = 1 s before its grid start (`[7, 16)` for
+  the second one), so the server's key (the range) already covers the lead-in and a replay is still a cache hit. The file's
+  first second is never shown; it lets the next element run before the join (a paused element needs about 0.1 s after
+  `play()` to deliver frames, which used to drop 2 to 5 frames at every join).
+- **Double buffer**: the chunk playing is in one `<video>`, the next is loaded in the other and parked 0.75 s into its
+  lead-in. A 16 ms ticker watches the playing element; 0.5 s before its end the next one plays, muted and hidden, 0.25 s
+  ahead of the playing one. When the playing one reaches the same timeline time (within half a frame) the next one is
+  unmuted and shown and the old one is paused and cleared, its blob revoked, so one sound and one picture are on at any
+  moment and no element or object URL is left per chunk. If the next never lines up, the swap happens 0.1 s before the end
+  anyway. Underrun (the next chunk not ready) holds the still with "Preparing preview" and rebuffers.
 - **The playhead**: while playing, the video's `currentTime` is the single source of truth (`playhead.advance`, which does
   not notify). A user seek (`playhead.seek`: ruler, Home/End) takes over: inside what is in memory it is a seek in the
   video; elsewhere the still shows at once (SPL-71) and the chunk of the new place is requested first. Play at the very end
@@ -413,7 +420,7 @@ applied" (the same path as every edit); a refused edit (a locked lane, an overla
 | Playhead | `state/playhead.svelte.ts` | Click or drag the ruler or the red head; the preview readout and still follow. The preview does not play yet. |
 | Selection | `state/clipSelection.svelte.ts` | Click, Shift- or Ctrl-click adds, Escape clears; the inspector header names it ("Selected: Song 2, 4 min 12 s"). |
 | Filmstrip | `timeline/thumbs.ts`, `state/thumbs.svelte.ts` | Frames from `GET /assets/{id}/frame` for the visible part of each clip only, on a time grid shared across zoom levels, 4 requests at a time, never the same URL twice; a tile that has not arrived is not drawn. |
-| Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then). The finer of the two stored curves is drawn as columns for the visible part. |
+| Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then, from a 202 `preparing` answer, so the console stays free of 4xx). The finer of the two stored curves is drawn as columns for the visible part. |
 
 **Performance.** Only the clips that touch the screen (plus 240 px) are elements, found with binary searches; ticks, tiles
 and waveform columns are the visible ones; wheel zoom is coalesced to one update per frame. A 3 h project with 108 segments

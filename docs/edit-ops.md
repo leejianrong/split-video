@@ -120,10 +120,75 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `remove_track` | `track` | Remove a track and its clips. The last video track stays. |
 | `move_track` | `track`, `to_index` | Reorder tracks (later draws on top). |
 | `place_clip` | `clip`, `start`, `track` | Put a clip at `start` on a free track, optionally moving it to another free track of the same kind. |
+| `cut_words` | `asset`, `track`, `spans`, `start_time` + `end_time` (one of `spans` / `start_time` required), `pad` | Delete spoken words by transcript: see [Cutting by transcript](#cutting-by-transcript). |
+| `cut_silences` | `asset`, `track`, `min_silence`, `keep` | Remove silences inside the main track's clips, keeping a breathing gap: see [Cutting silences](#cutting-silences). |
 | `set_canvas` | `ratio` (`16:9`, `9:16` or `1:1`) | The project's output ratio, saved in the project file. Clips are kept. A render, preview frame or preview range that names no preset or size uses the canvas's preset (`youtube-1080p`, `vertical-1080`, `square-1080`); a project that never chose one keeps the first clip's size. The timeline view (`canvas`: `ratio`, `preset`, `needs_reframe`) lists the main-track clips whose picture, after their crop, is not the canvas's shape: they get letterboxed or cropped by the export's `fit`. |
+| `add_chapter` | `id`, `title` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows one recording) | A chapter of the finished video. It is stored as a moment of the recording, so it follows its content when clips are cut, trimmed or moved. |
+| `set_chapter` | `chapter`, any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
+| `remove_chapter` | `chapter` | Delete a chapter. |
+| `stack_layout` | `clip` (a main-track media clip), `bottom` (a crop `{x,y,w,h}`), optional `top` (crop, default the whole frame), `top_share` (0.2..0.8), `track` (an existing video track for the bottom region), `id` (of the new bottom clip) | A stacked 9:16 short from one clip: sets the canvas to 9:16, crops and places `clip` as the upper region and adds the same span as a muted clip on an overlay track, cropped to `bottom` and placed below. Each region is trimmed around its centre to its box's shape. Results: `ids.clip`, `ids.bottom_clip`, `ids.track`. See compose.md, "Webcam in a screen recording". Errors: `ops.stack.not_main_clip` (the clip is not a media clip on the main track), `ops.stack.invalid` (`top_share` out of range), `plan.clip.crop_invalid`. |
 | `set_track_flags` | `track`, `locked`, `hidden`, `muted` (at least one) | The timeline's lane toggles. A **locked** track refuses every edit of its clips (`ops.track.locked`) until unlocked; a **hidden** video track is left out of the preview and the export (not the main track, not audio tracks); a **muted** track is silent. Only the flags you give change. The flags are saved with the track and are not part of an edit plan. |
 
 `render` and project creation are not edits and are not ops.
+
+### Cutting by transcript
+
+`cut_words` is edit-by-transcript: delete words and the video under them goes. It needs a stored transcript of the asset
+(`transcribe`; see [analysis](analysis.md)) and works on the main (magnetic) track of a project, or of a recording's own
+timeline (`--video`).
+
+```json
+{"op": "cut_words", "spans": [{"start": 12.4, "end": 12.9}, {"first_word": 410, "last_word": 417}], "pad": 0.03}
+```
+
+- **Selecting.** A span is `{start, end}` in **source** seconds of the asset (what `transcript_search` and
+  `transcript_range` return; a word is in it when its middle is) or `{first_word, last_word}`, inclusive indexes into the
+  transcript's word list (the `word` of a search hit). `start_time` + `end_time` is shorthand for one more time span.
+  Give as many spans as you like in one op: that is how a list of fillers goes in one call. `asset` says whose
+  transcript; it may be left out when the track uses one asset.
+- **Where the cut falls.** Neighbouring selected words are one cut, from the start of the first word to the end of the
+  last, widened by `pad` seconds (default 0.03, at most 0.25) on both sides so a syllable is not clipped. The pad never
+  reaches past the middle of the gap to a word that stays, so it cannot eat the neighbour. `snap` in the result is how
+  far each cut edge moved from the span you asked for.
+- **Applying.** The cut comes out of every main-track clip of that asset: clips are split where needed (the extra
+  pieces get new ids, generated from the batch like any other), a clip wholly inside the cut is removed, and the track
+  closes the gap, so later clips move earlier. A leftover piece under 0.1 s goes with the cut (warning
+  `ops.cut_words.sliver_dropped`). Overlay and audio tracks are **not** cut (warning `ops.cut_words.other_tracks`).
+  Like every batch it is one undo step.
+- **Report.** `results[].detail` of the op lists each cut (`words`, `text`, `first_word`, `last_word`, `source_start`,
+  `source_end`, `source_seconds`, `requested`, `snap`) and the totals `removed_words`, `source_seconds`,
+  `output_seconds_saved`, `duration_before`, `duration_after`. Run it with `dry_run` first to read it before anything
+  is saved. `timeline_service.cut_words(...)` is the single-edit form and returns `(project, report)`.
+- **Not done.** No audio crossfade is added at the join (the pad and the word-boundary snap are all there is); a click
+  on a cut inside continuous sound is possible.
+
+Refusals (`ops.cut_words.*`, below): spans outside the transcript, spans that hold no word, no transcript, an asset the
+track does not use, a free track, a track that is locked.
+
+
+### Cutting silences
+
+`cut_silences` removes dead air from the clips of the main (magnetic) track, using the **stored silence scan** of each
+asset (`split-video report --prepare` or `propose` makes it; it is never scanned here). Without a scan it is refused
+(`ops.cut_silences.no_scan`).
+
+```json
+{"op": "cut_silences", "min_silence": 1.0, "keep": 0.25}
+```
+
+- A silence of `min_silence` seconds or more (default 1.0, at least 0.5) is cut, but `keep` seconds (default 0.25, at
+  most 2) stay on **each** side so the speech does not run together: a 3 s silence loses 2.5 s.
+- Where a stored transcript has a word inside a silence interval (the scan and the words can differ by a few tenths at
+  an onset) the cut goes around the word, with the same `keep` on both sides (warning
+  `ops.cut_silences.words_in_silence`).
+- `asset` limits it to one asset (default: every asset the track plays that has a scan; one without is skipped with
+  `ops.cut_silences.no_scan`). The cuts are taken out like `cut_words`: clips split, the track closes the gap (no hole,
+  captions made from the clips follow), overlay and audio tracks are not cut. One undo step.
+- `results[].detail`: `cuts` (`asset`, `source_start`, `source_end`, `source_seconds`, `silence`), `removed_silences`,
+  `source_seconds`, `output_seconds_saved`, `duration_before`, `duration_after`, `warnings`. Run it with `dry_run` to read
+  the saving before anything is saved. `timeline_service.cut_silences(...)` is the single-edit form.
+
+See [cleaning up speech](cleanup.md) to combine this with filler and false-start cuts in one call.
 
 ### Response
 
@@ -158,7 +223,7 @@ touched (for a creating op, the id it made). `ops_hash` is the sha256 of the can
 sorted, no spaces, without `meta`).
 
 **Dry run.** `dry_run: true` returns the same document plus `timeline`: the whole resulting project, exactly what
-`show_timeline` returns (tracks, clips with asset, in/out, start, transition, text and properties, `revision` being the
+`show_timeline` returns (the API's `ProjectOut`: tracks, clips with asset, `in_point` / `out_point`, start, transition, text and properties, `revision` being the
 predicted one). The rest is exactly what the real call returns. `revision` is a **prediction** (the current revision plus
 one), not a reservation: another writer can move the project before you apply. A plan's dry run carries the same
 `timeline` key, so an agent reads both the same way.
@@ -231,7 +296,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.field.range` | A number outside its range (`gain`, `x`, `index` below 0, `duration` below 0.1 for a title, ...). |
 | `ops.field.pattern` | `color` is not `#rrggbb`. |
 | `ops.field.length` | `text` or an id is too long. |
-| `ops.op.unknown` | `op` is not one of the thirteen; the hint lists them. |
+| `ops.op.unknown` | `op` is not one of the operations; the hint lists them. |
 | `ops.op.no_changes` | A `trim_clip`, `set_clip_properties` or `set_text_properties` that gives nothing to change. |
 | `ops.ops.empty` / `ops.ops.too_many` | No ops / more than 1000. |
 | `ops.project.name_invalid` | Not a usable project name. |
@@ -248,8 +313,14 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.clip.not_text` | `set_text_properties` on a media clip. |
 | `ops.clip.source_missing` | `trim_clip` on a clip whose asset is not in the asset table (its duration is unknown). |
 | `ops.clip.track_kind_mismatch` / `ops.clip.dest_is_magnetic` | `place_clip` to a track of another kind / to the magnetic main track. |
+| `ops.cut_words.no_spans` / `ops.cut_words.span_invalid` | `cut_words` with nothing to cut; a span that mixes times and word indexes, lacks one end, or ends before it starts. |
+| `ops.cut_words.outside_transcript` / `ops.cut_words.no_words` | A span wholly outside the transcript (or word indexes past its end); a time span that contains the middle of no word. |
+| `ops.cut_words.no_transcript` / `ops.cut_words.asset_required` / `ops.cut_words.asset_not_on_track` | The asset has no stored transcript; `asset` omitted while the track uses several; no clip of the track plays that asset. |
+| `ops.cut_words.track_not_magnetic` / `ops.cut_words.pad_invalid` / `ops.cut_words.not_on_timeline` | `track` is a free track; `pad` outside 0..0.25; none of the words is in the part of the source the track plays. |
+| `ops.cut_silences.no_scan` / `ops.cut_silences.setting_invalid` / `ops.cut_silences.no_media` | `cut_silences` where no asset has a stored silence scan; `min_silence` or `keep` out of range; the track has no media. A free track is `ops.cut_words.track_not_magnetic`. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
+| `ops.chapter.title` / `ops.chapter.anchor` / `ops.chapter.not_found` | `add_chapter` / `set_chapter`: a blank or over-long `title`; `at` or `source_at` missing, both given, or an `at` with no main-track clip under it (and no single recording for `source_at`); a `chapter` id the project does not have. |
 | `ops.track.main_hidden` / `ops.track.hidden_audio` | `hidden` on the main video track / on an audio track (mute those instead). |
 | `ops.rule.violated` | A rule of the editor this table does not name yet (the message says which). Not expected. |
 | `plan.asset.invalid_id` / `plan.asset.unknown` | `asset` is not an asset id / not in the asset table. |
@@ -264,7 +335,8 @@ describes them); field-level problems use the `ops.field.*` family.
 | `plan.clip.transition_duration` / `plan.clip.transition_too_long` | Crossfade with no duration / longer than the room the neighbours leave. |
 | `plan.clip.text_required` / `plan.clip.text_on_main_track` / `plan.clip.text_on_audio_track` | Blank text; titles belong on a non-magnetic video track. |
 
-Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`).
+Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`). `cut_words` warns with `ops.cut_words.partly_outside` (a span reaches past the transcript), `ops.cut_words.long_pause` (the cut contains a pause over 2 s), `ops.cut_words.partly_on_timeline`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`. `cut_silences` warns with `ops.cut_silences.no_scan` (an asset skipped), `ops.cut_silences.words_in_silence`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`.
+Warnings (never block): `plan.clip.transition_duration_ignored` (a `duration` on a `cut`). `cut_words` warns with `ops.cut_words.partly_outside` (a span reaches past the transcript), `ops.cut_words.long_pause` (the cut contains a pause over 2 s), `ops.cut_words.partly_on_timeline`, `ops.cut_words.sliver_dropped` and `ops.cut_words.other_tracks`.
 
 ## Examples
 
@@ -325,3 +397,32 @@ The policy is the plan's: `schema_version` is an integer and the schema file is 
 
 1000 ops per document. A clip is at least 0.1 s; text at most 1000 characters. Every op is cheap (an in-memory edit): a
 200-op batch dry-runs and applies in about 45 ms on either store.
+
+## Chapters
+
+`add_chapter`, `set_chapter` and `remove_chapter` keep the project's chapter list (the timeline view shows it as
+`chapters`: `id`, `title`, `asset`, `at`, `start`, `status`). A chapter is anchored to `at` seconds into an `asset`,
+not to a time in the finished video; `start` is worked out from the main-track clips each time it is read, so
+cutting, trimming or moving clips re-times the chapters with no further edit. A chapter whose moment no clip shows
+any more has `status: "removed"` and `start: null`: it stays in the file (undoing the cut brings it back) and is left
+out of what is published. Pick chapters from the transcript by `source_at`, before or after deciding what to keep.
+Replacing a project with a plan (`"mode": "replace"`) keeps its chapters. Clip speed is not in the model yet; when it
+lands the chapter times follow it.
+
+### The YouTube chapter list
+
+`split-video compose chapters <project> [--intro-title TEXT] [--json]`, the MCP tool `export_chapters(name, intro_title)` and
+`GET /api/v1/compose/projects/{name}/chapters/export?intro_title=` return the same document:
+`{ok, text, duration, chapters: [{id, start, timestamp, title, duration}], problems: [{code, message, chapter}], dropped}`.
+`text` is one `m:ss title` line per chapter (`h:mm:ss` throughout for a video of an hour or more), ready to paste into
+a description; it is filled in even when `ok` is false. `ok` is false while YouTube would ignore the list:
+
+| Problem | Rule |
+|---|---|
+| `chapters.first_not_zero` | the first chapter must start at 0:00 (`intro_title` adds one there) |
+| `chapters.too_few` | at least 3 chapters |
+| `chapters.too_short` | every chapter at least 10 s, the last counted to the end of the video; the problem names the chapter |
+| `chapters.same_second` | two chapters cannot start in the same second |
+
+Chapters whose moment was cut are left out and their ids are in `dropped`. The CLI prints the text, the problems go to
+stderr and the exit code is 1 when `ok` is false (HTTP and MCP return 200 with `ok: false`). Nothing is uploaded.

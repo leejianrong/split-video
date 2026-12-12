@@ -26,7 +26,9 @@ so renaming or moving a video does not break a project. In the editor, the
 The same project can be built from the command line. Every command takes
 `--json` and `--root DIR` (default: the current directory); clips are numbered
 from 1 within their track, and tracks from 1 in the order `show` lists them
-(1 is the main track, which is also the default `--track`):
+(1 is the main track, which is also the default `--track`). `--json` prints the same project document as the
+HTTP API's `ProjectOut` (and MCP `show_timeline`): a clip's source range is `in_point` / `out_point`. Before SPL-130
+it was `in` / `out`, so scripts reading those keys must change:
 
 ```bash
 split-video compose new mix
@@ -56,7 +58,7 @@ split-video compose render mix --captions classic --caption-range 10-40 --overwr
 ```
 
 **Export presets** name a destination instead of codec flags: `youtube-1080p` (1920x1080, 30 fps),
-`vertical-1080` (1080x1920, 30 fps), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
+`vertical-1080` (1080x1920, 30 fps), `shorts` and `reels` (also 1080x1920 at 30 fps, with a length limit and a caption safe area, below), `square-1080` (1080x1080, 30 fps) and `draft-720` (1280x720, 24 fps, fastest
 encoder and lower quality, for quick review renders). All are mp4 with H.264/AAC and `+faststart`; `split-video presets`
 (or `--json`) shows every setting. Precedence for the frame size is `--size` over `--preset` over the first clip's,
 and without a preset renders are as before. When a clip's aspect differs from the frame, `--fit letterbox` (default)
@@ -114,6 +116,13 @@ curl localhost:8765/api/v1/jobs/JOB_ID                         # state done: res
 curl -o chunk.mp4 localhost:8765/api/v1/compose/projects/mix/preview-range/KEY   # video/mp4, Range supported
 ```
 
+A client that may abort the POST before the job id comes back (the editor does when playback moves on) sends an
+`Idempotency-Key` header of its own making. The same key answers with the same job instead of queuing another, and
+`DELETE /api/v1/preview-range-requests/{key}` cancels that job by key (204 whether or not the job exists, so it is safe
+to repeat). A DELETE that overtakes its POST is remembered: the POST then queues a job that is cancelled at once. Keys
+belong to the principal that sent them, and the server remembers the 256 most recent. The CLI and MCP tool render
+inline and return no job, so they have no key.
+
 The chunk is H.264 (Constrained Baseline, `ultrafast`, crf 30) and AAC 64 kbit/s in an mp4 with `+faststart`, which every
 browser plays and seeks in without downloading it first. It is `height` pixels high (default 480, at most 720, never above
 the export's) with the export's aspect ratio and frame rate (`preset` and `fit` are the export's). `source=auto` (default)
@@ -128,16 +137,20 @@ mp4 is, `display_path` of the media id), `mime`, `start`, `end`, `duration`, `wi
 recording's own timeline is `POST /api/v1/project/preview-range?path=` and `GET /api/v1/project/preview-range/{key}?path=`,
 `compose preview-range --video` and MCP `video`.
 
-The editor plays by chaining chunks on a fixed grid: 8 s ranges starting at multiples of 8 s, so replays and seeks ask for
-ranges that are already cached, and it keeps the one playing and two ahead (3 of the 8 cached chunks; the other 5 are the
+The editor plays by chaining chunks on a fixed grid: 8 s ranges starting at multiples of 8 s, each (but the first) asked
+from 1 s earlier, a lead-in that the next `<video>` plays muted before the join so it is on the right frame at it and no
+frame is dropped. The lead-in is part of the range, so it is part of the key (`[7, 16)`, not `[8, 16)`), and replays and
+seeks ask for ranges that are already cached. It keeps the one playing and two ahead (3 of the 8 cached chunks; the other 5 are the
 ones just played, so a short rewind is a cache hit). See [the frontend docs](frontend.md#playback).
 
 The cache lives in the video's `.split-video-cache/` sidecar (for a named project, next to its `<name>.timeline` anchor),
-never under `~/.cache`. The key hashes the project revision, the range and the options, so any edit gives new keys: the
-old key answers `404` and the old files are deleted when the next chunk is stored. Asking again for the same range
-before an edit answers at once (`cached: true`, no ffmpeg; a job that is already `done`). At most 8 chunks are kept per
-project, least recently used first out (about 20 MB at 30 s each). The key does not cover the source files: replacing a
-source without editing the project keeps serving the old chunk.
+never under `~/.cache`. The key hashes the project revision, the range, the options and the size and modification time
+of each source file the chunk is rendered from (the proxy where `source=auto` uses one), so any edit or replaced source
+gives new keys: the old key answers `404` for an edit, and the old files are deleted when the next chunk is stored.
+Asking again for the same range before that answers at once (`cached: true`, no ffmpeg; a job that is already `done`).
+Two limits apply per project, least recently used first out: at most 8 chunks and at most 256 MiB in all (`MAX_BYTES`;
+8 chunks of 30 s are about 25 MB, so the byte cap only matters for unusually heavy chunks). The chunk just rendered is
+always kept. Chunks of a replaced source are never asked for again and stay on disk until those limits push them out.
 
 Measured on a 1080p project (two 40 s main clips with a cross-fade, a picture-in-picture, a title; `source=original`,
 854x480): a 10 s range renders in 1.8 s (930 KB), a 30 s range in 5.7 s (2.4 MB; test footage is noisier than most);
@@ -220,6 +233,34 @@ keeps the first clip's size. Switching keeps every clip, and so does an `apply-p
 picture (after their crop) is not the canvas's shape and that have no `fit` of their own, so the export letterboxes or
 crops them as it is told to.
 
+**Shorts and Reels presets.** `shorts` (YouTube Shorts, up to 180 s) and `reels` (Instagram Reels, 90 s) are 1080x1920 like
+`vertical-1080` and add two fields shown by `split-video presets --json`, `GET /api/v1/presets` and `list_export_presets`:
+`max_seconds` and `safe_area` (`top`, `bottom`, `left`, `right`, fractions of the frame the platform's own interface
+covers). A render longer than `max_seconds` still finishes; its result (CLI `--json`, the job result, MCP) carries
+`warnings: [{"code": "preset.over_length", "message", "max_seconds", "seconds"}]` and the CLI prints it. Burned-in
+captions with such a preset are kept inside the safe area: the text sits above the bottom margin (below the top one for
+`--caption-position top`) and its rows are shortened to the width between the side margins. The limits are data at the top of
+`presets.py`, with their source: Shorts have taken 3 minutes since October 2024; Instagram has raised the Reels upload
+cap more than once and published guides disagree, so `reels` uses 90 s, the length past which Reels are no longer
+recommended. Change the table if a platform changes. Highlight exports still default to `vertical-1080`; pass `preset: shorts`
+to get the safe area.
+
+**Webcam in a screen recording, and the stacked 9:16 layout.** A recording with a webcam baked into a corner is split
+with the clip's own `crop` (fractions of the source frame, so previews and exports agree). `split-video overlay-region
+<video|asset> [--start --end --samples] [--json]`, `GET /api/v1/assets/{id}/overlay-region` and the MCP tool
+`find_overlay_region` return the same JSON: `found`, `corner`, `confidence`, `overlay` (the webcam box), `screen_region`
+(the larger rectangle of the recording without it) as `{x,y,w,h}` crops, `evidence` (a score and box per corner, the frame
+count) and the sampled `times`. It samples frames and looks for a bordered box that stays put in a corner. It only
+proposes: check it with `get_frame` (`source` original) before applying it, and when `found` is false give the
+region yourself. To drop the webcam: `set_clip_properties` with `crop` = `screen_region`. To make a vertical short, the
+`stack_layout` op (`apply-ops`, `apply_ops`, `POST .../ops`) takes a main-track clip (the highlight's span), a `top`
+region (default the whole frame), a `bottom` region, optionally `top_share` (0.2..0.8 of the height; default the top
+region's height at full width, kept between 0.3 and 0.6) and `track`. It sets the canvas to 9:16, crops and places the
+clip as the upper part, and adds the same span on an overlay track (a new one unless `track` is given), muted, cropped
+to the lower region. Each region is trimmed around its centre to its box's aspect, so nothing is stretched. It uses only
+the clip fields that already exist (`crop`, `x`, `y`, `scale`), so the project format is unchanged. Render with
+`--preset shorts` (or `vertical-1080`); preview with `preview-frame` shows the same picture.
+
 **Per-clip fit and main-track placement (format version 4).** A media clip's optional `fit` (`letterbox` or `crop`;
 absent is `default`, the render's fit) is saved only when set. The main track now honours `x`, `y`, `scale` and
 `opacity` like an overlay does: the fitted picture is scaled by `scale`, centred on (`x`, `y`) and faded over black.
@@ -259,3 +300,8 @@ split-video ops-schema                                                          
 
 Over HTTP it is `POST /api/v1/compose/projects/{name}/ops?dry_run=` (schema at `GET /api/v1/schemas/edit-ops`); MCP has
 `apply_ops` and `get_edit_ops_schema`. The ops, error codes and examples are in [docs/edit-ops.md](edit-ops.md).
+
+**Chapters.** The project's chapters (`add_chapter`, `set_chapter`, `remove_chapter`; see `docs/edit-ops.md`) are saved
+as an optional `chapters` list, `{id, title, asset, at}` each, written only when there are some. Adding it made the
+file format version 5; a version 4 file loads as it is (no chapters) and is written back as version 5. A build that
+only knows version 4 ignores the list and drops it on its next save.

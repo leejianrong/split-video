@@ -19,6 +19,7 @@ from starlette.responses import Response
 from split_video import (
     assets,
     captions,
+    chapters,
     export_modes,
     ocr,
     proxy,
@@ -28,7 +29,6 @@ from split_video import (
     timeline_service,
     transcribe,
 )
-from split_video import timeline as timeline_module
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import ApiError, api_error
 from split_video.editor.job_routes import cancel_job, job_of_kind
@@ -43,7 +43,6 @@ from split_video.media_store import MediaError, MediaOutsideRootError, MediaStor
 from split_video.store_provider import StoreProvider
 from split_video.timeline import (
     AssetNotFoundError,
-    Clip,
     OutputExistsError,
     OutsideRootError,
     Project,
@@ -64,6 +63,7 @@ class CropBox(BaseModel):
 
 
 class ClipOut(BaseModel):
+    index: int  # the clip's number in its track, from 1 (what CLI and MCP tools take)
     id: str
     asset: str  # the clip's asset id (see /assets); "" for a text clip or a media clip not yet linked
     source: str  # where the asset's file is now (last known path if it can't be found)
@@ -96,6 +96,7 @@ class ClipOut(BaseModel):
 
 
 class TrackOut(BaseModel):
+    index: int  # the track's number, from 1
     id: str
     kind: str
     magnetic: bool
@@ -111,6 +112,38 @@ class CanvasOut(BaseModel):
     needs_reframe: list[str]  # ids of main-track clips whose picture is not this shape (fit or crop them)
 
 
+class ChapterOut(BaseModel):
+    id: str
+    title: str
+    asset: str  # the recording the chapter is anchored to
+    at: float  # seconds into that recording
+    start: float | None  # seconds into the finished video; null when its moment was cut
+    status: str  # "ok", or "removed" when no clip shows its moment (it returns if the cut is undone)
+
+
+class ChapterLineOut(BaseModel):
+    id: str | None  # null for the chapter `intro_title` added
+    start: float
+    timestamp: str  # as pasted: m:ss, or h:mm:ss for a video of an hour or more
+    title: str
+    duration: float  # until the next chapter, or the end of the video
+
+
+class ChapterProblemOut(BaseModel):
+    code: str  # chapters.first_not_zero, chapters.too_few, chapters.too_short or chapters.same_second
+    message: str
+    chapter: str | None
+
+
+class ChapterExportOut(BaseModel):
+    ok: bool  # false while YouTube would ignore the list; `problems` says why
+    text: str  # one "timestamp title" line per chapter, ready to paste into a description
+    duration: float
+    chapters: list[ChapterLineOut]
+    problems: list[ChapterProblemOut]
+    dropped: list[str]  # ids of chapters left out because their moment was cut
+
+
 class HistoryOut(BaseModel):
     can_undo: bool
     can_redo: bool
@@ -124,6 +157,7 @@ class ProjectOut(BaseModel):
     revision: int = 0
     duration: float
     canvas: CanvasOut
+    chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
     tracks: list[TrackOut]
 
@@ -342,67 +376,12 @@ class RenderStatusOut(BaseModel):
     # Caption report once finished (null when no captions were asked for): style, clips_with_transcript,
     # clips_without (clip ids), words, lines, events.
     captions: dict[str, Any] | None = None
-
-
-def clip_out(c: Clip, row: assets.Located | None) -> ClipOut:
-    return ClipOut(
-        id=c.id,
-        asset=row.asset.id if row else c.asset,
-        source=row.source if row else c.source,
-        in_point=timeline_module.ms(c.in_point),
-        out_point=timeline_module.ms(c.out_point),
-        start=timeline_module.ms(c.start),
-        end=timeline_module.ms(c.end),
-        duration=timeline_module.ms(c.duration),
-        source_duration=row.asset.duration if row else None,
-        gain=c.gain,
-        muted=c.muted,
-        transition=c.transition,
-        transition_duration=timeline_module.ms(c.transition_duration),
-        x=c.x,
-        y=c.y,
-        scale=c.scale,
-        opacity=c.opacity,
-        brightness=c.brightness,
-        contrast=c.contrast,
-        saturation=c.saturation,
-        crop=CropBox(**timeline_module.shown_crop(c.crop)) if c.crop else None,
-        fit=c.fit,
-        kind=c.kind,
-        text=c.text,
-        font_size=c.font_size,
-        color=c.color,
-        label=c.label,
-        label_color=c.label_color,
-        included=c.included,
-    )
+    # Warnings of a finished render (absent when none): `{code, message, ...}`, e.g. `preset.over_length`.
+    warnings: list[dict[str, Any]] | None = None
 
 
 def project_out(media: MediaStore, name: str, project: Project, history: HistoryState | None = None) -> ProjectOut:
-    # One table load for the whole project; each clip's file is found by asset id.
-    with assets.open_book(media) as book:
-        rows = {
-            c.id: assets.lookup(book, c.asset, c.source) for t in project.tracks for c in t.clips if c.kind == "media"
-        }
-    return ProjectOut(
-        name=name,
-        revision=project.revision,
-        duration=timeline_module.ms(project.duration),
-        canvas=CanvasOut(**timeline_service.canvas_view(project, rows)),
-        history=None if history is None else HistoryOut(**history.to_dict()),
-        tracks=[
-            TrackOut(
-                id=t.id,
-                kind=t.kind,
-                magnetic=t.magnetic,
-                clips=[clip_out(c, rows.get(c.id)) for c in t.clips],
-                locked=t.locked,
-                hidden=t.hidden,
-                muted=t.muted,
-            )
-            for t in project.tracks
-        ],
-    )
+    return ProjectOut.model_validate(timeline_service.describe(media, name, project, history=history))
 
 
 def asset_out(book: assets.AssetBook, a: assets.Asset) -> AssetOut:
@@ -515,6 +494,14 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
     @router.get("/compose/projects/{name}", response_model=ProjectOut)
     def get_project(name: str, ctx: RequestContext = ctx_dep) -> ProjectOut:
         return respond(ctx, name, lambda: timeline_service.load_existing(ctx.store, name, ctx.media))
+
+    @router.get("/compose/projects/{name}/chapters/export", response_model=ChapterExportOut)
+    def export_chapters(name: str, intro_title: str | None = None, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """The chapters as a paste-ready YouTube list, checked against YouTube's rules (see `chapters.export`)."""
+        try:
+            return chapters.export(timeline_service.load_existing(ctx.store, name, ctx.media), intro_title)
+        except TimelineError as exc:
+            raise _http(exc) from None
 
     @router.post("/compose/projects/{name}/clips", response_model=ProjectOut, responses=WRITE_RESPONSES)
     def add_clip(
@@ -879,6 +866,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             height=summary.get("height"),
             fps=summary.get("fps"),
             captions=summary.get("captions"),
+            warnings=summary.get("warnings"),
             error="cancelled" if job.state == "cancelled" else job.error,
         )
 

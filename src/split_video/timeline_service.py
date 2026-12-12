@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, captions, timeline, timeline_ops
+from split_video import assets, captions, chapters, silence_cut, timeline, timeline_ops, transcript_cut
 from split_video import store as store_module
 from split_video.ffmpeg import ProbeError
 from split_video.history import HistoryState
@@ -375,6 +375,95 @@ def set_canvas(
     )
 
 
+def stack_layout(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    clip_id: str,
+    bottom: dict[str, float],
+    top: dict[str, float] | None = None,
+    top_share: float | None = None,
+    track_id: str | None = None,
+    *,
+    base_revision: int | None = None,
+) -> dict:
+    """Lay a main-track clip out as a stacked 9:16 short (the `stack_layout` op, `reframe.stack_layout`): returns the
+    op batch's summary, whose `results[0].ids` name the bottom clip and its track."""
+    from split_video import edit_ops  # edit_ops builds on this module
+
+    op: dict = {"op": "stack_layout", "clip": clip_id, "bottom": bottom}
+    for key, value in (("top", top), ("top_share", top_share), ("track", track_id)):
+        if value is not None:
+            op[key] = value
+    return edit_ops.apply_ops(
+        media, store, {"schema_version": 1, "project": name, "ops": [op]}, base_revision=base_revision
+    )
+
+
+def add_chapter(
+    store: ProjectStore,
+    name: str,
+    title: str,
+    media: MediaStore | None = None,
+    *,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    """Add a chapter (`chapters.add_chapter`); the single-edit twin of the `add_chapter` op. The new chapter is the
+    last of `project.chapters`."""
+    chapter_id = timeline.new_id()
+    return edit(
+        store,
+        name,
+        lambda p: chapters.add_chapter(p, chapter_id, title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Add chapter",
+    )
+
+
+def set_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    title: str | None = None,
+    at: float | None = None,
+    asset: str | None = None,
+    source_at: float | None = None,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.set_chapter(p, chapter_id, title=title, at=at, asset=asset, source_at=source_at),
+        media,
+        base_revision=base_revision,
+        label="Change chapter",
+    )
+
+
+def remove_chapter(
+    store: ProjectStore,
+    name: str,
+    chapter_id: str,
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    return edit(
+        store,
+        name,
+        lambda p: chapters.remove_chapter(p, chapter_id),
+        media,
+        base_revision=base_revision,
+        label="Remove chapter",
+    )
+
+
 def remove_track(
     store: ProjectStore, name: str, track_id: str, media: MediaStore | None = None, *, base_revision: int | None = None
 ) -> Project:
@@ -454,6 +543,60 @@ def split_clip(
         base_revision=base_revision,
         label="Split clip",
     )
+
+
+def cut_words(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    spans: list[dict[str, Any]] | None = None,
+    *,
+    start_time: float | None = None,
+    end_time: float | None = None,
+    asset: str | None = None,
+    track_id: str | None = None,
+    pad: float = transcript_cut.DEFAULT_PAD,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the words named by `spans` (or `start_time`..`end_time`), source seconds of `asset`'s transcript, out of the
+    main track (`transcript_cut.cut_words`): one edit, one revision, one undo step. Returns the project and the
+    report of what was removed. Refusals are `transcript_cut.CutWordsError` (a `TimelineError`)."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        wanted = transcript_cut.normalize_spans(spans, start_time, end_time)
+        new, report = transcript_cut.cut_words(media, project, wanted, asset=asset, track_id=track_id, pad=pad)
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut words")
+    return project, done[-1]
+
+
+def cut_silences(
+    store: ProjectStore,
+    media: MediaStore,
+    name: str,
+    *,
+    asset: str | None = None,
+    track_id: str | None = None,
+    min_silence: float = silence_cut.DEFAULT_MIN_SILENCE,
+    keep: float = silence_cut.DEFAULT_KEEP,
+    base_revision: int | None = None,
+) -> tuple[Project, dict[str, Any]]:
+    """Cut the stored silences of `min_silence` seconds or more out of the main track, keeping `keep` seconds on each
+    side (`silence_cut.cut_silences`): one edit, one revision, one undo step. Returns the project and the report."""
+    done: list[dict[str, Any]] = []
+
+    def change(project: Project) -> Project:
+        new, report = silence_cut.cut_silences(
+            media, project, asset=asset, track_id=track_id, min_silence=min_silence, keep=keep
+        )
+        done.append(report)
+        return new
+
+    project = edit(store, name, change, media, base_revision=base_revision, label="Cut silences")
+    return project, done[-1]
 
 
 def set_transition(
@@ -559,7 +702,7 @@ def canvas_view(project: Project, rows: dict[str, Any]) -> dict[str, Any]:
 def describe(
     media: MediaStore, name: str, project: Project, *, read_only: bool = False, history: HistoryState | None = None
 ) -> dict[str, Any]:
-    """JSON-friendly view of a project, with clips numbered from 1 per track.
+    """JSON-friendly view of a project, with clips numbered from 1 per track: the `ProjectOut` document of the HTTP API.
 
     Each media clip shows its `asset` id and its file's current path as `source` (found by
     asset id, so a renamed file shows where it is now); an unresolvable clip shows its hint.
@@ -577,6 +720,7 @@ def describe(
         "revision": project.revision,
         "duration": timeline.ms(project.duration),
         "canvas": canvas_view(project, rows),
+        "chapters": [r.to_dict() for r in chapters.resolve(project)],
         **({} if history is None else {"history": history.to_dict()}),
         "tracks": [
             {
@@ -584,14 +728,17 @@ def describe(
                 "id": t.id,
                 "kind": t.kind,
                 "magnetic": t.magnetic,
+                "locked": t.locked,
+                "hidden": t.hidden,
+                "muted": t.muted,
                 "clips": [
                     {
                         "index": i + 1,
                         "id": c.id,
                         "asset": rows[c.id].asset.id if rows.get(c.id) else c.asset,
                         "source": rows[c.id].source if rows.get(c.id) else c.source,
-                        "in": timeline.ms(c.in_point),
-                        "out": timeline.ms(c.out_point),
+                        "in_point": timeline.ms(c.in_point),
+                        "out_point": timeline.ms(c.out_point),
                         "start": timeline.ms(c.start),
                         "end": timeline.ms(c.end),
                         "duration": timeline.ms(c.duration),
@@ -613,6 +760,9 @@ def describe(
                         "saturation": c.saturation,
                         "crop": timeline.shown_crop(c.crop),
                         "fit": c.fit,
+                        "label": c.label,
+                        "label_color": c.label_color,
+                        "included": c.included,
                     }
                     for i, c in enumerate(t.clips)
                 ],
