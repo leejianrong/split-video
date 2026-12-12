@@ -90,6 +90,7 @@ from split_video.editor.schemas import (
     WhoAmIOut,
 )
 from split_video.editor.search import make_router as make_search_router
+from split_video.editor.secrets import make_router as make_secrets_router
 from split_video.editor.sections import make_router as make_sections_router
 from split_video.editor.splits import make_router as make_splits_router
 from split_video.editor.time_index import make_router as make_time_index_router
@@ -563,6 +564,7 @@ def create_app(
     app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_publish_metadata_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_secrets_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_clips_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
