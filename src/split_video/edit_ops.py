@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from split_video import assets, chapters, timeline, timeline_ops, timeline_service, transcript_cut
+from split_video import assets, chapters, reframe, timeline, timeline_ops, timeline_service, transcript_cut
 from split_video import store as store_module
 from split_video.edit_plan import (
     _ID_RE,
@@ -120,6 +120,15 @@ _PROPERTY_FIELDS = tuple(
         "or `default` (the export's fit).",
         enum=CLIP_FITS,
     ),
+)
+_REGION_FIELDS = tuple(
+    Field(name, "number", f"{what} (fraction of the source {dim}).", required=True)
+    for name, what, dim in (
+        ("x", "Left edge", "width"),
+        ("y", "Top edge", "height"),
+        ("w", "Width", "width"),
+        ("h", "Height", "height"),
+    )
 )
 _TEXT_FIELDS = (
     Field("text", "string", "The title's words (not blank).", max_length=MAX_TEXT_LENGTH),
@@ -333,6 +342,39 @@ OPS: dict[str, OpSpec] = {
             "Set the project's output ratio. Clips are kept; `canvas.needs_reframe` in the timeline view lists the "
             "ones whose picture does not match it (`timeline_ops.set_canvas`).",
             Field("ratio", "string", "The canvas ratio.", required=True, enum=tuple(timeline.CANVASES)),
+        ),
+        _spec(
+            "stack_layout",
+            "Lay a main-track clip out as a stacked 9:16 short: `top` region above, `bottom` region below, each cropped "
+            "to its box. Sets the canvas to 9:16 and adds the bottom region as a muted clip on an overlay track "
+            "(`reframe.stack_layout`).",
+            _id_field("bottom clip"),
+            _ref("clip"),
+            _ref("track", required=False, extra=" for the bottom region (default: a new overlay video track)"),
+            Field(
+                "top",
+                "object",
+                "The region shown above, as a crop `{x,y,w,h}` (fractions of the source frame). Default: the whole "
+                "frame. For a recording with a baked-in webcam use `screen_region` of find_overlay_region.",
+                properties=_REGION_FIELDS,
+            ),
+            Field(
+                "bottom",
+                "object",
+                "The region shown below, as a crop `{x,y,w,h}`, e.g. the webcam box (`overlay` of "
+                "find_overlay_region) or a zoom on the area of interest.",
+                required=True,
+                properties=_REGION_FIELDS,
+            ),
+            Field(
+                "top_share",
+                "number",
+                "Fraction of the canvas height for the top region (default: its height at full width, kept "
+                "between 0.3 and 0.6).",
+                minimum=reframe.MIN_SHARE,
+                maximum=reframe.MAX_SHARE,
+            ),
+            creates="clip",
         ),
         _spec(
             "add_chapter",
@@ -1115,6 +1157,67 @@ def _op_set_canvas(run: _Run, project: Project, op: _Op) -> tuple[Project, str, 
     return new, f"set canvas {op.raw['ratio']}", {"canvas": op.raw["ratio"]}
 
 
+def _region(op: _Op, name: str) -> dict[str, float]:
+    raw = op.raw.get(name)
+    if raw is None:
+        return {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+    try:
+        return timeline_ops.check_crop(raw["x"], raw["y"], raw["w"], raw["h"])
+    except timeline_ops.RuleViolation as exc:
+        raise _rule_failure(op, exc) from None
+
+
+def _op_stack_layout(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    track, i = _clip(project, op)
+    clip = track.clips[i]
+    if clip.kind != "media" or not track.magnetic or track.kind != "video":
+        raise _fail(
+            op,
+            "ops.stack.not_main_clip",
+            f"clip {clip.id!r} is not a media clip on the main video track",
+            "stack_layout lays out a main-track clip (the highlight span); add the span with add_clip first",
+            "clip",
+        )
+    found = assets.peek(run.book, clip.asset, clip.source)
+    if found is None or not found.asset.width or not found.asset.height:
+        raise _fail(
+            op, "ops.clip.source_missing", f"the source of clip {clip.id!r} has no known picture size", "", "clip"
+        )
+    top, bottom = _region(op, "top"), _region(op, "bottom")
+    try:
+        layout = reframe.stack_layout(found.asset.width, found.asset.height, top, bottom, op.raw.get("top_share"))
+    except TimelineError as exc:
+        raise _fail(op, "ops.stack.invalid", str(exc), "", "top_share") from None
+    bottom_id = _new_id(run, project, op, "clip")
+    new = project
+    try:
+        new = timeline_ops.set_canvas(new, "9:16")
+        if "track" in op.raw:
+            dest = _track(run, new, op)
+        else:
+            new, dest = timeline_ops.add_track(new, "video")
+            track_id = _generated_id(run.batch_hash, "track", op.index, taken=run.taken)
+            new = _rename(new, "track", dest.id, track_id)
+            dest = timeline_ops.find_track(new, track_id)
+        new, added = timeline_ops.add_clip(
+            new, dest.id, clip.source, found.asset.duration,
+            in_point=clip.in_point, out_point=clip.out_point, start=clip.start, asset=clip.asset,
+        )  # fmt: skip
+        new = _rename(new, "clip", added.id, bottom_id)
+        for target, spec_, extra in ((clip.id, layout["top"], {}), (bottom_id, layout["bottom"], {"muted": True})):
+            new = timeline_ops.set_clip_properties(
+                new, target, crop=spec_["crop"], x=spec_["x"], y=spec_["y"], scale=spec_["scale"], **extra
+            )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    dest_id = next(t.id for t in new.tracks if any(c.id == bottom_id for c in t.clips))
+    return (
+        new,
+        f"stacked clip {clip.id}: top region on the main track, bottom region as clip {bottom_id} on track {dest_id}",
+        {"clip": clip.id, "bottom_clip": bottom_id, "track": dest_id},
+    )
+
+
 def _op_add_chapter(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     chapter_id = _new_id(run, project, op, "chapter")
     raw = op.raw
@@ -1177,6 +1280,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "set_track_flags": _op_set_track_flags,
     "cut_words": _op_cut_words,
     "set_canvas": _op_set_canvas,
+    "stack_layout": _op_stack_layout,
     "add_chapter": _op_add_chapter,
     "set_chapter": _op_set_chapter,
     "remove_chapter": _op_remove_chapter,

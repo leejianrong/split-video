@@ -292,7 +292,7 @@ def test_http_cli_and_engine_report_the_same_result_for_a_preset_render(root, tm
             break
         time.sleep(0.1)
     assert status["status"] == "done", status
-    result = {k: v for k, v in status.items() if k not in ("status", "progress", "error", "captions")}
+    result = {k: v for k, v in status.items() if k not in ("status", "progress", "error", "captions", "warnings")}
     assert result == expected
     assert (probe_media(http_ws / "reel-render.mp4").width, probe_media(http_ws / "reel-render.mp4").height) == (
         1080,
@@ -340,7 +340,9 @@ def test_unknown_preset_and_fit_fail_the_same_way_on_http_and_cli(root, tmp_path
     ws.mkdir()
     shutil.copy(root / "wide.mp4", ws / "wide.mp4")
     _build(ws)
-    message = "unknown preset 'tiktok'; valid presets: draft-720, square-1080, vertical-1080, youtube-1080p"
+    message = (
+        "unknown preset 'tiktok'; valid presets: draft-720, reels, shorts, square-1080, vertical-1080, youtube-1080p"
+    )
     client = TestClient(create_app(ws, DEFAULTS))
     res = client.post("/api/v1/compose/projects/reel/render", json={"preset": "tiktok"})
     assert res.status_code == 422 and message in json.dumps(res.json())

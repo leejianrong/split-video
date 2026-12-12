@@ -352,6 +352,8 @@ class RenderStatusOut(BaseModel):
     # Caption report once finished (null when no captions were asked for): style, clips_with_transcript,
     # clips_without (clip ids), words, lines, events.
     captions: dict[str, Any] | None = None
+    # Warnings of a finished render (absent when none): `{code, message, ...}`, e.g. `preset.over_length`.
+    warnings: list[dict[str, Any]] | None = None
 
 
 def project_out(media: MediaStore, name: str, project: Project, history: HistoryState | None = None) -> ProjectOut:
@@ -832,6 +834,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             height=summary.get("height"),
             fps=summary.get("fps"),
             captions=summary.get("captions"),
+            warnings=summary.get("warnings"),
             error="cancelled" if job.state == "cancelled" else job.error,
         )
 
