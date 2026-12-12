@@ -104,6 +104,13 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "duck": {
+          "default": 0.0,
+          "description": "Ducking: dB the clip's sound is lowered by while the main track's sound is loud (speech), for music on an overlay or audio track. 0 = off. Approximate: the depth follows how loud the speech is. Media clips only; no effect on the main track.",
+          "maximum": 18.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "fade_in": {
           "default": 0.0,
           "description": "Seconds over which the clip's picture fades up from black (an overlay from transparent) and its sound ramps up, from its start. Media clips only; `fade_in` + `fade_out` at most the clip's length.",

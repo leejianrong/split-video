@@ -128,6 +128,7 @@ _PROPERTY_FIELDS = tuple(
         "fade_in",
         "fade_out",
         "denoise",
+        "duck",
     )
 ) + (
     # `null` goes back to playing every audio stream.
@@ -260,7 +261,8 @@ OPS: dict[str, OpSpec] = {
         ),
         _spec(
             "set_clip_properties",
-            "Change gain, mute, placement, colour, crop or canvas fit of a clip (`timeline_service.set_clip_properties`).",
+            "Change gain, mute, ducking, placement, colour, fades, crop or canvas fit of a clip "
+            "(`timeline_service.set_clip_properties`).",
             _ref("clip"),
             *_PROPERTY_FIELDS,
             any_of=tuple(f.name for f in _PROPERTY_FIELDS),
@@ -401,6 +403,20 @@ OPS: dict[str, OpSpec] = {
             "Set the project's output ratio. Clips are kept; `canvas.needs_reframe` in the timeline view lists the "
             "ones whose picture does not match it (`timeline_ops.set_canvas`).",
             Field("ratio", "string", "The canvas ratio.", required=True, enum=tuple(timeline.CANVASES)),
+        ),
+        _spec(
+            "set_loudness",
+            "Normalise the export's sound to an integrated loudness, or stop doing so. Saved in the project file "
+            "(`timeline_ops.set_loudness`).",
+            Field(
+                "target",
+                "number",
+                "Integrated loudness in LUFS (-14 is streaming, -16 podcasts, -23 broadcast); `null` removes it.",
+                required=True,
+                nullable=True,
+                minimum=timeline_ops.LOUDNESS_RANGE[0],
+                maximum=timeline_ops.LOUDNESS_RANGE[1],
+            ),
         ),
         _spec(
             "stack_layout",
@@ -834,6 +850,12 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "audio_tracks",
         "the asset has fewer audio streams: see its audio_tracks in list_assets",
     ),
+    "duck_not_applicable": (
+        "plan.clip.field_not_applicable",
+        "duck",
+        "only media clips have sound to duck: a title is silent",
+    ),
+    "loudness_range": ("ops.field.range", "target", "a loudness target from -40 to -5 LUFS, or null to remove it"),
     "fade_too_long": ("ops.clip.fade_too_long", "fade_in", "keep fade_in + fade_out within the clip's length"),
     "not_text_clip": ("ops.clip.not_text", "clip", "only clips created by add_text_clip have text properties"),
     "last_video_track": ("ops.track.last_video", "track", "a project keeps at least one video track"),
@@ -1334,6 +1356,15 @@ def _op_set_canvas(run: _Run, project: Project, op: _Op) -> tuple[Project, str, 
     return new, f"set canvas {op.raw['ratio']}", {"canvas": op.raw["ratio"]}
 
 
+def _op_set_loudness(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    target = op.raw["target"]
+    try:
+        new = timeline_ops.set_loudness(project, target)
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, "removed the loudness target" if target is None else f"set loudness {target:g} LUFS", {}
+
+
 def _region(op: _Op, name: str) -> dict[str, float]:
     raw = op.raw.get(name)
     if raw is None:
@@ -1478,6 +1509,7 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "cut_words": _op_cut_words,
     "cut_silences": _op_cut_silences,
     "set_canvas": _op_set_canvas,
+    "set_loudness": _op_set_loudness,
     "stack_layout": _op_stack_layout,
     "add_chapter": _op_add_chapter,
     "set_chapter": _op_set_chapter,

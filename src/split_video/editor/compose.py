@@ -81,6 +81,7 @@ class ClipOut(BaseModel):
     fade_out: float = 0.0  # seconds they ramp down to its end
     denoise: float = 0.0  # noise reduction strength 0..1 (0 = off)
     audio_tracks: list[int] = []  # 1-based audio stream numbers of the source the clip plays; [] = all of them
+    duck: float = 0.0  # dB the clip's sound is lowered by while the main track is loud (speech); 0 = off
     x: float
     y: float
     scale: float
@@ -177,6 +178,7 @@ class ProjectOut(BaseModel):
     revision: int = 0
     duration: float
     canvas: CanvasOut
+    loudness: float | None = None  # LUFS the export is normalised to; null = levels as mixed
     chapters: list[ChapterOut] = []  # in order of time in the finished video; removed ones last
     redactions: list[RedactionOut] = []  # hidden in every render and preview (docs/redactions.md)
     history: HistoryOut | None = None  # undo and redo (docs/revisions.md); null where it does not apply
@@ -269,6 +271,7 @@ class PropertiesRequest(BaseModel):
     # Audio streams of the source to play, mixed (1-based, see the asset's `audio_tracks`); `null` = all of them. Absent =
     # unchanged.
     audio_tracks: list[int] | None = None
+    duck: float | None = None  # dB, 0..18; 0 turns ducking off
     # The part of the source frame to show; `null` removes the crop. Absent = unchanged.
     crop: CropBox | None = None
     fit: str | None = None  # letterbox, crop or default (the export's fit)
@@ -427,6 +430,9 @@ class RenderStatusOut(BaseModel):
     # Caption report once finished (null when no captions were asked for): style, clips_with_transcript,
     # clips_without (clip ids), words, lines, events.
     captions: dict[str, Any] | None = None
+    # Loudness report of a finished render with a loudness target: `{target, measured, true_peak}` in LUFS / dBTP
+    # (measured is the mix before normalising; null when it was silent).
+    loudness: dict[str, Any] | None = None
     # Warnings of a finished render (absent when none): `{code, message, ...}`, e.g. `preset.over_length`.
     warnings: list[dict[str, Any]] | None = None
 
@@ -921,6 +927,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             height=summary.get("height"),
             fps=summary.get("fps"),
             captions=summary.get("captions"),
+            loudness=summary.get("loudness"),
             warnings=summary.get("warnings"),
             error="cancelled" if job.state == "cancelled" else job.error,
         )

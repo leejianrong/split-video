@@ -4423,6 +4423,17 @@
               }
             ]
           },
+          "loudness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loudness"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4582,6 +4593,17 @@
               }
             ],
             "title": "Denoise"
+          },
+          "duck": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duck"
           },
           "fade_in": {
             "anyOf": [
@@ -5807,6 +5829,18 @@
               }
             ],
             "title": "Height"
+          },
+          "loudness": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loudness"
           },
           "name": {
             "anyOf": [
@@ -8397,6 +8431,11 @@
           "denoise": {
             "default": 0.0,
             "title": "Denoise",
+            "type": "number"
+          },
+          "duck": {
+            "default": 0.0,
+            "title": "Duck",
             "type": "number"
           },
           "duration": {

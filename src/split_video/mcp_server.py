@@ -1569,7 +1569,7 @@ def create_server(
         `{"schema_version": 1, "project": "<name>", "ops": [{"op": "add_clip", "id": "c1", "asset": "a_...", "in": 0,
         "out": 10}, {"op": "set_transition", "clip": "c1", "transition": "crossfade", "duration": 1}, ...]}`; the ops
         are add_clip, trim_clip, split_clip (cut at a timeline time), move_clip, remove_clip, set_transition, set_clip_properties (incl. `crop`), add_text_clip,
-        set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), add_chapter, set_chapter, remove_chapter, set_canvas (the output ratio), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
+        set_text_properties, add_track, remove_track, move_track, place_clip, cut_words (delete spoken words by transcript span), cut_silences (remove silences inside the clips), add_chapter, set_chapter, remove_chapter, set_canvas (the output ratio), set_loudness (normalise the export to a LUFS target), stack_layout (a stacked 9:16 short from two regions), set_track_flags (lock, hide or mute a
         track); call get_edit_ops_schema for every field
         (strict: unknown ops and fields are errors). Clips and tracks are addressed by id (show_timeline lists them);
         give a creating op (add_clip, add_text_clip, add_track) an `id` and later ops in the batch can use it. Indexes
@@ -1870,6 +1870,7 @@ def create_server(
         fade_in: float | None = None,
         fade_out: float | None = None,
         denoise: float | None = None,
+        duck: float | None = None,
         audio_tracks: list[int] | None = None,
         all_audio_tracks: bool = False,
         base_revision: int | None = None,
@@ -1881,11 +1882,11 @@ def create_server(
         (-1..1), `contrast` and `saturation` (0..3, 1 = unchanged); `fit` (`letterbox`, `crop` to fill, or
         `default` for the export's fit); `fade_in` and `fade_out` (seconds, 0..10, together at most the clip's length:
         the picture ramps up from black and the sound from silence over `fade_in` at the clip's start, and down over
-        `fade_out` at its end; media clips only); `denoise` (0..1, 0 = off: noise reduction of the clip's sound, strength 0..1); `audio_tracks` (1-based audio stream numbers of the source, as listed by list_assets, to play mixed, e.g. [2] for the microphone of an OBS recording) or `all_audio_tracks` true to go back to every stream. Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
+        `fade_out` at its end; media clips only); `denoise` (0..1, 0 = off: noise reduction of the clip's sound, strength 0..1); `duck` (dB, 0..18, 0 = off: lowers this clip's sound by about that much while the main track's sound is loud, for music under speech; no effect on the main track); `audio_tracks` (1-based audio stream numbers of the source, as listed by list_assets, to play mixed, e.g. [2] for the microphone of an OBS recording) or `all_audio_tracks` true to go back to every stream. Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
         values = {
             "gain": gain, "muted": muted, "x": x, "y": y, "scale": scale, "opacity": opacity,
             "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-            "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise,
+            "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise, "duck": duck,
         }  # fmt: skip
         changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
         if audio_tracks is not None:

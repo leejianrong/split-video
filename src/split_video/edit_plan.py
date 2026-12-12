@@ -196,6 +196,15 @@ CLIP_FIELDS: tuple[Field, ...] = (
         **_range("denoise"),
     ),
     Field(
+        "duck",
+        "number",
+        "Ducking: dB the clip's sound is lowered by while the main track's sound is loud (speech), for music on an "
+        "overlay or audio track. 0 = off. Approximate: the depth follows how loud the speech is. Media clips only; "
+        "no effect on the main track.",
+        default=0.0,
+        **_range("duck"),
+    ),
+    Field(
         "audio_tracks",
         "array",
         "Which audio streams of the source the clip plays, mixed together: 1-based stream numbers, as listed in the "
@@ -1036,6 +1045,11 @@ def _compile_clip(
                 exc.reason, "plan.clip.audio_track_unknown"
             )
             report.error(path + "/audio_tracks", code, str(exc), "list the numbers of the asset's `audio_tracks`")
+    duck = float(spec.get("duck", 0.0))
+    if duck and is_text:
+        report.error(
+            path + "/duck", "plan.clip.field_not_applicable", "a title is silent: nothing to duck", "drop 'duck'"
+        )
     fade_in, fade_out = float(spec.get("fade_in", 0.0)), float(spec.get("fade_out", 0.0))
     if (fade_in or fade_out) and is_text:
         report.error(
@@ -1116,6 +1130,7 @@ def _compile_clip(
             fade_in=fade_in,
             denoise=denoise,
             audio_tracks=chosen_tracks,
+            duck=duck,
             fade_out=fade_out,
             x=float(spec.get("x", 0.5)),
             y=float(spec.get("y", 0.85 if is_text else 0.5)),

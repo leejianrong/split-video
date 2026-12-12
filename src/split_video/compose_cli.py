@@ -505,15 +505,18 @@ def set_cmd(
         help="Audio streams of the source to play, mixed: numbers from 1 as listed by `library`, e.g. 2 or 1,3; "
         "'all' for every stream.",
     ),
+    duck: float | None = typer.Option(
+        None, "--duck", help="dB to lower this clip's sound by while the main track speaks, 0..18 (0 = off)."
+    ),
     base_revision: int | None = _BaseRevision,
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
-    """Set a clip's volume, noise reduction, audio tracks, placement, colour adjustment, fades or canvas fit."""
+    """Set a clip's volume, noise reduction, audio tracks, ducking, placement, colour adjustment, fades or canvas fit."""
     values = {
         "gain": gain, "muted": mute, "x": x, "y": y, "scale": scale, "opacity": opacity,
         "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-        "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise,
+        "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise, "duck": duck,
     }  # fmt: skip
     changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
     if audio_tracks is not None:
@@ -560,6 +563,33 @@ def set_canvas_cmd(
     _show(store, media, name, project, as_json)
     if not as_json:
         console.print(f"Canvas {project.canvas_ratio} (export preset {project.canvas_preset}).")
+
+
+def set_loudness_cmd(
+    name: str = _Name,
+    target: str = typer.Option(
+        ..., "--target", help="Integrated loudness in LUFS, e.g. -16 (-14 streaming, -23 broadcast), or 'off'."
+    ),
+    base_revision: int | None = _BaseRevision,
+    root: Path = _Root,
+    as_json: bool = _Json,
+) -> None:
+    """Normalise the export's sound to a loudness (LUFS), or turn that off with 'off'. Saved in the project."""
+    root = root.resolve()
+    store = LocalProjectStore(root)
+    media = LocalMediaStore(root)
+    try:
+        value = None if target.lower() in ("off", "none", "null") else float(target)
+        project = timeline_service.set_loudness(store, name, value, media=media, base_revision=base_revision)
+    except ValueError:
+        raise _fail(TimelineError(f"the loudness target must be a number of LUFS or 'off', not {target!r}"), as_json)
+    except _EXPECTED_ERRORS as exc:
+        raise _fail(exc, as_json)
+    _show(store, media, name, project, as_json)
+    if not as_json:
+        console.print(
+            "Loudness not normalised." if project.loudness is None else f"Loudness {project.loudness:g} LUFS."
+        )
 
 
 def _step(step: Step, name: str, base_revision: int | None, root: Path, as_json: bool) -> None:
@@ -1149,6 +1179,7 @@ def register(app: typer.Typer) -> None:
         ("place", place_cmd),
         ("set", set_cmd),
         ("set-canvas", set_canvas_cmd),
+        ("set-loudness", set_loudness_cmd),
         ("chapters", chapters_cmd),
         ("undo", undo_cmd),
         ("redo", redo_cmd),

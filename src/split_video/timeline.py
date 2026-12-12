@@ -69,11 +69,16 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # knows version 6 ignores `redactions` and drops them when it saves, which UN-HIDES the content: do not open a project
 # with redactions in an older build.
 #
-# Version 8 (clean sound and audio tracks, SPL-162, SPL-163): a media clip's optional `denoise` (noise reduction
+# Version 8 (loudness and ducking, SPL-90): the project's optional `loudness` (the integrated loudness in LUFS the
+# export is normalised to), and a media clip's optional `duck` (dB the clip's sound is lowered by while the main
+# track speaks), each written only when set. Version 7 files have neither, so `_v7_to_v8` only stamps the version. A
+# build that only knows version 7 ignores both and drops them when it saves.
+#
+# Version 9 (clean sound and audio tracks, SPL-162, SPL-163): a media clip's optional `denoise` (noise reduction
 # strength, 0 to 1) and `audio_tracks` (the 1-based numbers of the source's audio streams the clip plays, mixed; absent
-# means all of them), each written only when set. Version 7 files have neither, so `_v7_to_v8` only stamps the
-# version. A build that only knows version 7 ignores both and drops them when it saves.
-FORMAT_VERSION = 8
+# means all of them), each written only when set. Version 8 files have neither, so `_v8_to_v9` only stamps the
+# version. A build that only knows version 8 ignores both and drops them when it saves.
+FORMAT_VERSION = 9
 
 # The output ratios the editor offers and the export preset each one is (`presets.py`).
 CANVASES: dict[str, str] = {"16:9": "youtube-1080p", "9:16": "vertical-1080", "1:1": "square-1080"}
@@ -112,6 +117,8 @@ class Clip:
     # makes the clip shorter than that is handled at render time (`fades`).
     fade_in: float = 0.0
     fade_out: float = 0.0
+    # Ducking (SPL-90): dB this clip's sound is lowered by while the main track's sound is loud (speech). 0 = off.
+    duck: float = 0.0
     # Noise reduction (SPL-162): strength 0 (off) to 1, applied to this clip's sound at render.
     denoise: float = 0.0
     # Which audio streams of the source the clip plays, mixed (SPL-163): 1-based numbers, () = all of them.
@@ -237,6 +244,8 @@ class Project:
     canvas: str | None = None
     chapters: tuple[Chapter, ...] = ()
     redactions: tuple[Redaction, ...] = ()
+    # The integrated loudness (LUFS) the render normalises the whole mix to; None leaves the levels as mixed.
+    loudness: float | None = None
 
     @property
     def canvas_ratio(self) -> str:
@@ -324,6 +333,7 @@ def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
         **({"canvas": project.canvas} if project.canvas else {}),
+        **({"loudness": project.loudness} if project.loudness is not None else {}),
         **(
             {"chapters": [{"id": c.id, "title": c.title, "asset": c.asset, "at": c.at} for c in project.chapters]}
             if project.chapters
@@ -353,6 +363,7 @@ def to_dict(project: Project) -> dict[str, Any]:
                         "transition_duration": c.transition_duration,
                         **({"fade_in": c.fade_in} if c.fade_in else {}),
                         **({"fade_out": c.fade_out} if c.fade_out else {}),
+                        **({"duck": c.duck} if c.duck else {}),
                         **({"denoise": c.denoise} if c.denoise else {}),
                         **({"audio_tracks": list(c.audio_tracks)} if c.audio_tracks else {}),
                         "x": c.x,
@@ -424,6 +435,7 @@ MIGRATIONS = {
     5: lambda data: dict(data),
     6: lambda data: dict(data),
     7: lambda data: dict(data),
+    8: lambda data: dict(data),
 }
 
 
@@ -460,6 +472,7 @@ def from_dict(data: dict[str, Any]) -> Project:
                 transition_duration=float(c.get("transition_duration", 0.0)),
                 fade_in=float(c.get("fade_in", 0.0)),
                 fade_out=float(c.get("fade_out", 0.0)),
+                duck=float(c.get("duck", 0.0)),
                 denoise=float(c.get("denoise", 0.0)),
                 audio_tracks=tuple(int(n) for n in c.get("audio_tracks", ())),
                 x=float(c.get("x", 0.5)),
@@ -500,8 +513,15 @@ def from_dict(data: dict[str, Any]) -> Project:
         Chapter(id=str(c["id"]), title=str(c["title"]), asset=str(c["asset"]), at=float(c["at"]))
         for c in data.get("chapters", [])
     )
+    loudness = data.get("loudness")
     redactions = tuple(_redaction_from_dict(r) for r in data.get("redactions", []))
-    return Project(tracks=tuple(tracks), canvas=canvas, chapters=chapters, redactions=redactions)
+    return Project(
+        tracks=tuple(tracks),
+        canvas=canvas,
+        chapters=chapters,
+        redactions=redactions,
+        loudness=None if loudness is None else float(loudness),
+    )
 
 
 class ProjectNotFoundError(TimelineError):

@@ -45,8 +45,9 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline.
    Joins are hard cuts by default; `transition` "crossfade" (with `transition_duration`) softens every one and `joins`
    `[{at, transition}]` changes single joins by the span index of the dry run (a crossfade makes the output shorter by its
-   length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip, `denoise` (0..1) cleans its sound of steady noise, and
-   `audio_tracks` picks which audio streams of a multi-track recording it plays (the numbers are in `list_assets`' `audio_tracks`; the default mixes all).
+   length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip, `denoise` (0..1) cleans its sound of steady noise,
+   `audio_tracks` picks which audio streams of a multi-track recording it plays (the numbers are in `list_assets`' `audio_tracks`; the default mixes all),
+   and `duck` (dB) lowers music under the main track's speech. `apply_ops` `set_loudness` normalises the export to a LUFS target (the render reports `loudness`).
 5. **Plan.** Write one edit plan and call `apply_plan()` with `dry_run` true, read `warnings` and the returned
    `timeline`, then call it again with `dry_run` false. The schema is `get_edit_plan_schema()`; unknown fields are errors.
 6. **Vertical.** For a short, make a timeline with the one clip, then `set_clip_crop()` with `aspect` "9:16" (it does the
