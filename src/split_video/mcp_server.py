@@ -62,6 +62,7 @@ from split_video import (
     timeline,
     timeline_service,
     transcribe,
+    transcript_digest,
     transcript_search,
 )
 from split_video import captions as captions_module
@@ -681,6 +682,35 @@ def create_server(
             cursor=cursor,
             granularity=granularity,
             max_chars=max_chars,
+        )
+
+    @server.tool(name="transcript_digest", annotations=_READ_ONLY)
+    async def digest_transcript(
+        asset: str,
+        start: float | None = None,
+        end: float | None = None,
+        chunk_seconds: float | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        text_chars: int | None = None,
+    ) -> dict[str, Any]:
+        """Skim the whole transcript of the library asset `asset` in a few calls: fixed time windows (`chunk_seconds`,
+        default 60, 10 to 3600), each with `start`, `end`, `words`, `words_per_minute`, `silence_share` (0..1) and
+        `activity` (mean screen activity 0..1; both null when never computed, see `signals` and `notices`), the first
+        `text_chars` characters said (default 160) and `key_terms`. A page holds at most `limit` chunks (default 60,
+        max 200, about 28 KB): a 2 hour recording is two pages. While `next_cursor` is not null call again with the
+        same arguments plus `cursor`. It does not judge or summarise: read a chunk you care about with
+        transcript_range(start, end). Without a transcript this is a tool error: run transcribe_asset."""
+        return await run(
+            transcript_digest.transcript_digest,
+            media,
+            asset,
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
         )
 
     @server.tool(name="transcript_search", annotations=_READ_ONLY)

@@ -16,7 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from split_video import assets, transcribe, transcript_search
+from split_video import assets, transcribe, transcript_digest, transcript_search
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
 from split_video.job_work import TRANSCRIBE_STEPS, transcribe_work
@@ -123,6 +123,39 @@ class TranscriptSearchOut(BaseModel):
     count: int
     hits: list[SearchHitOut]
     next_cursor: str | None
+
+
+class DigestChunkOut(BaseModel):
+    index: int  # position of the chunk in the whole recording, from 0
+    start: float
+    end: float
+    words: int
+    words_per_minute: int
+    silence_share: float | None  # 0..1; null without a silence scan
+    activity: float | None  # mean screen activity 0..1; null without scene analysis
+    text: str  # the first words said
+    key_terms: list[str]
+
+
+class DigestSignalsOut(BaseModel):
+    silence: bool
+    activity: bool
+
+
+class TranscriptDigestOut(BaseModel):
+    """One page of the transcript digest (`transcript_digest.transcript_digest`)."""
+
+    asset: str
+    duration: float
+    chunk_seconds: float
+    range: RangeBoundsOut
+    total_chunks: int
+    total_words: int
+    signals: DigestSignalsOut
+    count: int
+    chunks: list[DigestChunkOut]
+    next_cursor: str | None
+    notices: list[str]
 
 
 def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
@@ -236,5 +269,35 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             case_sensitive=case_sensitive,
         )
         return TranscriptSearchOut(**found)
+
+    @router.get("/assets/{asset_id}/transcript/digest", response_model=TranscriptDigestOut)
+    def digest_transcript(
+        asset_id: str,
+        start: float | None = None,
+        end: float | None = None,
+        chunk_seconds: float | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        text_chars: int | None = None,
+        ctx: RequestContext = ctx_dep,
+    ) -> TranscriptDigestOut:
+        """A bounded digest of the whole transcript: fixed windows (`chunk_seconds`, default 60, 10 to 3600) each
+        with `start`, `end`, `words`, `words_per_minute`, `silence_share` and `activity` (null when that signal was
+        never computed), the first `text_chars` characters said (default 160) and `key_terms`. At most `limit`
+        chunks per page (default 60, at most 200, and about 28 KB) and a `next_cursor` to pass back until it is null;
+        read a chunk in full with `GET /assets/{id}/transcript?start=&end=&limit=`. 404 without a transcript; 422 for
+        a bad span, chunk size, limit or cursor."""
+        found = read(
+            transcript_digest.transcript_digest,
+            asset_id,
+            ctx,
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
+        )
+        return TranscriptDigestOut(**found)
 
     return router
