@@ -76,7 +76,7 @@ def test_api_transcribe_job_then_get_transcript(workspace):
     job = _wait(client, client.post(f"{base}/transcribe").json()["job_id"])
     assert job["kind"] == "transcription" and job["state"] == "done"
     assert job["completed"] == job["total"] == 1000
-    assert job["result"]["made"] is True and job["result"]["words"] == 8 and job["result"]["model"] == "base.en"
+    assert job["result"]["made"] is True and job["result"]["words"] == 8 and job["result"]["model"] == "small.en"
 
     doc = client.get(f"{base}/transcript").json()
     assert doc["asset"] == asset.id and doc["version"] == 1 and doc["language"] == "en"
@@ -185,7 +185,7 @@ async def test_mcp_transcribe_asset_and_get_transcript(workspace, anyio_backend)
         assert talk["transcript"] is False
         assert (await client.call_tool("get_transcript", {"asset": talk["id"]})).is_error
         done = (await client.call_tool("transcribe_asset", {"asset": talk["id"]})).structured_content
-        assert done["made"] is True and done["words"] == 8 and done["model"] == "base.en"
+        assert done["made"] is True and done["words"] == 8 and done["model"] == "small.en"
         assert (await client.call_tool("transcribe_asset", {"asset": talk["id"]})).structured_content["made"] is False
         doc = (await client.call_tool("get_transcript", {"asset": talk["id"]})).structured_content
         assert doc["asset"] == talk["id"] and doc["segments"][0]["words"][0]["word"] == "w300"
@@ -230,7 +230,7 @@ def test_api_reuses_a_stored_transcript_without_the_extra(workspace, monkeypatch
     assert again.status_code == 200
     assert _wait(client, again.json()["job_id"])["result"]["made"] is False
     assert client.post(url, json={"force": True}).status_code == 501
-    assert client.post(url, json={"model": "small.en"}).status_code == 501
+    assert client.post(url, json={"model": "base.en"}).status_code == 501
 
 
 def test_cli_reuses_a_stored_transcript_without_the_extra(workspace, monkeypatch):

@@ -27,8 +27,11 @@ from split_video.timeline import TimelineError
 
 
 class TranscribeRequest(BaseModel):
-    model: str = transcribe.DEFAULT_MODEL  # a faster-whisper model name: base.en, small.en, base, small, ...
+    model: str | None = (
+        None  # a faster-whisper model name: small.en (default for a new transcript), base.en, base, small, ...
+    )
     language: str | None = None  # e.g. "en"; unset detects it (a `.en` model is English anyway)
+    vocabulary: list[str] | None = None  # names and terms in the speech, e.g. ["Kokoro"]; a hint to the model
     force: bool = False  # redo even if a current transcript made with this model exists
 
 
@@ -58,6 +61,7 @@ class TranscriptOut(BaseModel):
     model: str
     language: str
     language_probability: float
+    vocabulary: list[str] = []  # the hint it was made with; empty for one made without (or before hints existed)
     duration: float
     vad: bool
     segments: list[TranscriptSegmentOut]
@@ -148,14 +152,26 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             raise HTTPException(status_code=422, detail=f"{asset.path} has no audio track to transcribe")
         try:
             if not transcribe.reusable(
-                ctx.media, asset, model=request.model, language=request.language, force=request.force
+                ctx.media,
+                asset,
+                model=request.model,
+                language=request.language,
+                vocabulary=request.vocabulary,
+                force=request.force,
             ):
                 transcribe.require_available()
         except transcribe.TranscriptionUnavailableError as exc:
             raise api_error(501, exc) from None
         job_id = jobs.submit(
             TRANSCRIPTION,
-            transcribe_work(ctx.media, asset.id, model=request.model, language=request.language, force=request.force),
+            transcribe_work(
+                ctx.media,
+                asset.id,
+                model=request.model,
+                language=request.language,
+                vocabulary=request.vocabulary,
+                force=request.force,
+            ),
             label=asset.path,
             total=TRANSCRIBE_STEPS,
             owner=ctx.principal.id,

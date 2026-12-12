@@ -3455,7 +3455,11 @@ export type TranscribeRequest = {
     /**
      * Model
      */
-    model?: string;
+    model?: string | null;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string> | null;
 };
 
 /**
@@ -3506,6 +3510,10 @@ export type TranscriptOut = {
      * Version
      */
     version: number;
+    /**
+     * Vocabulary
+     */
+    vocabulary?: Array<string>;
 };
 
 /**
