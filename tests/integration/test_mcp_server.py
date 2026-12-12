@@ -69,6 +69,8 @@ async def test_exposes_the_documented_tools(root):
         "find_cleanup_candidates",
         "apply_cleanup",
         "get_highlight_reviews",
+        "get_publish_metadata",
+        "set_publish_metadata",
         "review_highlight",
         "make_short",
         "get_frame",

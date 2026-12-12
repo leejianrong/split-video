@@ -31,6 +31,7 @@ from split_video import (
     plan_cli,
     presets_cli,
     project_cli,
+    publish_metadata_cli,
     reframe_cli,
     scenes_cli,
     search_cli,
@@ -329,6 +330,7 @@ sections_cli.register(app)
 clips_cli.register(app)
 condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
+publish_metadata_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)
 cleanup_cli.register(app)
