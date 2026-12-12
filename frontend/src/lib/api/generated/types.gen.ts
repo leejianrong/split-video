@@ -601,6 +601,16 @@ export type ChapterProblemOut = {
 };
 
 /**
+ * ChaptersRefOut
+ */
+export type ChaptersRefOut = {
+    /**
+     * Timeline
+     */
+    timeline: string;
+};
+
+/**
  * ClassificationRegionOut
  */
 export type ClassificationRegionOut = {
@@ -2833,6 +2843,67 @@ export type ProxyStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * PublishMetadataFieldsOut
+ */
+export type PublishMetadataFieldsOut = {
+    chapters: ChaptersRefOut | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * PublishMetadataIn
+ *
+ * The fields to change; a field left out is kept.
+ */
+export type PublishMetadataIn = {
+    chapters?: ChaptersRefOut | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Tags
+     */
+    tags?: Array<string> | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
+ * PublishMetadataOut
+ *
+ * `publish_metadata.load` (version 1); documented in docs/publish-metadata.md.
+ */
+export type PublishMetadataOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    metadata: PublishMetadataFieldsOut;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -5909,6 +5980,102 @@ export type MakeProxyApiV1AssetsAssetIdProxyPostResponses = {
 };
 
 export type MakeProxyApiV1AssetsAssetIdProxyPostResponse = MakeProxyApiV1AssetsAssetIdProxyPostResponses[keyof MakeProxyApiV1AssetsAssetIdProxyPostResponses];
+
+export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/publish-metadata';
+};
+
+export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetError = GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetErrors[keyof GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetErrors];
+
+export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublishMetadataOut;
+};
+
+export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetResponse = GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetResponses[keyof GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetResponses];
+
+export type PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutData = {
+    body: PublishMetadataIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/publish-metadata';
+};
+
+export type PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutError = PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutErrors[keyof PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutErrors];
+
+export type PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublishMetadataOut;
+};
+
+export type PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutResponse = PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutResponses[keyof PutPublishMetadataApiV1AssetsAssetIdPublishMetadataPutResponses];
 
 export type ReframeAssetApiV1AssetsAssetIdReframeGetData = {
     body?: never;

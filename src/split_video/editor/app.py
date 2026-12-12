@@ -61,6 +61,7 @@ from split_video.editor.presets import make_router as make_presets_router
 from split_video.editor.preview import make_router as make_preview_router
 from split_video.editor.preview_range import make_router as make_preview_range_router
 from split_video.editor.proxies import make_router as make_proxies_router
+from split_video.editor.publish_metadata import make_router as make_publish_metadata_router
 from split_video.editor.reframe import make_router as make_reframe_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
 from split_video.editor.scenes import make_router as make_scenes_router
@@ -560,6 +561,7 @@ def create_app(
     app.include_router(make_highlights_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_publish_metadata_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)

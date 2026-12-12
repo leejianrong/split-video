@@ -57,6 +57,7 @@ from split_video import (
     preview,
     project,
     proxy,
+    publish_metadata,
     reframe,
     render_queue,
     scenes,
@@ -1279,6 +1280,42 @@ def create_server(
         suggestion without an entry is not reviewed yet. `revision` is what review_highlight's `base_revision` takes.
         A tool error for an unknown asset."""
         return await run(highlight_review.load, media, asset)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_publish_metadata(asset: str) -> dict[str, Any]:
+        """The title, description, tags and optional chapters reference the library asset `asset` will be published
+        with, stored in a sidecar beside the video: `{version, revision, asset, metadata {title, description, tags,
+        chapters}}` (empty fields and revision 0 when nothing was saved). `chapters` is null or `{"timeline": name}`,
+        the timeline project whose chapters go with it. `revision` is what set_publish_metadata's `base_revision` takes.
+        Nothing is sent to any platform. A tool error for an unknown asset."""
+        return await run(publish_metadata.load, media, asset)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def set_publish_metadata(
+        asset: str,
+        title: str | None = None,
+        description: str | None = None,
+        tags: list[str] | None = None,
+        chapters: dict[str, str] | None = None,
+        clear_chapters: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Write publish metadata for `asset`: only the fields you give change, the others are kept. `title` (at most
+        100 characters), `description` (5000), `tags` (30, 50 characters each, 500 in all; duplicates dropped),
+        `chapters` `{"timeline": name}` to publish that timeline's chapters with it, or `clear_chapters` true to remove
+        the reference. Draft them from transcript_digest / transcript_range first. `base_revision` is the document's
+        revision from get_publish_metadata (stale: revision_conflict). Returns the new document. Nothing is sent to
+        any platform."""
+        changes: dict[str, Any] = {
+            k: v for k, v in (("title", title), ("description", description), ("tags", tags)) if v is not None
+        }
+        if chapters is not None and clear_chapters:
+            raise ToolError("give chapters or clear_chapters, not both")
+        if chapters is not None:
+            changes["chapters"] = chapters
+        elif clear_chapters:
+            changes["chapters"] = None
+        return await run(publish_metadata.set_metadata, media, asset, changes, base_revision=base_revision)
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def review_highlight(
