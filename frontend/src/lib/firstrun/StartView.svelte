@@ -141,8 +141,9 @@
             </p>
             <div class="actions">
               <Button onclick={() => assets.retry(upload.id)}>Retry</Button>
-              <Button variant="ghost" onclick={() => assets.cancelUpload(upload.id)}>Dismiss</Button
-              >
+              <Button variant="ghost" onclick={() => assets.cancelUpload(upload.id)}>
+                Dismiss
+              </Button>
             </div>
           {:else}
             <p class="muted" data-testid="importing">
@@ -170,19 +171,22 @@
               variant="primary"
               size="lg"
               data-testid="choose-file"
-              onclick={() => input?.click()}>Choose file</Button
+              onclick={() => input?.click()}
             >
-            <Button size="lg" data-testid="choose-folder" onclick={() => (pickOpen = true)}
-              >From the recordings folder</Button
-            >
+              Choose file
+            </Button>
+            <Button size="lg" data-testid="choose-folder" onclick={() => (pickOpen = true)}>
+              From the recordings folder
+            </Button>
             {#if session?.file_open && session.path}
               <Button
                 size="lg"
                 data-testid="open-session"
                 disabled={adding !== null}
                 onclick={() => useExisting(session?.path ?? '')}
-                >Use {session.filename ?? session.path}</Button
               >
+                Use {session.filename ?? session.path}
+              </Button>
             {/if}
           </div>
           {#if addError}<p class="error" role="alert">{addError}</p>{/if}
@@ -199,9 +203,9 @@
         />
       </div>
       <p class="muted safe"><Icon name="check" size={14} /> Everything stays on this computer.</p>
-      <a class="plain" href={hrefTo({ view: 'library', dir: '' })} data-testid="open-library"
-        >Browse the library instead</a
-      >
+      <a class="plain" href={hrefTo({ view: 'library', dir: '' })} data-testid="open-library">
+        Browse the library instead
+      </a>
     </section>
 
     <section class="col" aria-labelledby="step2">
@@ -274,9 +278,9 @@
                     {#if step.error?.fix}Fix: {step.error.fix}{/if}
                     {#if step.optional}You can carry on without it.{/if}
                   </span>
-                  <span
-                    ><Button size="sm" onclick={() => firstRun.retry(step.id)}>Retry</Button></span
-                  >
+                  <span>
+                    <Button size="sm" onclick={() => firstRun.retry(step.id)}>Retry</Button>
+                  </span>
                 {/if}
               </span>
             </li>
@@ -290,15 +294,19 @@
           size="lg"
           data-testid="open-editor"
           disabled={!asset || !firstRun.canOpen}
-          onclick={() => openEditor(false)}>Open the editor</Button
+          onclick={() => openEditor(false)}
         >
+          Open the editor
+        </Button>
         <Button
           variant="ghost"
           size="lg"
           data-testid="skip"
           disabled={!asset}
-          onclick={() => openEditor(true)}>Skip, I'll choose later</Button
+          onclick={() => openEditor(true)}
         >
+          Skip, I'll choose later
+        </Button>
       </div>
     </section>
   </div>

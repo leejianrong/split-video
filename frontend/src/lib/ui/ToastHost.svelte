@@ -42,16 +42,20 @@
           onclick={() => {
             action.onclick();
             toasts.dismiss(toast.id);
-          }}>{action.label}</Button
+          }}
         >
+          {action.label}
+        </Button>
       {/if}
       <Button
         iconOnly
         size="sm"
         variant="ghost"
         aria-label="Dismiss notification"
-        onclick={() => toasts.dismiss(toast.id)}><Icon name="close" size={16} /></Button
+        onclick={() => toasts.dismiss(toast.id)}
       >
+        <Icon name="close" size={16} />
+      </Button>
     </div>
   {/each}
 </div>
