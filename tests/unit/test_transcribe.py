@@ -184,15 +184,26 @@ def test_transcribe_stores_the_documented_format(store):
     assert result == {
         "version": 1,
         "asset": asset.id,
-        "model": "base.en",
+        "model": "small.en",
         "language": "en",
         "duration": 14.0,
         "segments": 4,
         "words": 12,
+        "vocabulary": [],
         "made": True,
     }
     doc = transcribe.load(media, asset.id)
-    assert list(doc) == ["version", "asset", "model", "language", "language_probability", "duration", "vad", "segments"]
+    assert list(doc) == [
+        "version",
+        "asset",
+        "model",
+        "language",
+        "language_probability",
+        "duration",
+        "vad",
+        "vocabulary",
+        "segments",
+    ]
     assert doc["version"] == 1 and doc["asset"] == asset.id and doc["vad"] is True
     first = doc["segments"][0]
     assert set(first) == {"start", "end", "text", "words"}
@@ -218,11 +229,11 @@ def test_a_current_transcript_is_not_redone_unless_forced_or_different(store):
     assert transcribe.transcribe(media, asset.id, language="en", model_factory=factory)["made"] is False
     assert len(models) == 1  # the model was not even loaded
     assert transcribe.transcribe(media, asset.id, force=True, model_factory=factory)["made"] is True
-    assert transcribe.transcribe(media, asset.id, model="small.en", model_factory=factory)["model"] == "small.en"
-    # A different model (the stored one is small.en now) or a different language is a new transcript.
-    assert transcribe.transcribe(media, asset.id, model="small.en", model_factory=factory)["made"] is False
-    assert transcribe.transcribe(media, asset.id, model="small.en", language="fr", model_factory=factory)["made"]
-    assert [m for m, _ in models] == ["base.en", "base.en", "small.en", "small.en"]
+    assert transcribe.transcribe(media, asset.id, model="base.en", model_factory=factory)["model"] == "base.en"
+    # A different model (the stored one is base.en now) or a different language is a new transcript.
+    assert transcribe.transcribe(media, asset.id, model="base.en", model_factory=factory)["made"] is False
+    assert transcribe.transcribe(media, asset.id, model="base.en", language="fr", model_factory=factory)["made"]
+    assert [m for m, _ in models] == ["small.en", "small.en", "base.en", "base.en"]
 
 
 def test_the_model_goes_in_the_stores_models_dir_not_the_home_cache(store):
@@ -303,10 +314,10 @@ def test_a_current_stored_transcript_is_returned_without_the_extra(store, monkey
     again = transcribe.transcribe(media, asset.id)  # the default path: no model_factory, extra unavailable
     assert again["made"] is False and again["words"] == 12 and again["asset"] == asset.id
     # Anything that needs a model still raises: force, another model, another language.
-    for kwargs in ({"force": True}, {"model": "small.en"}, {"language": "fr"}):
+    for kwargs in ({"force": True}, {"model": "base.en"}, {"language": "fr"}):
         with pytest.raises(transcribe.TranscriptionUnavailableError):
             transcribe.transcribe(media, asset.id, **kwargs)
-    assert transcribe.info(media, asset)["model"] == "base.en"  # the stored one is untouched
+    assert transcribe.info(media, asset)["model"] == "small.en"  # the stored one is untouched
 
 
 def test_a_stale_transcript_without_the_extra_still_raises(store, tmp_path, monkeypatch):
@@ -440,3 +451,75 @@ def test_cancel_is_seen_while_the_model_loads(store):
     with pytest.raises(JobCancelledError):
         transcribe.transcribe(media, asset.id, model_factory=slow_factory, cancel=cancel)
     assert time.monotonic() - started < 1.5
+
+
+# --- the vocabulary hint ------------------------------------------------------------------------
+
+
+def test_clean_vocabulary_trims_splits_and_drops_repeats():
+    assert transcribe.clean_vocabulary(["Kokoro, OpenRouter", " kokoro ", "", "Open  Router"]) == [
+        "Kokoro",
+        "OpenRouter",
+        "Open Router",
+    ]
+    assert transcribe.clean_vocabulary(None) == []
+    assert len(transcribe.clean_vocabulary([f"term{i}" for i in range(500)])) == transcribe.MAX_VOCABULARY_TERMS
+
+
+def test_vocabulary_from_text_finds_names_not_sentence_words():
+    text = "Kokoro speaks. Use `OpenRouter` with FastAPI. Kokoro again, via Open Router Labs. Then `ls -la`."
+    terms = transcribe.vocabulary_from_text(text)
+    assert terms[0] == "Kokoro"  # most frequent first
+    assert {"OpenRouter", "FastAPI"} <= set(terms)
+    assert "ls -la" not in terms
+
+
+def test_the_vocabulary_reaches_every_call_and_is_stored(store):
+    media, asset, _ = store
+    model = FakeModel()
+    done = transcribe.transcribe(
+        media, asset.id, vocabulary=["Kokoro", " openrouter ", "kokoro"], model_factory=lambda n, d: model
+    )
+    assert done["vocabulary"] == ["Kokoro", "openrouter"]
+    assert model.calls and all(call["initial_prompt"] == "Glossary: Kokoro, openrouter." for call in model.calls)
+    assert transcribe.load(media, asset.id)["vocabulary"] == ["Kokoro", "openrouter"]
+
+
+def test_no_vocabulary_sends_no_hotwords(store):
+    media, asset, _ = store
+    model = FakeModel()
+    done = transcribe.transcribe(media, asset.id, model_factory=lambda n, d: model)
+    assert done["vocabulary"] == [] and all("initial_prompt" not in call for call in model.calls)
+
+
+def test_a_different_vocabulary_redoes_the_transcript_but_none_reuses_it(store):
+    media, asset, _ = store
+    loads = []
+
+    def factory(name, directory):
+        loads.append(name)
+        return FakeModel()
+
+    transcribe.transcribe(media, asset.id, vocabulary=["Kokoro"], model_factory=factory)
+    assert transcribe.transcribe(media, asset.id, model_factory=factory)["made"] is False  # none asked: reuse
+    assert transcribe.transcribe(media, asset.id, vocabulary=["kokoro"], model_factory=factory)["made"] is False
+    assert transcribe.transcribe(media, asset.id, vocabulary=["OpenRouter"], model_factory=factory)["made"] is True
+    assert len(loads) == 2
+
+
+def test_an_older_model_stays_current_when_no_model_is_named(store):
+    media, asset, _ = store
+    transcribe.transcribe(media, asset.id, model="base.en", model_factory=lambda n, d: FakeModel())
+    again = transcribe.transcribe(media, asset.id, model_factory=lambda n, d: pytest.fail("reloaded"))
+    assert again["made"] is False and again["model"] == "base.en"
+
+
+def test_a_vocabulary_uses_short_windows_so_every_call_sees_the_prompt(store, monkeypatch):
+    media, asset, _ = store
+    monkeypatch.setattr(transcribe, "WINDOW_SECONDS", 1000.0)
+    monkeypatch.setattr(transcribe, "VOCAB_WINDOW_SECONDS", 5.0)
+    monkeypatch.setattr(transcribe, "VOCAB_SEARCH_SECONDS", 2.0)
+    plain, hinted = FakeModel(), FakeModel()
+    transcribe.transcribe(media, asset.id, model_factory=lambda n, d: plain)
+    transcribe.transcribe(media, asset.id, vocabulary=["Kokoro"], model_factory=lambda n, d: hinted)
+    assert len(plain.calls) == 1 and len(hinted.calls) > 1

@@ -202,6 +202,65 @@ is the usual **409** / exit code **3** / `revision_conflict` tool error with `cu
 Warnings (never block): `plan.track.empty`, `plan.clip.source_mismatch`, `plan.clip.transition_duration_ignored`
 (a duration on a cut), `plan.project.replaces_existing` (what the replace overwrites).
 
+## A condensed plan to a target length
+
+To cut a long recording down to, say, 15 minutes, you choose the spans to keep (highlight candidates, or any
+`{start, end}` seconds) and the engine builds the plan and tells you what it did before anything is written.
+Picking the spans is not its job.
+
+| Surface | Call |
+| --- | --- |
+| HTTP | `POST /api/v1/assets/{id}/condensed-plan`, JSON body (below), optional `If-Match` for a replace |
+| CLI | `split-video condense TARGET --keep 2:00-5:30 --keep 40:00-44:10 --target-length 15:00 --project reel [--apply] [--json]` (`--keep-file spans.json` takes a `highlights --json` result as it is) |
+| MCP | `condensed_plan(asset, keep, target_seconds, project, ...)` |
+| Python | `condensed_plan.build_condensed_plan(media, store, asset_id, keep, target_seconds, project, ...)` |
+
+Body fields: `project`, `keep` (`[{start, end}]`), `target_seconds`, and optionally `dead_mode` (`cut`, the default,
+or `keep`), `dead_stretches` (`[{start, end}]` to use instead of the lookup), `dead_preset`, `order` (`source`,
+default, or `given`), `tolerance_seconds` (default 5% of the target), `mode`, `base_revision`,
+`replace_unconditionally` and `apply`. CLI flags are `--dead cut|keep`, `--dead-file`, `--dead-preset`, `--order`,
+`--tolerance`, `--mode`, `--base-revision`, `--replace-unconditionally`, `--apply`.
+
+**It is a dry run unless `apply` is true.** The dry run writes nothing but checks the plan the way `apply_plan` does
+(so `mode: create` on a project that exists is `plan.invalid` already here). With `apply` the same plan is applied
+atomically and `applied` holds `apply_plan`'s result; the timeline renders like any other.
+
+How the spans become clips, in order:
+
+1. Each span is clipped to the asset; one wholly outside is dropped (`outside_asset`).
+2. `order: source` sorts the spans and merges overlapping or touching ones. `order: given` keeps your order and
+   merges nothing (an overlap is a warning, since that part would play twice).
+3. Dead stretches are looked up with [`find_dead_stretches`](analysis.md) (or taken from `dead_stretches`) and, in
+   `cut` mode, removed from inside the kept spans, which splits a span in two when the stretch is in its middle.
+   Without a transcript or scene data the lookup is skipped with a `condensed.dead_unavailable` warning. In `keep`
+   mode they stay in and are only reported (`left_in_seconds`).
+4. A piece shorter than 0.1 s (the shortest clip) is dropped as `too_short` and listed in `dropped`.
+5. Nothing left is the error `plan.empty` (HTTP 422, CLI exit 1).
+
+```json
+{
+  "version": 1, "asset": "a_...", "project": "reel", "dry_run": true, "order": "source",
+  "target": {"seconds": 900, "tolerance": 45, "status": "over_target", "difference": 63.5},
+  "totals": {"asset": 3600, "kept": 963.5, "cut": 2636.5, "cut_dead": 40, "sped_up": 0, "output": 963.5},
+  "spans": [{"index": 0, "source_start": 120, "source_end": 300, "duration": 180,
+             "output_start": 0, "output_end": 180, "from": [2, 0]}],
+  "dropped": [{"from": [3], "start": 10, "end": 10.05, "duration": 0.05, "reason": "too_short"}],
+  "dead_stretches": {"mode": "cut", "source": "found", "spans": [], "cut_seconds": 40, "left_in_seconds": 0},
+  "warnings": [{"code": "condensed.over_target", "message": "...", "hint": "..."}],
+  "plan": {"schema_version": 1, "project": "reel", "mode": "create", "tracks": []},
+  "plan_check": {"clips": 5, "duration": 963.5, "revision": 1, "action": "created", "plan_hash": "...", "warnings": []},
+  "applied": null
+}
+```
+
+`target.difference` is output minus target and `status` is `on_target` within the tolerance, else `over_target` or
+`under_target`; **over or under is a warning, never an error**. `totals.cut` is everything of the recording that is
+not in the output; `cut_dead` is the part of that removed from inside kept spans as dead stretches. `from` lists the
+indexes into `keep` each span came from. `sped_up` is always 0: clip speed is not in the engine yet (SPL-121), so
+dead stretches can only be cut or left in for now, and the field is there so the shape does not change when speed
+arrives. Warning codes: `condensed.over_target`, `condensed.under_target`, `condensed.span_clipped`,
+`condensed.span_dropped`, `condensed.overlap`, `condensed.dead_unavailable`, plus the plan's own.
+
 ## Rendering is not part of the plan
 
 A plan says *what to cut*: which clips, in which order, with which crop. *How to export it* (the size, frame rate and

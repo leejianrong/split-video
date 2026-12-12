@@ -52,8 +52,8 @@
             <span class="reframe" data-testid="reframe-count">
               {project.needsReframe.length === 1
                 ? '1 clip is'
-                : `${project.needsReframe.length} clips are`} not this shape</span
-            >{/if}
+                : `${project.needsReframe.length} clips are`} not this shape
+            </span>{/if}
         </dd>
       </dl>
       <Button variant="secondary" onclick={() => (ui.exportOpen = true)}>Export</Button>

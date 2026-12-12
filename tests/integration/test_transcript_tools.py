@@ -236,3 +236,44 @@ async def test_mcp_over_a_real_stdio_subprocess(workspace, anyio_backend):
         ).structured_content
         assert hit["total_matches"] == 1 and hit["hits"][0]["time"] > 0
         assert transcript_search.MAX_SEARCH_LIMIT == 200
+
+
+def test_digest_is_the_same_json_on_http_and_cli(workspace):
+    root, asset, bare = workspace
+    client = TestClient(create_app(root, DEFAULTS))
+    url = f"/api/v1/assets/{asset}/transcript/digest"
+    page = client.get(url, params={"chunk_seconds": 30, "limit": 4}).json()
+    assert page["count"] == 4 and page["next_cursor"] and page["signals"] == {"silence": False, "activity": False}
+    assert page["chunks"][0].keys() >= {"index", "start", "end", "words", "silence_share", "activity", "text"}
+    shown = ["--chunk-seconds", "30", "--limit", "4"]
+    assert json.loads(_cli(root, "transcript-digest", "talk.wav", *shown, "--json").stdout) == page
+    second = client.get(url, params={"chunk_seconds": 30, "limit": 4, "cursor": page["next_cursor"]}).json()
+    cursor = ["--cursor", page["next_cursor"]]
+    assert json.loads(_cli(root, "transcript-digest", asset, *shown, *cursor, "--json").stdout) == second
+    assert second["chunks"][0]["index"] == 4
+    plain = _cli(root, "transcript-digest", asset, "--limit", "2")
+    assert plain.exit_code == 0 and "wpm" in plain.output and "More: add --cursor" in plain.output
+    for params in ({"limit": 0}, {"chunk_seconds": 1}, {"cursor": "nope"}, {"start": 5, "end": 2}):
+        assert client.get(url, params=params).status_code == 422, params
+    assert client.get(f"/api/v1/assets/{bare}/transcript/digest").status_code == 404
+    for args in (["--limit", "0"], ["--chunk-seconds", "1"], ["--cursor", "junk"]):
+        assert _cli(root, "transcript-digest", asset, *args).exit_code == 1, args
+    assert _cli(root, "transcript-digest", bare).exit_code == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_mcp_digest_matches_http(workspace, anyio_backend):
+    root, asset, bare = workspace
+    client = TestClient(create_app(root, DEFAULTS))
+    url = f"/api/v1/assets/{asset}/transcript/digest"
+    async with Client(create_server(root)) as mcp:
+        args = {"asset": asset, "chunk_seconds": 30, "limit": 5, "text_chars": 40}
+        got = (await mcp.call_tool("transcript_digest", args)).structured_content
+        want = client.get(url, params={"chunk_seconds": 30, "limit": 5, "text_chars": 40}).json()
+        assert got == want and got["next_cursor"]
+        after = (await mcp.call_tool("transcript_digest", {**args, "cursor": got["next_cursor"]})).structured_content
+        assert after["chunks"][0]["index"] == 5
+        assert (await mcp.call_tool("transcript_digest", {"asset": asset, "limit": 0})).is_error
+        missing = await mcp.call_tool("transcript_digest", {"asset": bare})
+        assert missing.is_error and "transcribe_asset" in missing.content[0].text

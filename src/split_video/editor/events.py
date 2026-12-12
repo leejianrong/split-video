@@ -311,7 +311,7 @@ class EventBus:
             while True:
                 try:
                     item = await asyncio.wait_for(client.queue.get(), self.config.keepalive_interval)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
                     continue
                 if item is _CLOSE:
