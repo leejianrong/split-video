@@ -55,6 +55,39 @@ Over HTTP the same pages come from `GET /api/v1/assets/{id}/transcript?limit=&cu
 MCP has `transcript_range` and `transcript_search`. All three return the same JSON.
 A page holds at most 500 items (searches 200); a segment overlapping the start of
 the range is included whole. Searching three hours of speech takes milliseconds.
+### Skim a whole transcript (`transcript-digest`)
+
+An hour of speech is about 10 000 words, too much to read to find where to look. `transcript-digest` cuts the recording
+into fixed windows (`--chunk-seconds`, default 60, 10 to 3600) and returns one small entry per window, so a 2 hour
+recording is two pages (a 120 s window makes it one). It reads only stored signals, and it does not summarise or pick
+highlights: you decide, then read the chunk you care about.
+
+```bash
+split-video transcript-digest <target> [--start 0 --end 3600] [--chunk-seconds 60] [--limit 60] [--text-chars 160] [--cursor ...] [--json]
+split-video transcript <target> --start 1380 --end 1440      # read the chunk you picked
+```
+
+Over HTTP: `GET /api/v1/assets/{id}/transcript/digest?start=&end=&chunk_seconds=&limit=&cursor=&text_chars=`; MCP has
+`transcript_digest`. All three return the same JSON:
+
+```json
+{"asset": "a_...", "duration": 7200.0, "chunk_seconds": 60.0, "range": {"start": 0.0, "end": null},
+ "total_chunks": 120, "total_words": 18000, "signals": {"silence": true, "activity": false},
+ "count": 60, "next_cursor": "...", "notices": ["activity is null: ..."],
+ "chunks": [{"index": 23, "start": 1380.0, "end": 1440.0, "words": 171, "words_per_minute": 171,
+             "silence_share": 0.03, "activity": null, "text": "so the build fails when...",
+             "key_terms": ["build", "cache", "docker"]}]}
+```
+
+Chunks lie on a fixed grid (chunk `k` covers `[k * chunk_seconds, (k + 1) * chunk_seconds)`) and a word belongs to the
+chunk it starts in, so the `words` add up to `total_words`. `silence_share` is the fraction of the chunk inside a stored
+silence of 0.5 s or more and `activity` the mean screen activity (0 to 1); each is `null` when its signal was never
+computed (`signals` and `notices` say how to make it), and the digest still works. `text` is the first `--text-chars`
+characters (default 160, at most 500) and `key_terms` the most frequent words of 3 letters or more that are not
+stopwords. A page holds at most `limit` chunks (default 60, at most 200) and about 28 KB, always at least one chunk;
+pass `next_cursor` back with the same arguments until it is null. A cursor is tied to the chunk size, so changing
+`chunk_seconds` mid-way is `request.invalid`. Without a transcript it is a 404 / tool error naming how to make one.
+
 Speaker labels and translation are not included. The numbers behind the
 defaults are in [`docs/decisions/transcription.md`](decisions/transcription.md).
 

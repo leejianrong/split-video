@@ -17,7 +17,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from split_video import assets, cli_errors, transcribe, transcript_search
+from split_video import assets, cli_errors, transcribe, transcript_digest, transcript_search
 from split_video.ffmpeg import ExtractError, FfmpegNotFoundError, ProbeError
 from split_video.jobs import JobCancelledError
 from split_video.local_media_store import LocalMediaStore
@@ -212,7 +212,52 @@ def transcript_search_cmd(
         console.print(f"More: add --cursor {found['next_cursor']}")
 
 
+def transcript_digest_cmd(
+    target: str = _Target,
+    root: Path = _Root,
+    start: float | None = typer.Option(None, "--start", help="Only chunks overlapping this second onwards."),
+    end: float | None = typer.Option(None, "--end", help="Only chunks before this second."),
+    chunk_seconds: float | None = typer.Option(None, "--chunk-seconds", help="Window size (default 60, 10 to 3600)."),
+    limit: int | None = typer.Option(None, "--limit", help="Chunks per page (default 60, max 200)."),
+    cursor: str | None = typer.Option(None, "--cursor", help="Continue after the previous page (its next_cursor)."),
+    text_chars: int | None = typer.Option(None, "--text-chars", help="Characters of text per chunk (default 160)."),
+    as_json: bool = _Json,
+) -> None:
+    """Print a bounded digest of TARGET's transcript: per time window the words, speech rate, silence and activity.
+
+    Read a chunk in full with `transcript TARGET --start S --end E`."""
+    media = LocalMediaStore(root.resolve())
+    try:
+        found = transcript_digest.transcript_digest(
+            media,
+            _asset_id(media, target),
+            start,
+            end,
+            chunk_seconds=chunk_seconds,
+            limit=limit,
+            cursor=cursor,
+            text_chars=text_chars,
+        )
+    except _EXPECTED as exc:
+        raise _fail(exc) from None
+    if as_json:
+        typer.echo(json.dumps(found, indent=2))
+        return
+    for c in found["chunks"]:
+        stamp = format_timestamp(c["start"], found["duration"])
+        silence = "-" if c["silence_share"] is None else f"{c['silence_share']:.0%}"
+        activity = "-" if c["activity"] is None else f"{c['activity']:.2f}"
+        head = f"{c['words']}w {c['words_per_minute']}wpm silence {silence} activity {activity}"
+        console.print(f"[dim]{stamp}  {head}[/dim]  {escape(c['text'])}", highlight=False)
+    console.print(f"[dim]{found['count']} of {found['total_chunks']} chunks[/dim]")
+    for notice in found["notices"]:
+        console.print(f"[dim]{escape(notice)}[/dim]")
+    if found["next_cursor"]:
+        console.print(f"More: add --cursor {found['next_cursor']}")
+
+
 def register(app: typer.Typer) -> None:
     app.command("transcribe")(transcribe_cmd)
     app.command("transcript")(transcript_cmd)
     app.command("transcript-search")(transcript_search_cmd)
+    app.command("transcript-digest")(transcript_digest_cmd)

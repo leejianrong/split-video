@@ -16,7 +16,8 @@ every item appears exactly once and the concatenated pages equal the unbounded r
 stored data: after a re-analysis or re-transcription it is refused with `request.invalid` (start again without it).
 
 Already bounded the same way: `media_report` and `timeline_index` (a byte budget with `notices`),
-`transcript_range` and `transcript_search` (limit and cursor).
+`transcript_range` and `transcript_search` (limit and cursor), and `transcript_digest` (at most 200 chunks and about
+28 KB a page; a 2 hour transcript at 60 s windows is two pages).
 
 The CLI and the HTTP API keep their full output; the new fields exist
 only on the MCP tools. Limits are in `project.REGION_PAGE_*` and `transcript_search.TRANSCRIPT_PAGE_*`.
