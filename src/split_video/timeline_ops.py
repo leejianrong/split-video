@@ -22,6 +22,7 @@ from dataclasses import replace
 from split_video.timeline import (
     CANVASES,
     CLIP_FITS,
+    KEYFRAME_PROPERTIES,
     TRACK_KINDS,
     TRANSITIONS,
     Clip,
@@ -49,7 +50,8 @@ class RuleViolation(TimelineError):
     `kind_mismatch`, `main_track_dest`, `crop_invalid`, `crop_not_applicable`, `fit_not_applicable`, `track_locked`,
     `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`,
     `sound_not_applicable`, `audio_tracks_invalid`, `audio_track_unknown`,
-    `duck_not_applicable`, `loudness_range`, `ripple_required`, `range_invalid`, `range_empty`."""
+    `duck_not_applicable`, `loudness_range`, `ripple_required`, `range_invalid`, `range_empty`,
+    `keyframes_invalid`, `keyframes_not_applicable`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -634,6 +636,62 @@ def set_clip_properties(
         raise RuleViolation("duck_not_applicable", "only a media clip has sound to duck; a title is silent")
     clips = list(track.clips)
     clips[i] = replace(clips[i], **changes)
+    return _with_clips(project, track, clips)
+
+
+# Most keyframes one property of one clip can have: more is a curve better drawn some other way.
+MAX_KEYFRAMES = 32
+
+
+def check_keyframes(prop: str, points: object) -> tuple[tuple[float, float], ...]:
+    """Validate one property's keyframes: a list of `{at, value}`, `at` seconds into the source (at least 0, strictly
+    increasing), `value` within the range of the static property (`volume` is the range of `gain`)."""
+    if prop not in KEYFRAME_PROPERTIES:
+        raise RuleViolation(
+            "keyframes_invalid", f"cannot animate {prop!r}; choose from {', '.join(KEYFRAME_PROPERTIES)}"
+        )
+    if not isinstance(points, (list, tuple)) or len(points) > MAX_KEYFRAMES:
+        raise RuleViolation("keyframes_invalid", f"keyframes must be a list of at most {MAX_KEYFRAMES} points")
+    low, high = CLIP_PROPERTY_RANGES["gain" if prop == "volume" else prop]
+    out: list[tuple[float, float]] = []
+    for n, point in enumerate(points):
+        try:
+            at, value = point["at"], point["value"]
+        except (KeyError, TypeError):
+            raise RuleViolation("keyframes_invalid", f"keyframe {n} needs `at` and `value`") from None
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (at, value)):
+            raise RuleViolation("keyframes_invalid", f"keyframe {n}: `at` and `value` must be numbers")
+        if at < 0:
+            raise RuleViolation("keyframes_invalid", f"keyframe {n}: `at` {at:g} is before the start of the source")
+        if out and at <= out[-1][0]:
+            raise RuleViolation(
+                "keyframes_invalid", f"keyframe {n}: `at` {at:g} must be later than the one before ({out[-1][0]:g})"
+            )
+        if not low <= value <= high:
+            raise RuleViolation(
+                "keyframes_invalid", f"keyframe {n}: {prop} {value:g} must be between {low:g} and {high:g}"
+            )
+        out.append((float(at), float(value)))
+    return tuple(out)
+
+
+def set_keyframes(project: Project, clip_id: str, prop: str, points: object) -> Project:
+    """Replace the keyframes of one property of a clip (an empty list removes them). Picture properties need a clip
+    on a video track, `volume` a media clip."""
+    checked = check_keyframes(prop, points)
+    track, i = find_clip(project, clip_id)
+    clip = track.clips[i]
+    if checked:
+        if prop == "volume" and clip.kind != "media":
+            raise RuleViolation("keyframes_not_applicable", "only a media clip has sound to animate")
+        if prop == "scale" and clip.kind != "media":
+            raise RuleViolation("keyframes_not_applicable", "a title has no picture to scale; animate its position")
+        if prop != "volume" and track.kind != "video":
+            raise RuleViolation("keyframes_not_applicable", f"{prop} is a picture property; an audio track has none")
+    rows = tuple(r for r in clip.keyframes if r[0] != prop) + tuple((prop, at, v) for at, v in checked)
+    rows = tuple(sorted(rows, key=lambda r: (KEYFRAME_PROPERTIES.index(r[0]), r[1])))
+    clips = list(track.clips)
+    clips[i] = replace(clip, keyframes=rows)
     return _with_clips(project, track, clips)
 
 

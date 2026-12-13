@@ -1675,6 +1675,20 @@ export type JoinIn = {
 };
 
 /**
+ * KeyframeOut
+ */
+export type KeyframeOut = {
+    /**
+     * At
+     */
+    at: number;
+    /**
+     * Value
+     */
+    value: number;
+};
+
+/**
  * LibraryScanRequest
  */
 export type LibraryScanRequest = {
@@ -5260,6 +5274,12 @@ export type SplitVideoEditorComposeClipOut = {
      * Index
      */
     index: number;
+    /**
+     * Keyframes
+     */
+    keyframes?: {
+        [key: string]: Array<KeyframeOut>;
+    };
     /**
      * Kind
      */

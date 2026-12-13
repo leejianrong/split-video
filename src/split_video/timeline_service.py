@@ -676,6 +676,27 @@ def remove_clip(
     )
 
 
+def set_keyframes(
+    store: ProjectStore,
+    name: str,
+    clip_id: str,
+    prop: str,
+    points: list[dict[str, float]],
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Set (or with an empty list clear) one property's keyframes of a clip (`timeline_ops.set_keyframes`)."""
+    return edit(
+        store,
+        name,
+        lambda p: timeline_ops.set_keyframes(p, clip_id, prop, points),
+        media,
+        base_revision=base_revision,
+        label="Set keyframes",
+    )
+
+
 def delete_range(
     store: ProjectStore,
     name: str,
@@ -944,6 +965,7 @@ def describe(
                         "label": c.label,
                         "label_color": c.label_color,
                         "included": c.included,
+                        "keyframes": timeline.keyframes_to_dict(c.keyframes),
                     }
                     for i, c in enumerate(t.clips)
                 ],

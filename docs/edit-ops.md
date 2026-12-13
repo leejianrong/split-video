@@ -110,6 +110,7 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `add_clip` | `id`, `track`, `asset` or `source` (one required), `index`, `start`, `in`, `out`, `label` | Add a clip of an asset. `track` defaults to the main video track. On a magnetic track `index` inserts (default: the end) and `start` is an error; on other tracks `start` places (default: after the last clip) and `index` is an error. `out` defaults to the end of the asset. `label` (at most 120 characters) names the clip like a split segment. `source` must already be an asset (`scan_library`): a path is **never registered** by a batch, so a dry run can't write. |
 | `trim_clip` | `clip`, `in`, `out` (at least one) | Change which part of the source the clip uses. On a free track, moving `in` keeps the content where it is in time. |
 | `split_clip` | `id`, `clip`, `at` (required) | Cut a clip in two at `at`, seconds on the timeline, on any track kind. The left half keeps its id, start, crossfade in and properties; the right half (new `id`, reported as `ids.right`) starts where the left ends, uses the source from the cut on, copies the properties (volume, fit, crop, colour, text and style) and is a plain cut (a crossfade belongs to the left half's start; a crossfade of the next clip now joins the right half). The total duration does not change. Refused: a cut less than 0.1 s from either edge or outside the clip (`ops.clip.split_point`), and on the main track a cut inside a crossfade (`ops.clip.split_in_fade`). |
+| `set_keyframes` | `clip`, `property` (`x`/`y`/`scale`/`opacity`/`volume`), `keyframes` (both required) | Animate one property of a clip: `keyframes` is a list of `{at, value}` (at most 32), `at` in seconds into the **source** (like `in` and `out`), strictly increasing, from 0. Values use the static property's range (`volume` is a `gain` multiplier, 0 to 4). Replaces that property's keyframes; `[]` removes them. See *Keyframes* below. |
 | `move_clip` | `clip`, `to_index` | Move a clip within its magnetic track. |
 | `remove_clip` | `clip`, `ripple` | Remove a clip (the file is untouched). **Ripple delete**: the main track is magnetic, so the clips after it always shift left and `ripple: false` is refused (`ops.delete.ripple_required`). On a free track the default leaves a hole where the clip was; `ripple: true` shifts the later clips of that track left by its length. |
 | `delete_range` | `track`, `start`, `end` (both required), `ripple` | Delete the span `start`..`end` (seconds on the timeline) from one track (default: the main video track), cutting clips at its edges: a clip inside goes, a clip across an edge keeps the part outside, a clip across both is split (the second half is a new clip, a plain cut with no fade in). Pieces under 0.1 s are dropped. The main track closes the gap (a clip that followed the cut starts as a plain cut, not a crossfade); on a free track `ripple: true` shifts everything after `end` left by `end - start`, the default leaves a hole. Other tracks are untouched, so an overlay stays put unless you delete the same span there too. |
@@ -338,6 +339,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.cut_silences.no_scan` / `ops.cut_silences.setting_invalid` / `ops.cut_silences.no_media` | `cut_silences` where no asset has a stored silence scan; `min_silence` or `keep` out of range; the track has no media. A free track is `ops.cut_words.track_not_magnetic`. |
 | `ops.marker.name` / `ops.marker.anchor` / `ops.marker.not_found` | `add_marker` / `set_marker`: a blank or over-long `name`; `at` or `source_at` missing, both given, or `at` where no main-track clip plays; an unknown marker id. |
 | `ops.delete.ripple_required` / `ops.delete.range_invalid` / `ops.delete.range_empty` | `ripple: false` on the main track (it can't hold a gap); `delete_range` without `0 <= start < end`; no clip of the track plays in the span. |
+| `ops.keyframes.invalid` / `ops.keyframes.not_applicable` | `set_keyframes`: more than 32 points, a point without numeric `at` and `value`, `at` below 0 or not increasing, a value outside the property's range; a picture property on an audio-track clip, `volume` on a title, `scale` on a title. |
 | `ops.track.last_video` | `remove_track` of the only video track. |
 | `ops.track.locked` | An edit of a clip on a locked track (or adding to / removing it); `set_track_flags` with `locked: false` first. |
 | `ops.chapter.title` / `ops.chapter.anchor` / `ops.chapter.not_found` | `add_chapter` / `set_chapter`: a blank or over-long `title`; `at` or `source_at` missing, both given, or an `at` with no main-track clip under it (and no single recording for `source_at`); a `chapter` id the project does not have. |
@@ -440,6 +442,18 @@ marker whose moment was cut is `removed` until the cut is undone. Markers are fl
 export. Replacing a project with a plan keeps its markers. They are saved in the project file (format version 10; a
 version 9 file loads unchanged, a build that only knows version 9 drops the markers when it saves). Snapping the
 playhead to markers is the editor's job: the ruler reads `markers[].start`.
+
+### Keyframes
+
+`set_keyframes` makes one property of one clip change over time: `x`, `y` (the clip's centre as a fraction of the frame),
+`scale`, `opacity` or `volume` (a multiplier like `gain`). Between two keyframes the render interpolates linearly; before the
+first and after the last the value is held. While a property has keyframes its static value (`x`, `gain`, ...) is ignored
+(a muted clip stays silent). Times are seconds into the source, the same unit as `in` and `out`, so trimming or splitting
+a clip never moves a keyframe against its picture; a keyframe outside the part the clip plays still shapes the curve
+(the clip starts part-way along it). On the main track a clip with picture keyframes is drawn on the black frame like a
+placed clip. The timeline view lists them per clip as `keyframes: {property: [{at, value}]}`. `opacity` is applied per
+pixel by ffmpeg's `geq`, which is slower than a fixed opacity; keep opacity animation to short overlays. Easing curves are
+not supported. Clips carry them in the project file (format version 11; a build that only knows version 10 drops them).
 
 ### The YouTube chapter list
 
