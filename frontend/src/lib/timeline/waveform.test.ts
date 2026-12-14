@@ -59,3 +59,19 @@ describe('waveform columns', () => {
     expect(waveformColumns(data({ duration: 2 }), 0, 1, 4)).toEqual([]);
   });
 });
+
+describe('a three-hour clip', () => {
+  it('draws only the columns asked for, however long the file is', () => {
+    const loudness = Array.from({ length: 10_800 }, (_, i) => -40 + (i % 30));
+    const long = data({ duration: 10_800, peaks: [], loudness });
+    const started = performance.now();
+    // One screen of lanes at the closest zoom is 1440 px = 720 columns, wherever in the file it is.
+    for (let i = 0; i < 100; i++) {
+      const from = (i * 100) % 10_000;
+      expect(waveformColumns(long, from, from + 3.6, 720)).toHaveLength(720);
+    }
+    // Fully zoomed out: all 3 hours in 720 columns reads 10 800 samples once.
+    expect(waveformColumns(long, 0, 10_800, 720)).toHaveLength(720);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});

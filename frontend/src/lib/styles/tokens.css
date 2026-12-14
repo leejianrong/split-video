@@ -49,6 +49,13 @@
   --color-waveform: #3dc0aa;
   --color-playhead: #ff5a5f;
 
+  /* Audio-class bands under the waveform (SPL-143); not text, so only distinct from each other and the lane */
+  --color-class-music: #7c9cff;
+  --color-class-singing: #d58cff;
+  --color-class-speech: #4ade80;
+  --color-class-applause_crowd: #f5b942;
+  --color-class-laughter: #ff8fa3;
+
   /* Spacing */
   --space-0: 2px;
   --space-1: 4px;

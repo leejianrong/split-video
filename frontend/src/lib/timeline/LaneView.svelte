@@ -5,7 +5,11 @@
   import type { DragState } from './drag.svelte';
   import type { Lane } from './lanes';
   import { visibleRange, visibleSlice, type View } from './scale';
+  import { classification } from '../state/classification.svelte';
+  import ClassBands from './ClassBands.svelte';
   import WaveformCanvas from './WaveformCanvas.svelte';
+
+  const BANDS_HEIGHT = 8;
 
   // One lane row: only the clips that touch the screen (plus a margin) are elements, found with two binary searches
   // on the lane's sorted clips. The lane is a listbox of its clips (ux-spec #accessibility): one clip is in the tab
@@ -74,7 +78,8 @@
   data-kind={lane.kind}
 >
   {#if lane.kind === 'main-audio'}
-    <WaveformCanvas {lane} {view} {width} />
+    <WaveformCanvas {lane} {view} {width} reserve={classification.analyzed ? BANDS_HEIGHT : 0} />
+    <ClassBands {lane} {view} {width} height={BANDS_HEIGHT} />
   {/if}
   {#each rendered as clip (clip.id)}
     <ClipView
@@ -93,6 +98,10 @@
       onkey={(event) => onkey(lane, clip, event)}
     />
   {/each}
+  {#if lane.kind === 'music'}
+    <!-- Over the clips, which are opaque on this lane; it never takes the pointer. -->
+    <WaveformCanvas {lane} {view} {width} overlay />
+  {/if}
 </div>
 
 <style>
