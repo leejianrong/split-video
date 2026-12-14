@@ -152,6 +152,28 @@ gives the time and pixel position of every tile. Over HTTP it is
 rendered); MCP has `get_contact_sheet`, an image block plus the tile times. Timestamps need a TrueType font (the
 Docker image has one; elsewhere set `SPLIT_VIDEO_FONT`).
 
+## Candidate thumbnails (`thumbnails`)
+
+Scrubbing a long video for a thumbnail frame is slow. `thumbnails` looks at a few dozen frames and proposes a few times, each with its still:
+
+```bash
+docker run --rm -v "$PWD":/data -w /data ghcr.io/leejianrong/split-video thumbnails stream.mp4 --root /data [--count 5] [--start 0:10:00 --end 1:00:00] [--width 640] [--out stills/]
+docker run --rm -v "$PWD":/data -w /data ghcr.io/leejianrong/split-video thumbnails --project show --root /data   # the final cut of a timeline project
+```
+
+`--video FILE` takes that recording's own timeline instead. It samples the range evenly, drops blurry frames
+(low variance of the Laplacian), flat ones (a black card, a fade) and frames within 0.4 s of a cut, a cross-fade or a
+fade (on a timeline the cuts are exact; on an asset they are the scene cuts if `analyze_scenes` has run), then ranks the rest by
+sharpness (70 %) and how much the picture changed since the previous sample (30 %), and takes the best ones at least
+`range / (2 * count)` seconds apart. There is no face detection. Fewer than `--count` (1 to 12, default 5) come back
+when the video has fewer good frames, and none is a normal answer; `rejected` says how many frames were dropped and why.
+The CLI writes `candidate-<rank>-<time>s.jpg` into `--out` and prints JSON (`candidates` with `rank`, `time`, `score`,
+`sharpness`, `change`, `width`, `height`, `path`; plus `samples`, `rejected`, `source`, `duration`).
+Over HTTP it is `GET /api/v1/assets/{id}/thumbnail-candidates`, `GET /api/v1/compose/projects/{name}/thumbnail-candidates`
+or `GET /api/v1/project/thumbnail-candidates?path=` (same query, plus `preset` and `fit` for a timeline): JSON in the same
+shape, each candidate with a `frame_url`, the existing `frame` or `preview-frame` route at that time, for its still.
+MCP has `suggest_thumbnails` (`asset`, `name` or `video`), which returns one image per candidate, best first, plus the JSON.
+
 ## On-screen text (`ocr`, optional)
 
 A coding stream is about what is on the screen: file names, error messages, terminal output. This reads the screen

@@ -66,6 +66,7 @@ from split_video import (
     secret_scan,
     sections,
     speech_cleanup,
+    thumbnails,
     time_index,
     timeline,
     timeline_service,
@@ -852,6 +853,55 @@ def create_server(
             raise ToolError(str(exc)) from None
         info = {k: v for k, v in frame.info().items() if k != "bytes"}
         return [Image(data=frame.data, format=frame.format), json.dumps(info)]
+
+    @server.tool(annotations=_READ_ONLY)
+    async def suggest_thumbnails(
+        asset: str | None = None,
+        name: str | None = None,
+        video: str | None = None,
+        start: float = 0.0,
+        end: float | None = None,
+        count: int = thumbnails.DEFAULT_COUNT,
+        width: int = 640,
+        preset: str | None = None,
+        fit: str | None = None,
+        format: str = "jpeg",
+        source: str = "auto",
+    ) -> list[Image | str]:
+        """Find frames worth using as a thumbnail: give exactly one of `asset` (a library asset from list_assets),
+        `name` (a timeline project: its final cut, as the export draws it) and `video` (that recording's own
+        timeline). Looks at a few dozen frames of `start`..`end` seconds (default all), drops blurry, flat and
+        transition frames (near a cut, a crossfade or a fade), and returns up to `count` (1..12, default 5) of
+        the sharpest ones where something is changing, at least a few seconds apart: one image per candidate, best
+        first, then a JSON text block with `candidates` (`rank`, `time`, `score` 0..1, `sharpness`, `change`,
+        `width`, `height`, in the order of the images), `samples`, `rejected` (counts by reason), `source` and
+        `duration`. `width` is pixels (default 640, at most 1280 here because the images are inlined); `preset` and
+        `fit` are the export's, for a timeline. `time` is asset seconds, or timeline seconds for a timeline: ask
+        get_frame or preview_frame for a bigger still there. There is no face detection: look at the stills and
+        pick. Takes a few seconds. An empty list is a normal answer (everything was blurry or a transition)."""
+        if sum(x is not None for x in (asset, name, video)) != 1:
+            raise ToolError("give exactly one of asset, name (a timeline project) and video (a recording)")
+        shown = min(width, 1280)
+        try:
+            if asset is not None:
+                result = await run(
+                    thumbnails.suggest_from_asset, media, asset, start=start, end=end, count=count, width=shown,
+                    format=format, source=source,
+                )  # fmt: skip
+            else:
+                if name is not None:
+                    project_ = await run(timeline_service.load_existing, store, name, media)
+                else:
+                    name = resolve(video or "")
+                    project_ = await run(project.video_timeline_with_revision, store, media, name)
+                result = await run(
+                    thumbnails.suggest_from_project, project_, media, name=name, start=start, end=end, count=count,
+                    width=shown, format=format, source=source, preset=preset, fit=fit,
+                )  # fmt: skip
+        except frames.FrameError as exc:
+            raise ToolError(str(exc)) from None
+        info = result.info()
+        return [*(Image(data=c.data, format=result.format) for c in result.candidates), json.dumps(info)]
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def preview_range(

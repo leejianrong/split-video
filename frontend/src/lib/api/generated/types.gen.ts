@@ -7390,6 +7390,77 @@ export type StartSplitApiV1AssetsAssetIdSplitPostResponses = {
 
 export type StartSplitApiV1AssetsAssetIdSplitPostResponse = StartSplitApiV1AssetsAssetIdSplitPostResponses[keyof StartSplitApiV1AssetsAssetIdSplitPostResponses];
 
+export type GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Count
+         */
+        count?: number;
+        /**
+         * Width
+         */
+        width?: number;
+        /**
+         * Format
+         */
+        format?: string;
+        /**
+         * Source
+         */
+        source?: string;
+    };
+    url: '/api/v1/assets/{asset_id}/thumbnail-candidates';
+};
+
+export type GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetError = GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetErrors[keyof GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetErrors];
+
+export type GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetResponses = {
+    /**
+     * Response Get Thumbnail Candidates Api V1 Assets  Asset Id  Thumbnail Candidates Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetResponse = GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetResponses[keyof GetThumbnailCandidatesApiV1AssetsAssetIdThumbnailCandidatesGetResponses];
+
 export type GetThumbnailsApiV1AssetsAssetIdThumbnailsGetData = {
     body?: never;
     path: {
@@ -9284,6 +9355,85 @@ export type StartRenderApiV1ComposeProjectsNameRenderPostResponses = {
 
 export type StartRenderApiV1ComposeProjectsNameRenderPostResponse = StartRenderApiV1ComposeProjectsNameRenderPostResponses[keyof StartRenderApiV1ComposeProjectsNameRenderPostResponses];
 
+export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Count
+         */
+        count?: number;
+        /**
+         * Width
+         */
+        width?: number;
+        /**
+         * Format
+         */
+        format?: string;
+        /**
+         * Source
+         */
+        source?: string;
+        /**
+         * Preset
+         */
+        preset?: string | null;
+        /**
+         * Fit
+         */
+        fit?: string | null;
+    };
+    url: '/api/v1/compose/projects/{name}/thumbnail-candidates';
+};
+
+export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetError = GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetErrors[keyof GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetErrors];
+
+export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetResponses = {
+    /**
+     * Response Get Project Thumbnail Candidates Api V1 Compose Projects  Name  Thumbnail Candidates Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetResponse = GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetResponses[keyof GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetResponses];
+
 export type AddTrackApiV1ComposeProjectsNameTracksPostData = {
     body: AddTrackRequest;
     headers?: {
@@ -10781,6 +10931,86 @@ export type RedoVideoApiV1ProjectRedoPostResponses = {
 };
 
 export type RedoVideoApiV1ProjectRedoPostResponse = RedoVideoApiV1ProjectRedoPostResponses[keyof RedoVideoApiV1ProjectRedoPostResponses];
+
+export type GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+        /**
+         * Start
+         */
+        start?: number;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Count
+         */
+        count?: number;
+        /**
+         * Width
+         */
+        width?: number;
+        /**
+         * Format
+         */
+        format?: string;
+        /**
+         * Source
+         */
+        source?: string;
+        /**
+         * Preset
+         */
+        preset?: string | null;
+        /**
+         * Fit
+         */
+        fit?: string | null;
+    };
+    url: '/api/v1/project/thumbnail-candidates';
+};
+
+export type GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetError = GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetErrors[keyof GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetErrors];
+
+export type GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetResponses = {
+    /**
+     * Response Get Video Thumbnail Candidates Api V1 Project Thumbnail Candidates Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetResponse = GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetResponses[keyof GetVideoThumbnailCandidatesApiV1ProjectThumbnailCandidatesGetResponses];
 
 export type GetVideoTimelineApiV1ProjectTimelineGetData = {
     body?: never;
