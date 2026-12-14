@@ -32,7 +32,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from split_video import edit_ops, silence_cut, transcribe, transcript_search
+from split_video import edit_ops, not_speaker, silence_cut, transcribe, transcript_search
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
 
@@ -96,10 +96,12 @@ def find_candidates_in(
     restart_pause: float = DEFAULT_RESTART_PAUSE,
     kinds: Sequence[str] | None = None,
     silences: Sequence[tuple[float, float]] = (),
+    not_speaker_spans: Sequence[tuple[float, float]] = (),
     start: float | None = None,
     end: float | None = None,
 ) -> dict[str, Any]:
-    """The candidates in a transcript document. Pure. See the module docstring."""
+    """The candidates in a transcript document. Pure. See the module docstring. A word whose middle is in one of
+    `not_speaker_spans` (`not_speaker.py`) is somebody else's: never flagged, never part of a candidate."""
     min_probability = _check_number("min_probability", min_probability, 0.0, 1.0)
     min_confidence = _check_number("min_confidence", min_confidence, 0.0, 1.0)
     pause = _check_number("pause", pause, 0.0, 5.0)
@@ -118,6 +120,8 @@ def find_candidates_in(
     def solid(i: int) -> bool:
         """The word is speech (not a low-probability invention over silence)."""
         w = words[i]
+        if not_speaker_spans and not_speaker.inside(not_speaker_spans, w["start"], w["end"]):
+            return False
         p = float(w.get("probability", 1.0))
         if p < min_probability:
             return False
@@ -254,6 +258,11 @@ def find_candidates_in(
             "no filler words found: whisper often leaves out um and uh when it transcribes, so they cannot be "
             "found in text that never held them"
         )
+    skipped = (
+        sum(not_speaker.inside(not_speaker_spans, w["start"], w["end"]) for w in words) if not_speaker_spans else 0
+    )
+    if skipped:
+        notes.append(f"{skipped} word(s) in {len(not_speaker_spans)} not-speaker span(s) were left out (SPL-152)")
     return {
         "count": len(kept),
         "counts": counts,
@@ -303,6 +312,7 @@ def find_candidates(
         restart_pause=restart_pause,
         kinds=kinds,
         silences=silence_cut.stored_silences(media, asset),
+        not_speaker_spans=not_speaker.spans(media, asset),
         start=start,
         end=end,
     )

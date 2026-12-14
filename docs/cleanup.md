@@ -52,6 +52,8 @@ transcript, and nothing can be found in text that does not hold it. When no fill
 hint to the transcription step would help keep them; transcription is not changed by this feature, so today the
 repeats, false starts and silences are the reliable part. This is English only.
 
+Time ranges tagged as not the speaker (an AI voice, played-back audio; see [not-speaker.md](not-speaker.md)) are skipped.
+
 ## Cutting silences
 
 The `cut_silences` op removes silences from the clips of the main track and keeps a breathing gap, see

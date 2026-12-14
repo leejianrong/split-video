@@ -123,7 +123,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import replace
 from typing import Any
 
-from split_video import assets, ocr, scenes, transcribe
+from split_video import assets, not_speaker, ocr, scenes, transcribe
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.media_store import MediaStore
@@ -256,8 +256,10 @@ class TimeIndex:
         transcript: dict[str, Any] | None = None,
         scene_document: dict[str, Any] | None = None,
         ocr_document: dict[str, Any] | None = None,
+        not_speaker_spans: list[tuple[float, float]] | None = None,
     ) -> None:
         self.asset = asset
+        self.not_speaker_spans = list(not_speaker_spans or [])
         self.duration = float(asset.duration)
         self._language = transcript.get("language") if transcript else None
         # audio classification
@@ -315,6 +317,7 @@ class TimeIndex:
             transcript=transcribe.load(media, asset.id),
             scene_document=scenes.load(media, asset.id),
             ocr_document=ocr.load(media, asset.id),
+            not_speaker_spans=not_speaker.spans(media, asset.id),
         )
 
     # --- what is there ------------------------------------------------------------------------
@@ -384,6 +387,15 @@ class TimeIndex:
     def timed_words(self) -> list[tuple[float, float, str]] | None:
         """Every transcribed word as (start, end, word) in time order, or None without a transcript."""
         return None if self._words is None else [(w["start"], w["end"], w["word"]) for w in self._words]
+
+    @property
+    def speaker_words(self) -> list[tuple[float, float, str]] | None:
+        """`timed_words` without the words in the asset's not-speaker spans (`not_speaker.py`): what speech-rate
+        scoring counts. None without a transcript."""
+        words = self.timed_words
+        if words is None or not self.not_speaker_spans:
+            return words
+        return [w for w in words if not not_speaker.inside(self.not_speaker_spans, w[0], w[1])]
 
     @property
     def loudness_db(self) -> list[float] | None:
