@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from split_video.error_catalogue import ErrorInfo, describe
+from split_video.timefmt import parse_time
 
 try:  # typer 0.27 carries its own copy of click; older versions use the installed one
     from typer._click.globals import get_current_context
@@ -24,6 +25,7 @@ except ImportError:  # pragma: no cover
     from click import get_current_context
 
 error_console = Console(stderr=True)
+_console = Console()
 
 JSON_ERRORS_ENV = "SPLIT_VIDEO_JSON_ERRORS"
 _force_json = False
@@ -65,3 +67,18 @@ def fail(
     info = describe(exc)
     report(info, as_json, always_json=always_json)
     return typer.Exit(code=info.spec.exit_code if exit_code is None else exit_code)
+
+
+def say(text: str) -> None:
+    """Print a line of output, as is: no markup highlighting, long lines wrap on the terminal."""
+    _console.print(text, highlight=False, soft_wrap=True)
+
+
+def seconds(text: str | None) -> float | None:
+    """A `--start`-style option (seconds or a clock time) to seconds; None stays None; exit 2 on a bad value."""
+    if text is None:
+        return None
+    try:
+        return parse_time(text)
+    except ValueError as exc:
+        raise fail(exc, exit_code=2) from None

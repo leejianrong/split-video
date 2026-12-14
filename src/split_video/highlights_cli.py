@@ -18,7 +18,7 @@ from rich.markup import escape
 from split_video import cli_errors, highlights
 from split_video.local_media_store import LocalMediaStore
 from split_video.media_store import MediaError
-from split_video.timefmt import format_timestamp, parse_time
+from split_video.timefmt import format_timestamp
 from split_video.timeline import TimelineError
 from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
 
@@ -29,19 +29,6 @@ _WEIGHT_HELP = (
     f"Override one weight, e.g. --weight applause=3 (repeatable). Signals: {', '.join(highlights.WEIGHT_SIGNALS)}."
 )
 _EXPECTED = (highlights.HighlightsError, TimelineError, MediaError)
-
-
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
-def _seconds(text: str | None) -> float | None:
-    if text is None:
-        return None
-    try:
-        return parse_time(text)
-    except ValueError as exc:
-        raise cli_errors.fail(exc, exit_code=2) from None
 
 
 def highlights_cmd(
@@ -78,7 +65,7 @@ def highlights_cmd(
 ) -> None:
     """Suggest highlight candidates for TARGET from its stored signals, ranked, with the reasons for each."""
     media = LocalMediaStore(root.resolve())
-    lo, hi = _seconds(start), _seconds(end)
+    lo, hi = cli_errors.seconds(start), cli_errors.seconds(end)
     try:
         found = highlights.suggest_highlights(
             media,
@@ -101,17 +88,17 @@ def highlights_cmd(
         typer.echo(highlights.dumps(found))
         return
     total = max((c["end"] for c in found["candidates"]), default=0.0)
-    _say(f"[dim]preset {found['preset']}, signals: {', '.join(found['signals']['used'])}[/dim]")
+    cli_errors.say(f"[dim]preset {found['preset']}, signals: {', '.join(found['signals']['used'])}[/dim]")
     for c in found["candidates"]:
         span = f"{format_timestamp(c['start'], total)} - {format_timestamp(c['end'], total)}"
         reasons = "; ".join(r["note"] for r in c["reasons"][:3])
-        _say(f"{c['rank']:>2}  {span}  {c['duration']:g}s  score {c['score']:.2f}  {escape(reasons)}")
+        cli_errors.say(f"{c['rank']:>2}  {span}  {c['duration']:g}s  score {c['score']:.2f}  {escape(reasons)}")
         if c.get("title_hint"):
-            _say(f"[dim]      {escape(c['title_hint'])}[/dim]")
+            cli_errors.say(f"[dim]      {escape(c['title_hint'])}[/dim]")
     for note in found["notes"]:
-        _say(f"[yellow]note:[/yellow] {escape(note)}")
+        cli_errors.say(f"[yellow]note:[/yellow] {escape(note)}")
     for item in found["signals"]["missing"]:
-        _say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
+        cli_errors.say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
 
 
 def register(app: typer.Typer) -> None:

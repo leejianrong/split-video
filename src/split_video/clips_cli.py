@@ -25,10 +25,6 @@ console = Console()
 _EXPECTED = (clips.ClipsError, TimelineError, MediaError)
 
 
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
 def clips_cmd(
     target: str = _Target,
     root: Path = _Root,
@@ -61,11 +57,13 @@ def clips_cmd(
     total = found["params"]["end"]
     for c in found["clips"]:
         a, b = format_timestamp(c["start"], total), format_timestamp(c["end"], total)
-        _say(f"{c['rank']:>2}  {a} - {b}  {c['duration']:g}s  score {c['score']:g}  [bold]{escape(c['title'])}[/bold]")
-        _say(f"    [dim]{escape(c['reason'])}[/dim]")
-    _say(f"[dim]{len(found['clips'])} clips[/dim]")
+        cli_errors.say(
+            f"{c['rank']:>2}  {a} - {b}  {c['duration']:g}s  score {c['score']:g}  [bold]{escape(c['title'])}[/bold]"
+        )
+        cli_errors.say(f"    [dim]{escape(c['reason'])}[/dim]")
+    cli_errors.say(f"[dim]{len(found['clips'])} clips[/dim]")
     for note in found["notes"]:
-        _say(f"[yellow]note:[/yellow] {escape(note)}")
+        cli_errors.say(f"[yellow]note:[/yellow] {escape(note)}")
 
 
 def register(app: typer.Typer) -> None:

@@ -29,10 +29,6 @@ from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
 console = Console()
 
 
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
 def _time(text: str, name: str) -> float:
     try:
         return parse_time(text)
@@ -50,14 +46,14 @@ def reviews_cmd(target: str = _Target, root: Path = _Root, as_json: bool = _Json
     if as_json:
         typer.echo(json.dumps(doc, indent=2))
         return
-    _say(f"[dim]revision {doc['revision']}[/dim]")
+    cli_errors.say(f"[dim]revision {doc['revision']}[/dim]")
     for key, entry in doc["reviews"].items():
         edges = entry.get("adjusted") or entry
         span = f"{format_timestamp(edges['start'], edges['end'])} - {format_timestamp(edges['end'], edges['end'])}"
         note = " (adjusted)" if entry.get("adjusted") else ""
-        _say(f"{escape(key)}  {entry['state']}  {span}{note}")
+        cli_errors.say(f"{escape(key)}  {entry['state']}  {span}{note}")
     if not doc["reviews"]:
-        _say("No suggestion has been reviewed yet.")
+        cli_errors.say("No suggestion has been reviewed yet.")
 
 
 def review_cmd(
@@ -95,7 +91,7 @@ def review_cmd(
     if as_json:
         typer.echo(json.dumps(doc, indent=2))
         return
-    _say(f"{highlight_review.key_of(lo, hi)}: {state}; revision {doc['revision']}")
+    cli_errors.say(f"{highlight_review.key_of(lo, hi)}: {state}; revision {doc['revision']}")
 
 
 def make_short_cmd(
@@ -137,9 +133,9 @@ def make_short_cmd(
     if as_json:
         typer.echo(json.dumps(result, indent=2))
         return
-    _say(f"Added {len(result['made'])} clips; revision {result['revision']}")
+    cli_errors.say(f"Added {len(result['made'])} clips; revision {result['revision']}")
     for made in result["made"]:
-        _say(f"  {escape(made['label'])}  {made['start']:g}s - {made['end']:g}s")
+        cli_errors.say(f"  {escape(made['label'])}  {made['start']:g}s - {made['end']:g}s")
 
 
 def register(app: typer.Typer) -> None:
