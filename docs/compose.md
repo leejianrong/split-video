@@ -215,6 +215,8 @@ result gains `captions: {style, clips_with_transcript, clips_without, words, lin
 edit plan or the project file. Rules (line breaking, how a word cut by a clip edge is treated, the highlight events) are in
 the docstring of `src/split_video/captions.py`.
 
+A burned title (a text clip) is drawn with a thin outline, 5% of its font size wide, so it reads on any picture: black around light text, white around dark text (text luminance under 0.4); the outline follows the clip's opacity.
+
 **Chapter title cards** (`--chapter-cards lower_third|title_card`, off by default) show each chapter's title when the
 chapter starts, so a viewer sees where a new part begins. For every published chapter (a chapter whose moment was cut is
 skipped, see [chapters](edit-ops.md)) a text clip with the chapter's title is drawn from the chapter's start on the

@@ -232,6 +232,15 @@ def _text_colour(clip: Clip) -> str:
     return f"fontcolor={clip.color}:alpha='{alpha}'"
 
 
+def _text_outline(clip: Clip, size: int) -> str:
+    """A thin outline around a burned title so it reads on any picture: black, or white around dark text."""
+    rgb = clip.color.lstrip("#")
+    luma = (0.299 * int(rgb[0:2], 16) + 0.587 * int(rgb[2:4], 16) + 0.114 * int(rgb[4:6], 16)) / 255
+    colour = "#ffffff" if luma < 0.4 else "#000000"
+    alpha = "" if _kf(clip, "opacity", clip.start) is not None else f"@{clip.opacity:g}"
+    return f"borderw={max(1, round(size * 0.05))}:bordercolor={colour}{alpha}"
+
+
 def _volume(clip: Clip) -> str:
     """The `volume` filter of a clip's sound (whose timestamps start at 0): its gain, or the `volume` keyframes."""
     if clip.muted:
@@ -584,9 +593,10 @@ def build_plan(
                     raise TimelineError("text clips need a font; none was given")
                 nxt = f"vo{n}"
                 tx, ty = _position(clip, width, height, clip.start)
+                size = max(8, round(height * clip.font_size))
                 parts.append(
                     f"[{vlabel}]drawtext=fontfile={_quote(font)}:expansion=none:text={_quote(clip.text)}:"
-                    f"fontsize={max(8, round(height * clip.font_size))}:{_text_colour(clip)}:"
+                    f"fontsize={size}:{_text_colour(clip)}:{_text_outline(clip, size)}:"
                     f"x={_centred(tx, 'text_w')}:y={_centred(ty, 'text_h')}:"
                     f"enable='between(t,{clip.start:.3f},{clip.end:.3f})'[{nxt}]"
                 )
