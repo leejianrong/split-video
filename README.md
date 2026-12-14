@@ -73,7 +73,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/render-queue.md](docs/render-queue.md), [docs/tool-response-caps.md](docs/tool-response-caps.md) | Render queue, tool response size limits |
 | [docs/agent-workflow.md](docs/agent-workflow.md) | Long recording to long-form cut and shorts, step by step for an agent |
 | [docs/e2e-agent-test.md](docs/e2e-agent-test.md) | The end-to-end agent test |
-| [docs/ux-spec.md](docs/ux-spec.md) | UX spec for the unified editor (design contract for M3) |
+| [docs/ux-spec.md](docs/ux-spec.md) | UX spec for the unified editor (contract for UI changes) |
 | [docs/adr/](docs/adr/), [docs/decisions/](docs/decisions/) | Architecture decisions and design notes |
 
 ## Contributing
