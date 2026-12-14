@@ -333,16 +333,11 @@ def test_saved_labels_and_colors_are_resumed(three_songs_clip):
     assert got == segments
 
 
-def test_static_assets_are_never_cached(three_songs_clip):
-    # The frontend has no cache-busting (no content hash / version query
-    # string), so a browser's own heuristic caching could otherwise keep
-    # serving a stale index.html or main.js across a rebuild that renamed
-    # or removed a DOM id — a `Cannot read properties of null` crash that
-    # looks like a real bug in whatever shipped, but is actually just a
-    # mismatched old/new asset pair.
+def test_the_root_redirects_to_the_app_and_is_never_cached(three_songs_clip):
     client = _client(three_songs_clip)
-    response = client.get("/")
-    assert response.status_code == 200
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/app/"
     assert response.headers["cache-control"] == "no-store"
 
 

@@ -102,11 +102,6 @@ def test_media_file_is_confined_to_root(client):
     assert client.get("/api/v1/media/file", params={"path": "zzz.mp4"}).status_code == 404
 
 
-def test_compose_page_is_served_and_linked_from_the_split_editor(client):
-    assert 'id="compose-main"' in client.get("/compose.html").text
-    assert "compose.html" in client.get("/").text
-
-
 def test_tracks_free_placement_and_stacking(client):
     _new(client)
     client.post(f"{_base()}/clips", json={"path": "a.mp4"})

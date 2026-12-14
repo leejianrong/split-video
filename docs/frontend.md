@@ -2,7 +2,7 @@
 
 The editor is being rebuilt as one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
-Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. The old editor at `/` and `/compose.html` is unchanged.
+Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
 ## Views and the shell
 
@@ -166,7 +166,7 @@ make frontend        # npm ci && npm run build, into src/split_video/editor/stat
 uv run split-video edit videos/   # /app/ now serves the build
 ```
 
-Without a build, `/app/` answers 404 with a hint to run it, and the old pages work as before. `static_app/` is
+Without a build, `/app/` answers 404 with a hint to run it, and `/` redirects to that hint. `static_app/` is
 gitignored; it is never committed.
 
 ## Dev loop
@@ -488,7 +488,7 @@ Things to know:
 ## Caching
 
 Vite content-hashes everything under `/app/assets/`, so those files are served `public, max-age=31536000,
-immutable`. `/app/index.html` (which names the hashes) and the old pages stay `no-store`.
+immutable`. `/app/index.html` (which names the hashes) and the redirects at `/` stay `no-store`.
 
 ## Packaging
 
