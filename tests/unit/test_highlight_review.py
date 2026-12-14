@@ -79,20 +79,6 @@ def test_a_key_that_is_not_the_window_is_refused(world):
         highlight_review.set_review(world.media, world.ids["a"], "h_1_2", "accepted", start=10, end=40)
 
 
-def test_annotate_marks_candidates_and_uses_adjusted_edges():
-    suggestions = {"candidates": [{"start": 10.0, "end": 40.0, "score": 0.9}, {"start": 50.0, "end": 80.0}]}
-    doc = {
-        "version": 1,
-        "revision": 1,
-        "reviews": {
-            key_of(10, 40): {"state": "accepted", "start": 10.0, "end": 40.0, "adjusted": {"start": 12.0, "end": 38.0}}
-        },
-    }
-    first, second = highlight_review.annotate(suggestions, doc)
-    assert first["key"] == "h_10000_40000" and first["review"] == {"state": "accepted", "start": 12.0, "end": 38.0}
-    assert second["review"] == {"state": "pending", "start": 50.0, "end": 80.0}
-
-
 def test_make_short_adds_cropped_labelled_clips_and_accepts_them(world):
     w, a, video = world, world.ids["a"], video_of(world)
     before = project.current_revision(w.store, video)

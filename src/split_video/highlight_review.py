@@ -126,18 +126,6 @@ def set_review(
     return doc
 
 
-def annotate(suggestions: dict[str, Any], doc: dict[str, Any]) -> list[dict[str, Any]]:
-    """The candidates of a `suggest_highlights` result, each with its `key` and its `review`
-    (`{"state": "pending"|"accepted"|"dismissed", "start", "end"}`: the edges in force, adjusted or scored)."""
-    out = []
-    for cand in suggestions["candidates"]:
-        key = key_of(cand["start"], cand["end"])
-        entry = doc["reviews"].get(key)
-        edges = (entry or {}).get("adjusted") or {"start": cand["start"], "end": cand["end"]}
-        out.append({**cand, "key": key, "review": {"state": (entry or {}).get("state", "pending"), **edges}})
-    return out
-
-
 def _clean_items(items: Any, duration: float | None) -> list[dict[str, Any]]:
     if not isinstance(items, list) or not items:
         raise ReviewError("give at least one highlight to make a clip from")
