@@ -10,6 +10,7 @@
   import Tabs from '../ui/Tabs.svelte';
   import TextField from '../ui/TextField.svelte';
   import ClipSlider from './ClipSlider.svelte';
+  import KeyframesPanel from './KeyframesPanel.svelte';
   import NumberField from './NumberField.svelte';
   import {
     CLIP_DEFAULTS,
@@ -43,10 +44,15 @@
   );
   const locked = $derived(entries.some((e) => e.track.locked));
 
-  type TabId = 'video' | 'audio' | 'speed' | 'crop' | 'captions';
+  type TabId = 'video' | 'audio' | 'speed' | 'keyframes' | 'crop' | 'captions';
   const tabs = $derived.by(() => {
     if (anyText) return [];
-    if (allAudioTrack) return [{ id: 'audio', label: 'Audio' }];
+    if (allAudioTrack) {
+      return [
+        { id: 'audio', label: 'Audio' },
+        ...(many ? [] : [{ id: 'keyframes', label: 'Keyframes' }]),
+      ];
+    }
     if (many) {
       return [
         ...(allOverlay ? [{ id: 'video', label: 'Video' }] : []),
@@ -57,6 +63,7 @@
       { id: 'video', label: 'Video' },
       { id: 'audio', label: 'Audio' },
       { id: 'speed', label: 'Speed' },
+      { id: 'keyframes', label: 'Keyframes' },
       { id: 'crop', label: 'Crop' },
       { id: 'captions', label: 'Captions' },
     ];
@@ -350,6 +357,8 @@
               disabled={locked}
               onchange={(e) => void setProps({ muted: e.currentTarget.checked }, 'Mute')}
             />
+          {:else if (id as TabId) === 'keyframes'}
+            <KeyframesPanel {clip} track={first.track} {locked} />
           {:else if (id as TabId) === 'speed'}
             <NumberField
               label="Speed (x)"

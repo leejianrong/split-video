@@ -520,7 +520,15 @@ Things to know:
   value stays in the box with a `Fix:` hint and nothing is sent (the engine still checks every range). A slider
   commits when the value has settled for 350 ms, so holding an arrow key writes one revision.
 - **Locked lanes** disable the controls with a note.
-- Keyframes are not here yet; a drag is one edit, so one undo step.
+- **Keyframes** (SPL-85): a Keyframes tab for one selected media clip (sound only on an audio track; titles have none).
+  Pick a property (position X and Y, scale, opacity, volume), then *Add keyframe at the playhead* (the value is what the
+  curve has there), edit a keyframe's time (seconds into the clip) and value, remove one or all. Each change sends one
+  `set_keyframes` op with the whole list of that property (`inspector/keyframes.ts` builds it; the engine checks the
+  rules and interpolates linearly, so there are no Bezier handles). On the timeline each moment with a keyframe is a
+  diamond on the clip (`ClipView`), merged across properties; dragging one retimes every property it carries in one
+  batch, clamped between the neighbouring keyframes. Times are source seconds in the project, so trimming a clip never
+  moves a keyframe against its picture. The preview and export render them with the engine's filter graph. A drag is one
+  edit, so one undo step.
 
 ## Caching
 

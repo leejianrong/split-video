@@ -16,6 +16,7 @@
   import { toasts } from '../state/toasts.svelte';
   import { waveforms } from '../state/waveforms.svelte';
   import type { ClipOut } from '../api/client';
+  import { retimeOps } from '../inspector/keyframes';
   import { ClipDrag } from './drag.svelte';
   import {
     dropOps,
@@ -519,6 +520,9 @@
           onrelease={onRelease}
           oncancel={() => drag.cancel()}
           onkey={onKey}
+          onkeyframe={(clip, at, to) => {
+            void commit(retimeOps(clip, at, to), 'Moved keyframe of', clipName(clip));
+          }}
         />
       {/each}
       {#if dragState?.marker != null && dragLane}
