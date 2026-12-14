@@ -2,7 +2,7 @@
 
 The editor is being rebuilt as one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
-Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
+Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
 ## Views and the shell
 
@@ -324,6 +324,17 @@ The payload is defined in `state/dnd.ts` (with `setAssetDrag`, `hasAssetDrag`, `
 
 `lib/tabs/captions/` (SPL-88) lets you choose how burned-in captions look. The styles are the engine's, read from `GET /caption-styles` (`Classic`, `Shorts`, `Minimal`; each is shown as a sample drawn from its colours, box or outline, weight and case), with an optional position (`caption_position`) and size (`caption_font_size`). The choice lives in `state/captions.svelte.ts` and is remembered per browser (`localStorage`, like the layout), not in the project; the export dialog sends it (`captions`, `caption_position`, `caption_font_size`, see `buildRequest`), so the render uses exactly what the tab shows. The default is `Shorts`, what exports used before there was a choice. The preview does not draw captions yet.
 
+## The Transcript tab
+
+`lib/tabs/transcript/` implements [ux-spec.md#transcript](ux-spec.md#transcript) as far as SPL-86: read, search and click to seek. Editing words is not built yet.
+
+| Piece | File | Notes |
+|---|---|---|
+| Data | `state/transcript.svelte.ts` | `GET /assets/{id}/transcript` (words with start and end, in seconds of the recording). A 404 is the "Not transcribed yet." state with a Transcribe button (the quick action); the transcript reloads when that job finishes. |
+| Current word | `timeline/rangeMap.ts` (`timelineToSource`), `timeline/transcriptWords.ts` | The playhead is mapped through the clips to a recording second; the last word started by then is highlighted (`aria-current`) and kept in view. |
+| Seek | `sourceToTimeline` | A click on a word or a timestamp moves the playhead to where that second is on the timeline; a part that was cut out says so instead. |
+| Search | `filterSegments` | A case-insensitive filter of the passages; the count is announced. |
+
 ## The Highlights tab
 
 `lib/tabs/highlights/` implements [ux-spec.md#left-tabs](ux-spec.md#left-tabs) (Highlights): the suggestions of *Find
@@ -425,6 +436,8 @@ applied" (the same path as every edit); a refused edit (a locked lane, an overla
 | Selection | `state/clipSelection.svelte.ts` | Click, Shift- or Ctrl-click adds, Escape clears; the inspector header names it ("Selected: Song 2, 4 min 12 s"). |
 | Filmstrip | `timeline/thumbs.ts`, `state/thumbs.svelte.ts` | Frames from `GET /assets/{id}/frame` for the visible part of each clip only, on a time grid shared across zoom levels, 4 requests at a time, never the same URL twice; a tile that has not arrived is not drawn. |
 | Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then, from a 202 `preparing` answer, so the console stays free of 4xx). The finer of the two stored curves is drawn as columns for the visible part. |
+| Waveform on audio lanes | `timeline/LaneView.svelte` | Drawn on the main track's audio lane and, over the clips, on Music lanes (SPL-89). Only the on-screen columns are computed, from the stored curves, so a 3 h recording costs the same as a short one (`waveform.test.ts`). |
+| Audio-class bands | `state/classification.svelte.ts`, `timeline/bands.ts`, `ClassBands.svelte`, `ClassControl.svelte` | SPL-143. *Analyze audio* in the timeline toolbar runs the existing `POST /analyze` job (progress, real cancel); bands come from `GET /classification` (seconds of the recording, mapped through the clips, so they follow cuts, zoom and scroll) and sit in a strip under the waveform on the main audio lane. The legend lists the classes; *Sensitivity* sets the thresholds with `POST /classification/thresholds`, which re-derives the bands without running the model again. Needs the YAMNet model (`make model`); without it the job fails with the catalogue's message. |
 
 **Performance.** Only the clips that touch the screen (plus 240 px) are elements, found with binary searches; ticks, tiles
 and waveform columns are the visible ones; wheel zoom is coalesced to one update per frame. A 3 h project with 108 segments

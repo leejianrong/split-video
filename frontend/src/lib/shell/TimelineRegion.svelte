@@ -10,6 +10,7 @@
   import { splitOps, splitTargets } from '../timeline/edits';
   import { buildLanes } from '../timeline/lanes';
   import { sliderToZoom, zoomToSlider } from '../timeline/scale';
+  import ClassControl from '../timeline/ClassControl.svelte';
   import Timeline from '../timeline/Timeline.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Slider from '../ui/Slider.svelte';
@@ -94,6 +95,7 @@
       onclick={splitAtPlayhead}
     />
     <IconButton label="Delete" icon="trash" action="timeline.delete" size="sm" disabled />
+    <ClassControl />
     <span class="spacer"></span>
     <IconButton
       label="Zoom out"

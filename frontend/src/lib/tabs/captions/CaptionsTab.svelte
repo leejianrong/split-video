@@ -168,7 +168,7 @@
     justify-content: center;
     height: 52px;
     border-radius: var(--radius-md);
-    background: linear-gradient(135deg, #2b3a4a, #14181f);
+    background: linear-gradient(135deg, var(--color-sample-from), var(--color-sample-to));
   }
 
   .text {
