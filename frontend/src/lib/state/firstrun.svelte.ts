@@ -5,9 +5,24 @@ import { quickActions as defaultQuick, type QuickActionsStore } from './quickAct
 import type { ProjectError } from './project.svelte';
 import type { ActionId } from './quickActions.svelte';
 import type { TabId } from './layout';
+import type { ExportSettings } from '../export/plan';
+import { captions as defaultCaptions, type CaptionsStore } from './captions.svelte';
+import { exports as defaultExports, type ExportStore } from './exports.svelte';
+import {
+  highlights as defaultHighlights,
+  type HighlightsStore,
+  type Preset,
+} from './highlights.svelte';
 
 /** What the user wants made (docs/ux-spec.md#first-run, step 2). */
-export type Goal = 'songs' | 'highlights' | 'shorts' | 'empty';
+export type Goal = 'songs' | 'highlights' | 'shorts' | 'stream' | 'gig' | 'empty';
+
+/** What a template pre-selects when its goal starts: the highlight weights, the caption style and the export. */
+export interface Template {
+  highlightPreset?: Preset;
+  captionStyle?: string;
+  exportSettings?: Partial<ExportSettings>;
+}
 
 export interface GoalDef {
   id: Goal;
@@ -17,6 +32,9 @@ export interface GoalDef {
   action: ActionId | null;
   /** The editor tab it opens on. */
   tab: TabId;
+  /** Also transcribe by default (for the captions). */
+  transcribe?: boolean;
+  template?: Template;
 }
 
 export const GOALS: readonly GoalDef[] = [
@@ -40,6 +58,30 @@ export const GOALS: readonly GoalDef[] = [
     text: 'Finds highlights to turn into 9:16 shorts, with captions when transcription is on.',
     action: 'highlights',
     tab: 'highlights',
+  },
+  {
+    id: 'stream',
+    title: 'Stream highlights',
+    text: 'Highlights tuned for streams, with captions, ready to export as vertical shorts.',
+    action: 'highlights',
+    tab: 'highlights',
+    transcribe: true,
+    template: {
+      highlightPreset: 'stream',
+      captionStyle: 'shorts',
+      exportSettings: { mode: 'shorts', captions: true },
+    },
+  },
+  {
+    id: 'gig',
+    title: 'Gig clips',
+    text: 'Splits a live set into labelled songs, each ready to export as a vertical clip.',
+    action: 'songs',
+    tab: 'media',
+    template: {
+      highlightPreset: 'gig',
+      exportSettings: { mode: 'segments', preset: 'vertical-1080', fit: 'crop', captions: false },
+    },
   },
   {
     id: 'empty',
@@ -70,6 +112,8 @@ export interface Step {
 const ANALYSIS_LABEL: Record<Goal, string> = {
   songs: 'Listening for silences and music',
   highlights: 'Listening for the best moments',
+  stream: 'Listening for the best moments',
+  gig: 'Listening for silences and music',
   shorts: 'Listening for the best moments',
   empty: '',
 };
@@ -88,12 +132,21 @@ export class FirstRunStore {
   #assets: AssetsStore;
   #jobs: JobsStore;
   #quick: QuickActionsStore;
+  #highlights: HighlightsStore;
+  #exports: ExportStore;
+  #captions: CaptionsStore;
 
   constructor(
     assets: AssetsStore = defaultAssets,
     jobs: JobsStore = defaultJobs,
     quick: QuickActionsStore = defaultQuick,
+    highlights: HighlightsStore = defaultHighlights,
+    exports: ExportStore = defaultExports,
+    captions: CaptionsStore = defaultCaptions,
   ) {
+    this.#highlights = highlights;
+    this.#exports = exports;
+    this.#captions = captions;
     this.#assets = assets;
     this.#jobs = jobs;
     this.#quick = quick;
@@ -120,7 +173,7 @@ export class FirstRunStore {
   choose(goal: Goal): void {
     if (this.started) return;
     this.goal = goal;
-    this.transcribe = goal === 'shorts';
+    this.transcribe = goal === 'shorts' || goalById(goal).transcribe === true;
     void this.#startIfReady();
   }
 
@@ -135,9 +188,21 @@ export class FirstRunStore {
     const asset = this.current;
     if (!asset || !this.goal || this.started) return;
     this.started = true;
-    const action = goalById(this.goal).action;
+    const def = goalById(this.goal);
+    this.#applyTemplate(def.template);
+    const action = def.action;
     if (action) await this.#quick.run(action, asset);
     if (this.transcribe) await this.#quick.run('transcribe', asset);
+  }
+
+  /** Pre-select what a template says; the Highlights and Export panels show it and the user can change it. */
+  #applyTemplate(template: Template | undefined): void {
+    if (!template) return;
+    if (template.highlightPreset) this.#highlights.preset = template.highlightPreset;
+    if (template.captionStyle) this.#captions.set({ style: template.captionStyle });
+    if (template.exportSettings) {
+      this.#exports.settings = { ...this.#exports.settings, ...template.exportSettings };
+    }
   }
 
   /** Try a failed step again. */
