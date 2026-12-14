@@ -39,10 +39,6 @@ _EXPECTED = (
 )
 
 
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
 def _time(text: str, what: str) -> float:
     try:
         return parse_time(text)
@@ -167,17 +163,21 @@ def condense_cmd(
     t, tot = result["target"], result["totals"]
     for s in result["spans"]:
         a, b = format_timestamp(s["source_start"], total), format_timestamp(s["source_end"], total)
-        _say(f"{s['index'] + 1:>3}. {a} - {b}  {s['duration']:g}s  -> {format_timestamp(s['output_start'], total)}")
-    _say(
+        cli_errors.say(
+            f"{s['index'] + 1:>3}. {a} - {b}  {s['duration']:g}s  -> {format_timestamp(s['output_start'], total)}"
+        )
+    cli_errors.say(
         f"[bold]{tot['output']:g} s[/bold] against a {t['seconds']:g} s target ({t['difference']:+g} s, {t['status']}); "
         f"kept {tot['kept']:g}, cut {tot['cut']:g} (dead {tot['cut_dead']:g}), sped up {tot['sped_up']:g}"
     )
     for w in result["warnings"]:
-        _say(f"[yellow]warning:[/yellow] {escape(w['message'])}")
+        cli_errors.say(f"[yellow]warning:[/yellow] {escape(w['message'])}")
     if apply:
-        _say(f"Project {result['project']!r} {result['applied']['action']}, revision {result['applied']['revision']}")
+        cli_errors.say(
+            f"Project {result['project']!r} {result['applied']['action']}, revision {result['applied']['revision']}"
+        )
     else:
-        _say("[dim]dry run: nothing written, add --apply to create the timeline[/dim]")
+        cli_errors.say("[dim]dry run: nothing written, add --apply to create the timeline[/dim]")
 
 
 def register(app: typer.Typer) -> None:

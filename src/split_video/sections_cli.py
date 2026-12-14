@@ -25,10 +25,6 @@ console = Console()
 _EXPECTED = (sections.SectionError, TimelineError, MediaError)
 
 
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
 def sections_cmd(
     target: str = _Target,
     root: Path = _Root,
@@ -69,19 +65,19 @@ def sections_cmd(
         typer.echo(sections.dumps(found))
         return
     total = found["total_seconds"]
-    _say(f"[dim]signals: {', '.join(found['signals']['used'])}[/dim]")
+    cli_errors.say(f"[dim]signals: {', '.join(found['signals']['used'])}[/dim]")
     for s in found["sections"]:
         a, b = format_timestamp(s["start"], total), format_timestamp(s["end"], total)
         sig = s["signals"]
-        _say(
+        cli_errors.say(
             f"{s['index']:>2}  {a} - {b}  {s['duration']:g}s  rank {s['rank']}  score {s['score']:g}  "
             f"{sig['words_per_minute']} wpm  [bold]{escape(s['title_hint'])}[/bold]"
         )
-    _say(f"[dim]{len(found['sections'])} sections[/dim]")
+    cli_errors.say(f"[dim]{len(found['sections'])} sections[/dim]")
     for note in found["notes"]:
-        _say(f"[yellow]note:[/yellow] {escape(note)}")
+        cli_errors.say(f"[yellow]note:[/yellow] {escape(note)}")
     for item in found["signals"]["missing"]:
-        _say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
+        cli_errors.say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
 
 
 def register(app: typer.Typer) -> None:

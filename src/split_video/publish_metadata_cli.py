@@ -17,7 +17,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from split_video import publish_metadata
+from split_video import cli_errors, publish_metadata
 from split_video.compose_cli import _fail
 from split_video.local_media_store import LocalMediaStore
 from split_video.media_store import MediaError
@@ -25,10 +25,6 @@ from split_video.timeline import TimelineError
 from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
 
 console = Console()
-
-
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
 
 
 def publish_metadata_cmd(
@@ -73,11 +69,11 @@ def publish_metadata_cmd(
         typer.echo(json.dumps(doc, indent=2))
         return
     meta = doc["metadata"]
-    _say(f"[dim]revision {doc['revision']}[/dim]")
-    _say(f"title: {escape(meta['title']) or '(none)'}")
-    _say(f"tags: {escape(', '.join(meta['tags'])) or '(none)'}")
-    _say(f"chapters: {escape(meta['chapters']['timeline']) if meta['chapters'] else '(none)'}")
-    _say(f"description:\n{escape(meta['description']) or '(none)'}")
+    cli_errors.say(f"[dim]revision {doc['revision']}[/dim]")
+    cli_errors.say(f"title: {escape(meta['title']) or '(none)'}")
+    cli_errors.say(f"tags: {escape(', '.join(meta['tags'])) or '(none)'}")
+    cli_errors.say(f"chapters: {escape(meta['chapters']['timeline']) if meta['chapters'] else '(none)'}")
+    cli_errors.say(f"description:\n{escape(meta['description']) or '(none)'}")
 
 
 def register(app: typer.Typer) -> None:

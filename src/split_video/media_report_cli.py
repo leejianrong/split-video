@@ -30,10 +30,6 @@ error_console = Console(stderr=True)
 _EXPECTED = (media_report.MediaReportError, TimelineError, MediaError, ExtractError, ProbeError, FfmpegNotFoundError)
 
 
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
-
-
 def _cell(values: list | None, i: int, fmt: str = "{}") -> str:
     return "-" if values is None or values[i] is None else fmt.format(values[i])
 
@@ -86,44 +82,46 @@ def _print(found: dict) -> None:
     a = found["asset"]
     total = a.get("duration", 0.0)
     size = "x".join(str(a[k]) for k in ("width", "height")) if a.get("width") else "audio only"
-    _say(f"[bold]{escape(str(a.get('path', a['id'])))}[/bold]  {a['id']}  {format_timestamp(total, total)}  {size}")
+    cli_errors.say(
+        f"[bold]{escape(str(a.get('path', a['id'])))}[/bold]  {a['id']}  {format_timestamp(total, total)}  {size}"
+    )
     notices = found["notices"]
     if notices["coarsened"]:
         c = notices["coarsened"]
-        _say(
+        cli_errors.say(
             f"[yellow]coarsened:[/yellow] buckets of {c['bucket_seconds']:g} s instead of {c['requested_bucket_seconds']:g} s to fit {found['limits']['max_bytes']} bytes"
         )
     if notices["dropped"]:
-        _say(f"[yellow]dropped to fit:[/yellow] {', '.join(notices['dropped'])}")
+        cli_errors.say(f"[yellow]dropped to fit:[/yellow] {', '.join(notices['dropped'])}")
     if found["prepared"]:
         p = found["prepared"]
-        _say(
+        cli_errors.say(
             f"prepared: {', '.join(p['prepared']) or 'nothing new'}"
             + (f" (already: {', '.join(p['already'])})" if p["already"] else "")
         )
         for s in p["skipped"]:
-            _say(f"[yellow]skipped {s['signal']}:[/yellow] {escape(s['reason'])}")
+            cli_errors.say(f"[yellow]skipped {s['signal']}:[/yellow] {escape(s['reason'])}")
     have = [s for s, on in found["signals"]["available"].items() if on]
-    _say(f"signals: {', '.join(have) or 'none yet'}")
+    cli_errors.say(f"signals: {', '.join(have) or 'none yet'}")
     loud = found["loudness"]
     if loud and loud["mean_db"] is not None:
-        _say(f"loudness: mean {loud['mean_db']} dB, p95 {loud['p95_db']} dB, max {loud['max_db']} dB")
+        cli_errors.say(f"loudness: mean {loud['mean_db']} dB, p95 {loud['p95_db']} dB, max {loud['max_db']} dB")
     if found["regions"]:
         r = found["regions"]
         by = ", ".join(f"{k} {format_timestamp(v, total)}" for k, v in r["seconds_by_class"].items())
-        _say(f"audio: {by}  ({r['count']} regions of {r['min_seconds']:g} s or more)")
+        cli_errors.say(f"audio: {by}  ({r['count']} regions of {r['min_seconds']:g} s or more)")
     if found["silence_gaps"]:
         g = found["silence_gaps"]
-        _say(f"silence gaps of {g['min_seconds']:g} s or more: {g['count']}")
+        cli_errors.say(f"silence gaps of {g['min_seconds']:g} s or more: {g['count']}")
     if found["scene_changes"]:
-        _say(f"scene changes: {found['scene_changes']['count']}")
+        cli_errors.say(f"scene changes: {found['scene_changes']['count']}")
     if found["transcript"]:
         t = found["transcript"]
         words = ", ".join(w for w, _ in t["top_keywords"])
-        _say(f"transcript: {t['words']} words ({t['language'] or '?'}), keywords: {escape(words)}")
+        cli_errors.say(f"transcript: {t['words']} words ({t['language'] or '?'}), keywords: {escape(words)}")
     b = found["buckets"]
     if b:
-        _say(
+        cli_errors.say(
             f"[dim]{b['count']} buckets of {b['seconds']:g} s: time  audio  dB mean/max  silent  words  cuts  text[/dim]"
         )
         for i in range(b["count"]):
@@ -132,11 +130,11 @@ def _print(found: dict) -> None:
             loud_cell = f"{_cell(b['loudness_mean_db'], i)}/{_cell(b['loudness_max_db'], i)}"
             silent = _cell(b["silence_fraction"], i, "{:.0%}")
             text = (b["transcript"] or [None] * b["count"])[i] or ""
-            _say(
+            cli_errors.say(
                 f"{start}  {klass}  {loud_cell}  {silent}  {_cell(b['words'], i)}  {_cell(b['scene_changes'], i)}  {escape(text)}"
             )
     for item in found["signals"]["missing"]:
-        _say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
+        cli_errors.say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
 
 
 def register(app: typer.Typer) -> None:

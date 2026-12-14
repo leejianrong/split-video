@@ -19,7 +19,7 @@ from rich.markup import escape
 from split_video import cli_errors, time_index
 from split_video.local_media_store import LocalMediaStore
 from split_video.media_store import MediaError
-from split_video.timefmt import format_timestamp, parse_time
+from split_video.timefmt import format_timestamp
 from split_video.timeline import TimelineError
 from split_video.transcribe_cli import _asset_id, _Json, _Root, _Target
 
@@ -31,19 +31,6 @@ _EXPECTED = (time_index.TimeIndexError, TimelineError, MediaError)
 
 def _fail(exc: Exception) -> typer.Exit:
     return cli_errors.fail(exc)
-
-
-def _seconds(text: str | None) -> float | None:
-    if text is None:
-        return None
-    try:
-        return parse_time(text)
-    except ValueError as exc:
-        raise cli_errors.fail(exc, exit_code=2) from None
-
-
-def _say(text: str) -> None:
-    console.print(text, highlight=False, soft_wrap=True)
 
 
 def at_cmd(
@@ -59,7 +46,7 @@ def at_cmd(
 ) -> None:
     """Show what is happening in TARGET around TIME: audio, loudness, speech, scene and on-screen text."""
     media = LocalMediaStore(root.resolve())
-    seconds = _seconds(time)
+    seconds = cli_errors.seconds(time)
     try:
         found = time_index.what_is_happening(media, _asset_id(media, target), seconds, window)
     except _EXPECTED as exc:
@@ -69,35 +56,37 @@ def at_cmd(
         return
     span = found["window"]
     total = found["duration"]
-    _say(
+    cli_errors.say(
         f"[dim]{format_timestamp(found['time'], total)}  window "
         f"{format_timestamp(span['start'], total)} to {format_timestamp(span['end'], total)}[/dim]"
     )
     if found["audio"]:
         audio = found["audio"]
         also = f", then {audio['secondary']}" if audio["secondary"] else ""
-        _say(f"audio: {audio['class']}{also}")
+        cli_errors.say(f"audio: {audio['class']}{also}")
     if found["loudness"]:
         loud = found["loudness"]
-        _say(f"loudness: mean {loud['mean_db']} dB, max {loud['max_db']} dB")
+        cli_errors.say(f"loudness: mean {loud['mean_db']} dB, max {loud['max_db']} dB")
     if found["silence"]:
         silence = found["silence"]
-        _say(f"silence: {'inside a silence' if silence['inside'] else 'not silent'}")
+        cli_errors.say(f"silence: {'inside a silence' if silence['inside'] else 'not silent'}")
     if found["speech"]:
         speech = found["speech"]
-        _say(f"speech: {speech['word_count']} words, {speech['words_per_minute']:g}/min: {escape(speech['text'])}")
+        cli_errors.say(
+            f"speech: {speech['word_count']} words, {speech['words_per_minute']:g}/min: {escape(speech['text'])}"
+        )
     visual = found["visual"]
     if visual["scene_index"] is not None:
         cut = visual["scene_change"]
         near = f", {cut['kind']} at {cut['time']:g} (score {cut['score']:g})" if cut else ""
-        _say(f"scene: shot {visual['scene_index']} from {visual['shot_start']:g}{near}")
+        cli_errors.say(f"scene: shot {visual['scene_index']} from {visual['shot_start']:g}{near}")
     if visual["text"]:
         seen = visual["text"]
-        _say(f"on screen: {escape(seen['text'].splitlines()[0] if seen['text'] else '')}")
+        cli_errors.say(f"on screen: {escape(seen['text'].splitlines()[0] if seen['text'] else '')}")
         if seen["stale"]:
-            _say(f"[yellow]stale text:[/yellow] {escape(seen['note'] or '')}")
+            cli_errors.say(f"[yellow]stale text:[/yellow] {escape(seen['note'] or '')}")
     for item in found["missing"]:
-        _say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
+        cli_errors.say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
 
 
 def timeline_index_cmd(
@@ -114,7 +103,7 @@ def timeline_index_cmd(
 ) -> None:
     """Show compact points over TARGET: audio class, loudness, words, cuts and on-screen text per step."""
     media = LocalMediaStore(root.resolve())
-    lo, hi = _seconds(start), _seconds(end)
+    lo, hi = cli_errors.seconds(start), cli_errors.seconds(end)
     try:
         found = time_index.timeline_index(media, _asset_id(media, target), lo, hi, step)
     except _EXPECTED as exc:
@@ -127,9 +116,11 @@ def timeline_index_cmd(
         words = "" if p["word_count"] is None else f"{p['word_count']} words"
         loud = "" if p["loudness_db"] is None else f"{p['loudness_db']} dB"
         text = "" if not p["text"] else escape(p["text"])
-        _say(f"[dim]{format_timestamp(p['start'], total)}[/dim]  {p['audio'] or '-'}  {loud}  {words}  {text}")
+        cli_errors.say(
+            f"[dim]{format_timestamp(p['start'], total)}[/dim]  {p['audio'] or '-'}  {loud}  {words}  {text}"
+        )
     for item in found["missing"]:
-        _say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
+        cli_errors.say(f"[yellow]{item['signal']}:[/yellow] {escape(item['how'])}")
 
 
 def register(app: typer.Typer) -> None:
