@@ -32,7 +32,8 @@ export const LANE_HEIGHT: Record<LaneKind, number> = {
   text: 40,
   overlay: 40,
   video: 56,
-  'main-audio': 40,
+  // Room for the audio-class bands (SPL-143) under the waveform.
+  'main-audio': 48,
   music: 40,
 };
 

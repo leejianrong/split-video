@@ -6,7 +6,13 @@
 
   // The waveform of the main track's audio, drawn on one canvas as wide as the lanes: only the columns on screen, from
   // the curves the server stored (the browser never decodes audio). Where a clip has no curve yet the lane says so.
-  let { lane, view, width }: { lane: Lane; view: View; width: number } = $props();
+  let {
+    lane,
+    view,
+    width,
+    reserve = 0,
+    overlay = false,
+  }: { lane: Lane; view: View; width: number; reserve?: number; overlay?: boolean } = $props();
 
   const BAR = 2; // px per column
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -37,7 +43,7 @@
     const el = canvas;
     if (!el || width <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const h = lane.height;
+    const h = lane.height - reserve;
     if (el.width !== Math.round(width * dpr) || el.height !== Math.round(h * dpr)) {
       el.width = Math.round(width * dpr);
       el.height = Math.round(h * dpr);
@@ -79,6 +85,7 @@
       width,
       lane.clips,
       lane.height,
+      reserve,
       waveforms.entries,
       canvas,
     ];
@@ -93,7 +100,8 @@
 <canvas
   bind:this={canvas}
   style:width="{width}px"
-  style:height="{lane.height}px"
+  style:height="{lane.height - reserve}px"
+  class:overlay
   data-testid="waveform"
 ></canvas>
 {#if status}
@@ -106,6 +114,12 @@
     inset: 0 auto auto 0;
     pointer-events: none;
     color: var(--color-waveform);
+  }
+
+  canvas.overlay {
+    z-index: 1;
+    opacity: 0.7;
+    color: var(--color-text);
   }
 
   .status {
