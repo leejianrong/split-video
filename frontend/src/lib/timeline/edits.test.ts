@@ -233,3 +233,23 @@ describe('splitTargets and splitOps', () => {
     ]);
   });
 });
+
+describe('trimClip on a clip played at 2x', () => {
+  // 20 source seconds (in 10..30) at 2x last 10 s on the timeline, at 100..110.
+  const fast = clip('f', 100, 10, { in_point: 10, out_point: 30, speed: 2 });
+  const free = { sourceDuration: 600, leftLimit: null, rightLimit: null };
+
+  it('moves the source points twice as far as the pointer', () => {
+    const end = trimClip(fast, 'end', 2, free);
+    expect(end.out).toBeCloseTo(34);
+    expect(end.delta).toBeCloseTo(2); // timeline seconds, for drawing the edge
+    const start = trimClip(fast, 'start', 1, free);
+    expect(start.in).toBeCloseTo(12);
+    expect(start.delta).toBeCloseTo(1);
+  });
+  it('stops at a neighbour measured on the timeline', () => {
+    const end = trimClip(fast, 'end', 50, { ...free, rightLimit: 113 });
+    expect(end.out).toBeCloseTo(36); // 3 timeline seconds of room = 6 source seconds
+    expect(end.delta).toBeCloseTo(3);
+  });
+});

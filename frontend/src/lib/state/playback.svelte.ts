@@ -53,12 +53,16 @@ export interface VideoSlot {
   playbackRate: number;
 }
 
-/** The main track's own file, for the draft shown while a chunk renders. `at` is the source time of the playhead. */
+/**
+ * The main track's own file, for the draft shown while a chunk renders. `at` is the source time of the playhead and
+ * `rate` the clip's playback speed (the file plays at that rate, so source time runs `rate` times as fast as the timeline).
+ */
 export interface DraftSource {
   url: string;
   at: number;
   /** The timeline second where this file stops being the picture (the main clip ends). */
   until: number;
+  rate?: number;
   toTimeline(sourceTime: number): number;
 }
 
@@ -613,6 +617,7 @@ export class PlaybackStore {
       if (epoch !== this.#epoch || !this.#wanted) return slot.clear();
       await slot.seek(source.at);
       if (epoch !== this.#epoch) return slot.clear();
+      slot.playbackRate = source.rate ?? 1;
       await slot.play();
       if (epoch !== this.#epoch) return slot.pause();
       this.#draft = source;

@@ -10,10 +10,12 @@ import type { DraftSource } from './playback.svelte';
 export function draftFor(timeline: ProjectOut | null, time: number): DraftSource | null {
   const clip = mainTrack(timeline)?.clips.find((c) => c.start <= time && time < c.end);
   if (!clip) return null;
+  const speed = clip.speed ?? 1;
   return {
     url: `/api/v1/media/asset/${encodeURIComponent(clip.asset)}`,
-    at: clip.in_point + (time - clip.start),
+    at: clip.in_point + (time - clip.start) * speed,
     until: clip.end,
-    toTimeline: (source) => clip.start + (source - clip.in_point),
+    rate: speed,
+    toTimeline: (source) => clip.start + (source - clip.in_point) / speed,
   };
 }

@@ -497,6 +497,9 @@ def set_cmd(
     fit: str | None = typer.Option(None, "--fit", help="letterbox, crop, or default (the export's fit)."),
     fade_in: float | None = typer.Option(None, "--fade-in", help="Seconds to fade in from black and silence, 0..10."),
     fade_out: float | None = typer.Option(None, "--fade-out", help="Seconds to fade out to black and silence, 0..10."),
+    speed: float | None = typer.Option(
+        None, "--speed", help="Playback speed 0.25..4 (1 = normal): the clip lasts (out - in) / speed, pitch kept."
+    ),
     denoise: float | None = typer.Option(
         None, "--denoise", help="Noise reduction strength for this clip's sound, 0..1 (0 = off)."
     ),
@@ -513,11 +516,11 @@ def set_cmd(
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
-    """Set a clip's volume, noise reduction, audio tracks, ducking, placement, colour adjustment, fades or canvas fit."""
+    """Set a clip's volume, noise reduction, audio tracks, ducking, speed, placement, colour adjustment, fades or canvas fit."""
     values = {
         "gain": gain, "muted": mute, "x": x, "y": y, "scale": scale, "opacity": opacity,
         "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-        "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise, "duck": duck,
+        "fade_in": fade_in, "fade_out": fade_out, "speed": speed, "denoise": denoise, "duck": duck,
     }  # fmt: skip
     changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
     if audio_tracks is not None:

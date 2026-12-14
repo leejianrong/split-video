@@ -5046,6 +5046,17 @@
             ],
             "title": "Scale"
           },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
           "x": {
             "anyOf": [
               {
@@ -8932,6 +8943,11 @@
               }
             ],
             "title": "Source Duration"
+          },
+          "speed": {
+            "default": 1.0,
+            "title": "Speed",
+            "type": "number"
           },
           "start": {
             "title": "Start",

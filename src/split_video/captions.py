@@ -269,8 +269,8 @@ def clip_words(
         lo, hi = max(lo, bounds[0]), min(hi, bounds[1])
     if hi <= lo:
         return []
-    source_lo = clip.in_point + (lo - clip.start)
-    source_hi = clip.in_point + (hi - clip.start)
+    source_lo = clip.source_at(lo)
+    source_hi = clip.source_at(hi)
     words = []
     for w in transcribe.words_between(transcript, source_lo, source_hi):
         if not (source_lo <= (w["start"] + w["end"]) / 2 < source_hi):
@@ -278,8 +278,8 @@ def clip_words(
         text = " ".join(str(w["word"]).split())
         if not text:
             continue
-        start = clip.start + (max(w["start"], source_lo) - clip.in_point)
-        end = clip.start + (min(w["end"], source_hi) - clip.in_point)
+        start = clip.timeline_at(max(w["start"], source_lo))
+        end = clip.timeline_at(min(w["end"], source_hi))
         words.append(Word(start, max(end, min(start + MIN_WORD_SECONDS, hi)), text))
     return words
 

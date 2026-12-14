@@ -9,7 +9,7 @@ the linked one. Live capture is not part of this.
 A link says: the camera file (an asset) was recorded alongside the primary recording (the video whose own timeline is
 edited) and **started `offset` seconds after it**. Primary time `t` is camera time `t - offset`, so a camera that started
 before the recording has a negative offset. It is stored in the recording's timeline project (`links`, project format
-version 12; a version 11 file loads without links and is stamped 12 by the next save).
+version 12; a version 11 file loads without links and is stamped 12 by the next save). A camera clip plays at its primary's speed ([Clip speed](compose.md#clip-speed)).
 
 Each link gets a track of its own, `link-<link id>`, an upper video track. Its clips are **derived**: every save of the
 timeline rewrites them from the primary's clips on the main track. So cutting, trimming, splitting, moving or removing a

@@ -52,7 +52,7 @@ def mirrored_range(link: CameraLink, clip: Clip) -> tuple[float, float, float] |
     lo, hi = max(0.0, cam_in), min(link.camera_duration, cam_out)
     if hi - lo <= EPS:
         return None
-    return lo, hi, clip.start + (lo - cam_in)
+    return lo, hi, clip.start + (lo - cam_in) / clip.speed
 
 
 def _blank(link: CameraLink) -> Clip:
@@ -87,6 +87,7 @@ def _mirrors(link: CameraLink, main: Track, existing: Track | None) -> list[Clip
                 id=clip_id(link, clip.id),
                 source=base.source or link.source,
                 asset=link.camera,
+                speed=clip.speed,
                 in_point=lo,
                 out_point=hi,
                 start=start,
@@ -106,7 +107,7 @@ def _mirrors(link: CameraLink, main: Track, existing: Track | None) -> list[Clip
             shift = prev_end - c.start
             if c.duration - shift <= EPS:
                 continue
-            c = replace(c, in_point=c.in_point + shift, start=prev_end)
+            c = replace(c, in_point=c.in_point + shift * c.speed, start=prev_end)
         fixed.append(c)
     return fixed
 

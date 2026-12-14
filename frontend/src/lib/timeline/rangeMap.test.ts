@@ -31,3 +31,10 @@ describe('sourceToTimeline', () => {
     expect(sourceToTimeline([clip('a', 0, 10, 0)], 'a', 20, 40)).toEqual([]);
   });
 });
+
+describe('sourceToTimeline with a clip speed', () => {
+  it('divides source seconds by the speed', () => {
+    const clips = [{ asset: 'a', in_point: 10, out_point: 30, start: 100, speed: 2 }];
+    expect(sourceToTimeline(clips, 'a', 20, 30)).toEqual([{ start: 105, end: 110 }]);
+  });
+});

@@ -31,8 +31,8 @@ Rules, in order
    The edit plan the report carries has `transition` / `transition_duration` on the clips that crossfade, which is
    what the render shows.
 
-Speed-up is not in the engine yet, so `totals.sped_up` is always 0 (it is in the report so the shape will not change
-when clip speed lands).
+The plan does not speed spans up (a clip's `speed` is set separately, SPL-121), so `totals.sped_up` is always 0 (it is
+in the report so the shape will not change if it ever does).
 
 The report (version 1)
 ----------------------
@@ -404,7 +404,7 @@ def build_condensed_plan(
             "kept": _r(kept_seconds),
             "cut": _r(max(0.0, duration - kept_seconds)),
             "cut_dead": _r(cut_dead),
-            "sped_up": 0.0,  # clip speed is not in the engine yet (SPL-121)
+            "sped_up": 0.0,  # the plan does not speed spans up (clip speed, SPL-121, is a clip property)
             "output": total,
         },
         "spans": report_spans,

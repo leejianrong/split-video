@@ -41,11 +41,11 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    To hit a target length (a 15 minute cut of a long recording) choose the spans yourself, then call
    `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
-   (over or under is a warning, not an error), `totals` (`sped_up` is always 0, speed is not built yet), every kept
+   (over or under is a warning, not an error), `totals` (`sped_up` is always 0: the plan does not speed spans up), every kept
    span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline.
    Joins are hard cuts by default; `transition` "crossfade" (with `transition_duration`) softens every one and `joins`
    `[{at, transition}]` changes single joins by the span index of the dry run (a crossfade makes the output shorter by its
-   length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip, `denoise` (0..1) cleans its sound of steady noise,
+   length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip, `speed` (0.25..4) plays it faster or slower with the pitch kept (it then lasts (out - in) / speed and the clips after it move), `denoise` (0..1) cleans its sound of steady noise,
    `audio_tracks` picks which audio streams of a multi-track recording it plays (the numbers are in `list_assets`' `audio_tracks`; the default mixes all),
    and `duck` (dB) lowers music under the main track's speech. `apply_ops` `set_loudness` normalises the export to a LUFS target (the render reports `loudness`).
 5. **Plan.** Write one edit plan and call `apply_plan()` with `dry_run` true, read `warnings` and the returned

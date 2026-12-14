@@ -104,7 +104,7 @@ def remove_redaction(project: Project, redaction_id: str) -> Project:
 
 @dataclass(frozen=True)
 class Window:
-    """The part of a redaction one clip shows, in seconds from the start of the clip."""
+    """The part of a redaction one clip shows, in timeline seconds from the start of the clip."""
 
     redaction: Redaction
     start: float
@@ -122,7 +122,7 @@ def windows(project: Project, clip: Clip, kinds: tuple[str, ...] = PICTURE_KINDS
             continue
         a, b = max(r.start, clip.in_point), min(r.end, clip.out_point)
         if b > a:
-            out.append(Window(r, a - clip.in_point, b - clip.in_point))
+            out.append(Window(r, (a - clip.in_point) / clip.speed, (b - clip.in_point) / clip.speed))
     return out
 
 

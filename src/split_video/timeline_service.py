@@ -949,6 +949,7 @@ def describe(
                         "transition_duration": timeline.ms(c.transition_duration),
                         "fade_in": timeline.ms(c.fade_in),
                         "fade_out": timeline.ms(c.fade_out),
+                        "speed": c.speed,
                         "denoise": c.denoise,
                         "audio_tracks": list(c.audio_tracks),
                         "duck": timeline.ms(c.duck),

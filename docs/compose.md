@@ -335,6 +335,20 @@ version 6. A build that only knows version 5 ignores the fades and drops them on
 picture fades from and to black (an overlay's transparency, on its own track) and the sound ramps, with `fade` / `afade`
 over the clip's own span; on a jump cut the 20 ms join fade stays and the fade-in is applied on top.
 
+## Clip speed
+
+A media clip's optional `speed` (SPL-121; 0.25 to 4, default 1; `compose set --speed`, MCP `set_timeline_clip`, the
+`set_clip_properties` op, the edit plan's clip fields, the editor's Speed tab) plays the clip's source stretch
+`in`..`out` that many times as fast. `in` and `out` stay source seconds, so the clip lasts `(out - in) / speed` on the
+timeline (`duration` in the clip listings): 60 source seconds at 2x take 30. Everything that lays clips out uses that
+length: the main track closes or opens the gap behind the clip, a free-track clip that would overlap its neighbour is
+refused, `split_clip` and `delete_range` cut at timeline times, and chapters, markers, keyframes and redactions, which are
+anchored to source seconds, follow the picture. At render time the picture is retimed with `setpts` and the sound with
+an `atempo` chain (each `atempo` takes 0.5 to 2, so 4x is two), so the pitch is kept. The camera clip of a linked camera
+track copies its primary's speed. A title has no speed. Saved only when not 1; this made the file format version 13, a
+version 12 file loads as it is (normal speed) and is written back as version 13, and a build that only knows version 12
+drops the speed on its next save. Not covered: speed ramps and curves.
+
 ## Noise reduction and audio tracks
 
 Two per-clip sound options (SPL-162, SPL-163). Both are properties of a media clip, set with `compose set --denoise` /

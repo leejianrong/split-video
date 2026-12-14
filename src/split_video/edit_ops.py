@@ -128,6 +128,7 @@ _PROPERTY_FIELDS = tuple(
         "saturation",
         "fade_in",
         "fade_out",
+        "speed",
         "denoise",
         "duck",
     )
@@ -927,6 +928,11 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "ops.clip.audio_track_unknown",
         "audio_tracks",
         "the asset has fewer audio streams: see its audio_tracks in list_assets",
+    ),
+    "speed_not_applicable": (
+        "plan.clip.field_not_applicable",
+        "speed",
+        "only media clips have a speed: a title lasts as long as set",
     ),
     "duck_not_applicable": (
         "plan.clip.field_not_applicable",

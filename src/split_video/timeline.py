@@ -17,6 +17,7 @@ live in `timeline_ops.py` and rendering in `render.py`.
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -98,7 +99,15 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # main track and rewritten by every save, so cutting, trimming, moving or removing a primary clip does the same to
 # its camera clip. Version 11 files have none, so `_v11_to_v12` only stamps the version. A build that only knows
 # version 11 ignores `links` and drops them when it saves, which leaves the camera track as plain clips.
-FORMAT_VERSION = 12
+#
+# Version 13 (clip speed, SPL-121): a media clip's optional `speed` (0.25 to 4, 1 = normal), written only when not 1.
+# `in` and `out` stay source seconds; the clip plays that stretch `speed` times as fast, so it lasts `(out - in) /
+# speed` on the timeline (`Clip.duration`) and every layout, ripple and total uses that. Keyframes, chapters, markers
+# and redactions stay anchored to source seconds. Version 12 files have none, so `_v12_to_v13` only stamps the version.
+# A build that only knows version 12 ignores `speed` and drops it when it saves, which plays the clip at normal speed.
+FORMAT_VERSION = 13
+
+MIN_SPEED, MAX_SPEED = 0.25, 4.0
 
 KEYFRAME_PROPERTIES = ("x", "y", "scale", "opacity", "volume")
 
@@ -139,6 +148,9 @@ class Clip:
     # makes the clip shorter than that is handled at render time (`fades`).
     fade_in: float = 0.0
     fade_out: float = 0.0
+    # Playback speed (SPL-121), `MIN_SPEED` to `MAX_SPEED`: the source stretch `in_point`..`out_point` plays this many
+    # times as fast, with the pitch of the sound kept. `duration` is the time it takes on the timeline.
+    speed: float = 1.0
     # Ducking (SPL-90): dB this clip's sound is lowered by while the main track's sound is loud (speech). 0 = off.
     duck: float = 0.0
     # Noise reduction (SPL-162): strength 0 (off) to 1, applied to this clip's sound at render.
@@ -192,7 +204,7 @@ class Clip:
     @property
     def fades(self) -> tuple[float, float]:
         """The fade-in and fade-out as rendered: each at most the clip's length, together at most the clip's length."""
-        length = self.out_point - self.in_point
+        length = self.duration
         fade_in = min(self.fade_in, length)
         return fade_in, min(self.fade_out, length - fade_in)
 
@@ -208,8 +220,22 @@ class Clip:
         return {"x": self.crop_x, "y": self.crop_y, "w": self.crop_w, "h": self.crop_h}
 
     @property
-    def duration(self) -> float:
+    def source_span(self) -> float:
+        """Seconds of the source the clip plays (`out_point - in_point`), whatever its speed."""
         return self.out_point - self.in_point
+
+    @property
+    def duration(self) -> float:
+        """Seconds the clip takes on the timeline: its source span divided by its speed."""
+        return (self.out_point - self.in_point) / self.speed
+
+    def timeline_at(self, source_time: float) -> float:
+        """Where `source_time` (seconds into the source) falls on the timeline."""
+        return self.start + (source_time - self.in_point) / self.speed
+
+    def source_at(self, timeline_time: float) -> float:
+        """The second of the source shown at `timeline_time`."""
+        return self.in_point + (timeline_time - self.start) * self.speed
 
     @property
     def end(self) -> float:
@@ -446,6 +472,7 @@ def to_dict(project: Project) -> dict[str, Any]:
                         "transition_duration": c.transition_duration,
                         **({"fade_in": c.fade_in} if c.fade_in else {}),
                         **({"fade_out": c.fade_out} if c.fade_out else {}),
+                        **({"speed": c.speed} if c.speed != 1.0 else {}),
                         **({"duck": c.duck} if c.duck else {}),
                         **({"denoise": c.denoise} if c.denoise else {}),
                         **({"audio_tracks": list(c.audio_tracks)} if c.audio_tracks else {}),
@@ -536,6 +563,7 @@ MIGRATIONS = {
     9: lambda data: dict(data),
     10: lambda data: dict(data),
     11: lambda data: dict(data),
+    12: lambda data: dict(data),
 }
 
 
@@ -549,6 +577,13 @@ def migrate(data: dict[str, Any]) -> dict[str, Any]:
         data = {**MIGRATIONS[version](data), "version": version + 1}
         version += 1
     return data
+
+
+def _speed_from_dict(value: Any) -> float:
+    speed = float(value)
+    if not math.isfinite(speed) or speed <= 0:
+        raise ValueError(f"clip speed must be above 0, not {value!r}")
+    return speed
 
 
 def from_dict(data: dict[str, Any]) -> Project:
@@ -572,6 +607,7 @@ def from_dict(data: dict[str, Any]) -> Project:
                 transition_duration=float(c.get("transition_duration", 0.0)),
                 fade_in=float(c.get("fade_in", 0.0)),
                 fade_out=float(c.get("fade_out", 0.0)),
+                speed=_speed_from_dict(c.get("speed", 1.0)),
                 duck=float(c.get("duck", 0.0)),
                 denoise=float(c.get("denoise", 0.0)),
                 audio_tracks=tuple(int(n) for n in c.get("audio_tracks", ())),

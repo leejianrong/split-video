@@ -162,6 +162,7 @@ export type ClipProperties = Partial<{
   saturation: number;
   fade_in: number;
   fade_out: number;
+  speed: number;
   crop: Crop | null;
   fit: string;
 }>;

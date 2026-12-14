@@ -70,7 +70,7 @@ function segmentsOf(timeline: ProjectOut | null): { clip: ClipOut; number: numbe
   return media.map((clip, i) => ({ clip, number: i + 1 }));
 }
 
-const length = (c: ClipOut): number => Math.max(0, c.out_point - c.in_point);
+const length = (c: ClipOut): number => Math.max(0, (c.out_point - c.in_point) / (c.speed ?? 1));
 
 /** Labels the Highlights tab gives the clips it makes (docs/highlights.md): `Short: <title>` and `Highlight N`. */
 export const isHighlightLabel = (label: string | undefined): boolean =>

@@ -12,7 +12,7 @@ surfaces, not the browser.)
 | `first-run.spec.ts` | Import a recording on the first-run page, "Split into songs" finds three songs, the editor opens on the Media tab with three labelled segments; a file that is not a video reports an error with a fix |
 | `media-tab.spec.ts` | Import a second recording from the Media tab, drag its card to the timeline, and the add button |
 | `highlights.spec.ts` | Find highlights, review the cards, Make short (a labelled, cropped clip lands on the timeline), Dismiss |
-| `inspector.spec.ts` | Change a clip's volume (saved, survives a reload); an out-of-range value is refused and nothing is saved |
+| `inspector.spec.ts` | Change a clip's volume (saved, survives a reload); an out-of-range value is refused and nothing is saved; the Speed tab halves a clip at 2x (saved, survives a reload) and refuses an out-of-range speed |
 | `export.spec.ts` | Render the timeline to a tiny 720p file from the export dialog and check it with `ffprobe`; an existing file fails with a fix |
 | `live-refresh.spec.ts` | An outside CLI edit (`apply-ops`) appears in the open editor without a reload; removing the selected clip clears the selection |
 | `preview.spec.ts` | The preview shows a still at the playhead, follows ruler clicks with few requests, and redraws (same time, new picture) when an outside edit adds a picture-in-picture and a title |
