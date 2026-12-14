@@ -114,10 +114,6 @@ def _lock_for(asset_id: str) -> threading.Lock:
         return _locks.setdefault(asset_id, threading.Lock())
 
 
-class NoVideoError(Exception):
-    """The asset has no video stream, so there is nothing to proxy."""
-
-
 # --- what exists -------------------------------------------------------------------------
 
 

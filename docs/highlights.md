@@ -154,7 +154,7 @@ the batch is refused nothing is written and nothing is accepted.
 | HTTP | `GET /api/v1/assets/{id}/highlight-reviews`, `PUT /api/v1/assets/{id}/highlight-reviews/{key}` (`{state, start, end, adjusted_start, adjusted_end}`, `state: null` clears, `"pending"` keeps only adjusted edges; `If-Match` = the reviews' revision) | `POST /api/v1/project/highlights?path=VIDEO` (`{asset, kind: "short"\|"clip", items: [{start, end, title, scored}]}`, `If-Match` = the project's revision) |
 | CLI | `highlight-reviews TARGET [--json]`, `review-highlight TARGET --start S --end E --state accepted\|dismissed\|pending\|clear [--adjusted-start --adjusted-end] [--base-revision N]` | `make-short TARGET --range START-END ... [--clip] [--video PATH] [--base-revision N] [--json]` |
 | MCP | `get_highlight_reviews(asset)`, `review_highlight(asset, start, end, state, adjusted_start, adjusted_end, base_revision)` | `make_short(video, asset, ranges, kind, base_revision)` |
-| Python | `highlight_review.load`, `set_review`, `annotate` | `highlight_review.make_clips(media, store, video, asset_id, items, kind, base_revision=)` |
+| Python | `highlight_review.load`, `set_review` | `highlight_review.make_clips(media, store, video, asset_id, items, kind, base_revision=)` |
 
 The make answer is the ops result (`revision` is the project's new one) plus `made` (`key`, `clip`, `label`, `start`,
 `end`) and the new `reviews`. To undo, remove those clips with `apply_ops` (`remove_clip`) and clear the reviews.
