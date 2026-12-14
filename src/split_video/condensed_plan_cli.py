@@ -19,6 +19,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from split_video import cli_errors, condensed_plan, dead_stretches, edit_plan
+from split_video import project as project_module
 from split_video.errors import RevisionConflictError
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
@@ -87,7 +88,13 @@ def condense_cmd(
     keep: list[str] = typer.Option([], "--keep", help="A span to keep, START-END (seconds or 1:23:45). Repeatable."),
     keep_file: str | None = typer.Option(None, "--keep-file", help="JSON spans to keep (a file, or - for stdin)."),
     target_length: str = typer.Option(..., "--target-length", help="The length to aim for (seconds or 15:00)."),
-    project: str = typer.Option(..., "--project", help="Name of the timeline project to create."),
+    project: str | None = typer.Option(None, "--project", help="Name of the timeline project to create."),
+    video: str | None = typer.Option(
+        None,
+        "--video",
+        help="Instead of --project: replace this recording's own timeline (the one the editor shows) in one "
+        "undoable edit; --base-revision is its revision (compose show --video).",
+    ),
     dead: str = typer.Option("cut", "--dead", help="Dead stretches inside the kept spans: cut (default) or keep."),
     dead_file: str | None = typer.Option(
         None, "--dead-file", help="JSON dead stretches to use instead of looking them up (a file, or - for stdin)."
@@ -116,15 +123,21 @@ def condense_cmd(
     as_json: bool = _Json,
 ) -> None:
     """Build a condensed edit plan from the spans to keep and report it against a target length (a dry run)."""
+    if (project is None) == (video is None):
+        raise typer.BadParameter("give exactly one of --project and --video")
     media = LocalMediaStore(root.resolve())
     spans = [_pair(k) for k in keep]
     if keep_file is not None:
         spans += _spans_file(keep_file, ("candidates", "spans", "keep"))
     given = None if dead_file is None else _spans_file(dead_file, ("spans", "dead_stretches"))
+    store = LocalProjectStore(root.resolve())
     try:
+        ops_target = (
+            None if video is None else project_module.video_ops_target(store, media, media.resolve_user_path(video))
+        )
         result = condensed_plan.build_condensed_plan(
             media,
-            LocalProjectStore(root.resolve()),
+            store,
             _asset_id(media, target),
             spans,
             _time(target_length, "--target-length"),
@@ -141,6 +154,7 @@ def condense_cmd(
             transition=transition,
             transition_duration=transition_duration,
             joins=[_join(j) for j in join],
+            target=ops_target,
         )
     except edit_plan.PlanInvalidError as exc:
         raise cli_errors.fail(exc, as_json, always_json=True) from None

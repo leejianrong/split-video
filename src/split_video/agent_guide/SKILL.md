@@ -42,7 +42,7 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
    (over or under is a warning, not an error), `totals` (`sped_up` is always 0: the plan does not speed spans up), every kept
-   span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline.
+   span with source and output times, and the `plan`. Adjust the spans and repeat, then `apply` true creates the timeline. Pass `video` (a path) instead of `project` to make the plan against the recording's own timeline, the one the user sees in the editor: `apply` replaces its clips in one undoable edit with `base_revision` from `show_timeline(video=...)`; `apply_plan()` takes `video` too.
    Joins are hard cuts by default; `transition` "crossfade" (with `transition_duration`) softens every one and `joins`
    `[{at, transition}]` changes single joins by the span index of the dry run (a crossfade makes the output shorter by its
    length, and each span of the report says how it joins). `set_timeline_clip()` `fade_in` / `fade_out` fades one clip, `speed` (0.25..4) plays it faster or slower with the pitch kept (it then lasts (out - in) / speed and the clips after it move), `denoise` (0..1) cleans its sound of steady noise,

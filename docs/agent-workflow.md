@@ -10,7 +10,7 @@ tools. The step-by-step version, with a call block for every step, is the worked
 | 1. Prepare | `scan_library`, `media_report` (`prepare`), `transcribe_asset` (`vocabulary`) | the asset id, cheap signals, a transcript | the optional transcription extra |
 | 2. Skim | `transcript_digest` | one entry per minute: words, silence, activity, first words, key terms | transcript |
 | 3. Waits and topics | `find_dead_stretches`, `find_sections` | the waits to cut and minutes-long sections to choose from | transcript or scenes |
-| 4. Condense | `condensed_plan` (`keep`, `target_seconds`, `project`; `apply`) | the timeline, reported against the target length | an asset |
+| 4. Condense | `condensed_plan` (`keep`, `target_seconds`, `project` or `video`; `apply`) | the timeline, reported against the target length | an asset |
 | 5. Clean up | `find_cleanup_candidates`, `apply_cleanup`, or `cut_words` through `apply_ops` | fillers, repeats and silences out, in one undo step | transcript (silences: a silence scan) |
 | 6. Chapters and text | `apply_ops` (`add_chapter`), `export_chapters`, `set_publish_metadata` | a YouTube-valid chapter list, title, description, tags | the timeline |
 | 7. Render | `render_timeline` or `queue_renders` | the long-form file | |

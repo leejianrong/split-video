@@ -29,13 +29,16 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from split_video import assets, timeline, timeline_ops, timeline_service
 from split_video import store as store_module
 from split_video.media_store import MediaOutsideRootError, MediaStore
 from split_video.store import ProjectStore
 from split_video.timeline import TRACK_KINDS, TRANSITIONS, Clip, Project, TimelineError, Track
+
+if TYPE_CHECKING:
+    from split_video.edit_ops import OpsTarget
 
 SCHEMA_VERSION = 1
 MODES = ("create", "replace")
@@ -1235,6 +1238,7 @@ def apply_plan(
     *,
     dry_run: bool = False,
     base_revision: int | None = None,
+    target: OpsTarget | None = None,
 ) -> dict[str, Any]:
     """Create or replace the plan's project, atomically, with ONE `save_timeline`; or, with `dry_run`, only report what
     would happen. `base_revision` (an If-Match header, `--base-revision`, the MCP argument) is the revision the plan was
@@ -1243,7 +1247,13 @@ def apply_plan(
     `PlanInvalidError` (carrying the full report) if the plan has any problem: nothing is created or changed.
     `RevisionConflictError` if the project moved on since `base_revision`: nothing is written either. Mode `create`
     saves with revision 0 expected, so two racing creators cannot both win. Dry-run is not a reservation: the
-    `revision` it reports is a prediction."""
+    `revision` it reports is a prediction.
+
+    With `target` (a recording's own timeline, `project.video_ops_target`) the plan's tracks replace that timeline's
+    clips instead, as ONE undoable edit: `project` and `mode` are ignored, `base_revision` is the revision of the
+    timeline (show_video_timeline), and the canvas, chapters, markers, redactions, links and loudness are kept."""
+    if target is not None:
+        return _apply_to_target(media, plan_doc, target, dry_run, base_revision)
     report, project, doc = _compile(media, plan_doc, store, base_revision)
     if project is None or not report.ok:
         raise PlanInvalidError(report)
@@ -1277,6 +1287,57 @@ def apply_plan(
     }
     if dry_run:  # additive (SPL-50): a dry run answers with the whole project, like an ops dry run does
         result["timeline"] = timeline_service.describe(media, name, replace(project, revision=revision), read_only=True)
+    return result
+
+
+def _apply_to_target(
+    media: MediaStore, plan_doc: Any, target: OpsTarget, dry_run: bool, base_revision: int | None
+) -> dict[str, Any]:
+    doc = dict(plan_doc) if isinstance(plan_doc, dict) else plan_doc
+    if isinstance(doc, dict):  # the address is the target: the name, mode and revision fields do not apply
+        for key in ("base_revision", "replace_unconditionally"):
+            doc.pop(key, None)
+        doc.update(project=doc.get("project") or "video", mode="create")
+    report, built, doc = _compile(media, doc, None, None)
+    if built is None or not report.ok:
+        raise PlanInvalidError(report)
+
+    def swap(stored: Project) -> Project:
+        return replace(
+            built,
+            canvas=stored.canvas,
+            chapters=stored.chapters,
+            markers=stored.markers,
+            redactions=stored.redactions,
+            links=stored.links,
+            loudness=stored.loudness,
+        )
+
+    if dry_run:
+        current = target.load()
+        store_module.check_base_revision("timeline project", target.name, current.revision, base_revision)
+        project, revision = swap(current), current.revision + 1
+    else:
+        project = target.update(swap, base_revision, "Apply plan")
+        revision = project.revision
+    result: dict[str, Any] = {
+        "project": target.name,
+        "revision": revision,
+        "action": "replaced",
+        "dry_run": dry_run,
+        "clips": sum(len(t.clips) for t in project.tracks),
+        "duration": timeline.ms(project.duration),
+        "tracks": [
+            {"id": t.id, "kind": t.kind, "clips": len(t.clips), "end": timeline.ms(t.end)} for t in project.tracks
+        ],
+        "warnings": [w.to_dict() for w in report.warnings],
+        "plan_hash": report.plan_hash,
+        **({"meta": doc["meta"]} if "meta" in doc else {}),
+    }
+    if dry_run:
+        result["timeline"] = timeline_service.describe(
+            media, target.name, replace(project, revision=revision), read_only=True
+        )
     return result
 
 

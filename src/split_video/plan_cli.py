@@ -18,7 +18,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from split_video import cli_errors, edit_plan
+from split_video import cli_errors, edit_plan, project
 from split_video.compose_cli import _fail
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
@@ -51,6 +51,12 @@ def apply_plan_cmd(
         help="The revision of the project (see `compose show`) a `replace` plan was based on. If it has moved on, "
         "nothing is written and the command exits with code 3.",
     ),
+    video: str | None = typer.Option(
+        None,
+        "--video",
+        help="Replace this recording's own timeline (the one the editor shows) with the plan's tracks, in one "
+        "undoable edit, instead of a named project; --base-revision is its revision (compose show --video).",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate and describe the result without writing anything."),
     as_json: bool = typer.Option(False, "--json", help="Print machine-readable JSON instead of a summary."),
 ) -> None:
@@ -58,9 +64,9 @@ def apply_plan_cmd(
     doc = _read(plan)
     root = root.resolve()
     try:
-        result = edit_plan.apply_plan(
-            LocalMediaStore(root), LocalProjectStore(root), doc, dry_run=dry_run, base_revision=base_revision
-        )
+        media, store = LocalMediaStore(root), LocalProjectStore(root)
+        target = None if video is None else project.video_ops_target(store, media, media.resolve_user_path(video))
+        result = edit_plan.apply_plan(media, store, doc, dry_run=dry_run, base_revision=base_revision, target=target)
     except edit_plan.PlanInvalidError as exc:
         raise cli_errors.fail(exc, as_json, always_json=True) from None
     except TimelineError as exc:
