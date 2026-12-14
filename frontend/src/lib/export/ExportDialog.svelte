@@ -3,6 +3,7 @@
   import { canvasOf } from '../state/canvas';
   import { captions } from '../state/captions.svelte';
   import { exports } from '../state/exports.svelte';
+  import { reportEditError } from '../state/editErrors';
   import { project } from '../state/project.svelte';
   import { ui } from '../state/ui.svelte';
   import Button from '../ui/Button.svelte';
@@ -63,6 +64,12 @@
     if (s.mode !== 'segments' && s.preset === 'original') s.preset = 'youtube-1080p';
   });
 
+  /** Show what a short will be: the canvas goes 9:16 (a stored edit) and the fit to Crop to fill, in the preview too. */
+  async function previewVertical() {
+    s.fit = 'crop';
+    if (project.canvas !== '9:16' && !(await project.setCanvas('9:16'))) reportEditError();
+  }
+
   async function start() {
     await exports.start();
   }
@@ -120,6 +127,24 @@
           />
         {/if}
       </div>
+
+      {#if shorts}
+        <div class="vertical" data-testid="export-vertical">
+          <p class="note">
+            Shorts are cropped to 9:16 to fill the frame. The preview shows that crop when the
+            canvas is 9:16 and the fit is Crop to fill.
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="preview-vertical"
+            disabled={project.canvas === '9:16' && s.fit === 'crop'}
+            onclick={previewVertical}
+          >
+            Preview the vertical crop
+          </Button>
+        </div>
+      {/if}
 
       <Checkbox
         label="Burn in captions ({captions.current?.label ?? captions.look.style} style)"
@@ -234,6 +259,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-3);
+  }
+  .vertical {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
   }
   .note,
   .estimate {
