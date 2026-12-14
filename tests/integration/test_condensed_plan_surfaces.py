@@ -156,3 +156,99 @@ def test_cli_apply_and_mcp_apply_give_the_same_json(clip, tmp_path):
     assert not result.is_error and result.structured_content == json.loads(out.stdout)
     assert result.structured_content["applied"]["revision"] == 1
     assert LocalProjectStore(root_a).timeline_exists("reel") and LocalProjectStore(root_b).timeline_exists("reel")
+
+
+VIDEO_BODY = {"video": "talk.mp4", "keep": KEEP, "target_seconds": 12, "dead_stretches": DEAD}
+
+
+def test_a_plan_applies_to_the_videos_own_timeline_with_a_base_revision(clip, tmp_path):
+    root, asset = workspace(clip, tmp_path, "ws")
+    http = TestClient(create_app(root, DEFAULTS))
+    url = f"/api/v1/assets/{asset}/condensed-plan"
+    dry = http.post(url, json=VIDEO_BODY)
+    assert dry.status_code == 200, dry.text
+    doc = dry.json()
+    assert doc["dry_run"] is True and doc["plan_check"]["action"] == "replaced" and doc["plan_check"]["clips"] == 3
+    assert http.get("/api/v1/project/timeline", params={"path": "talk.mp4"}).json()["revision"] == 0
+
+    stale = http.post(url, json={**VIDEO_BODY, "apply": True}, headers={"If-Match": '"5"'})
+    assert stale.status_code == 409, stale.text
+    done = http.post(url, json={**VIDEO_BODY, "apply": True}, headers={"If-Match": '"0"'})
+    assert done.status_code == 200, done.text
+    assert done.json()["applied"]["revision"] == 1
+    shown = http.get("/api/v1/project/timeline", params={"path": "talk.mp4"}).json()
+    assert shown["revision"] == 1
+    assert [(c["in_point"], c["out_point"]) for c in shown["tracks"][0]["clips"]] == [(2, 4), (6, 12), (16, 19)]
+    assert LocalProjectStore(root).list_timelines() == []  # a plan for a video makes no named project
+
+    undone = http.post("/api/v1/project/undo", params={"path": "talk.mp4"}, headers={"If-Match": '"1"'})
+    assert undone.status_code == 200, undone.text  # one apply is one undo step
+    assert len(undone.json()["tracks"][0]["clips"]) == 1
+
+
+def test_video_target_cli_and_mcp_match_http(clip, tmp_path):
+    import anyio
+
+    root, asset = workspace(clip, tmp_path, "ws")
+    http = TestClient(create_app(root, DEFAULTS)).post(f"/api/v1/assets/{asset}/condensed-plan", json=VIDEO_BODY).json()
+    flags = ["--keep", "2-9", "--keep", "8-12", "--keep", "0:16-0:19", "--keep", "30-40", "--target-length", "12"]
+    out = runner.invoke(
+        app,
+        [
+            "condense",
+            asset,
+            "--root",
+            str(root),
+            "--video",
+            "talk.mp4",
+            *flags,
+            "--dead-file",
+            str(dead_file(tmp_path)),
+            "--json",
+        ],
+    )
+    assert out.exit_code == 0, out.output
+    assert json.loads(out.stdout) == http
+
+    async def go():
+        async with Client(create_server(root)) as mcp:
+            return await mcp.call_tool(
+                "condensed_plan",
+                {"asset": asset, "keep": KEEP, "target_seconds": 12, "video": "talk.mp4", "dead_stretches": DEAD},
+            )
+
+    result = anyio.run(go)
+    assert not result.is_error, result.content
+    assert result.structured_content == http
+
+
+def test_apply_plan_takes_a_video_on_cli_and_mcp(clip, tmp_path):
+    import anyio
+
+    root, asset = workspace(clip, tmp_path, "ws")
+    plan = {
+        "schema_version": 1,
+        "project": "x",
+        "tracks": [{"kind": "video", "clips": [{"asset": asset, "in": 1, "out": 3}]}],
+    }
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan))
+    out = runner.invoke(
+        app, ["apply-plan", str(path), "--root", str(root), "--video", "talk.mp4", "--base-revision", "0", "--json"]
+    )
+    assert out.exit_code == 0, out.output
+    assert json.loads(out.stdout)["revision"] == 1
+    stale = runner.invoke(
+        app, ["apply-plan", str(path), "--root", str(root), "--video", "talk.mp4", "--base-revision", "0", "--json"]
+    )
+    assert stale.exit_code == 3
+
+    async def go():
+        async with Client(create_server(root)) as mcp:
+            return await mcp.call_tool(
+                "apply_plan", {"plan": plan, "video": "talk.mp4", "dry_run": True, "base_revision": 1}
+            )
+
+    result = anyio.run(go)
+    assert not result.is_error, result.content
+    assert result.structured_content["dry_run"] is True and result.structured_content["revision"] == 2

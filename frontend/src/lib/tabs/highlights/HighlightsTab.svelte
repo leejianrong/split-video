@@ -4,11 +4,13 @@
   import { baseName } from '../../format';
   import { assets } from '../../state/assets.svelte';
   import { highlights, PRESETS } from '../../state/highlights.svelte';
+  import { planReview } from '../../state/planReview.svelte';
   import { project } from '../../state/project.svelte';
   import { quickActions } from '../../state/quickActions.svelte';
   import { selection } from '../../state/selection.svelte';
   import { thumbs } from '../../state/thumbs.svelte';
   import { toasts } from '../../state/toasts.svelte';
+  import { ui } from '../../state/ui.svelte';
   import { frameUrl } from '../../timeline/thumbs';
   import Button from '../../ui/Button.svelte';
   import Icon from '../../ui/icons/Icon.svelte';
@@ -66,6 +68,19 @@
     if (!made && highlights.actionError) {
       toasts.error(`${highlights.actionError.message} ${highlights.actionError.fix}`.trim());
     }
+  }
+
+  /** Open the plan review with the highlights still in play, as sections to keep (in recording order). */
+  async function reviewPlan() {
+    if (!highlights.asset) return;
+    const cards = highlights.suggestions
+      .filter((s) => s.state !== 'dismissed')
+      .toSorted((a, b) => a.from - b.from);
+    ui.planReviewOpen = true;
+    await planReview.open(
+      highlights.asset.id,
+      cards.map((s) => ({ id: s.key, title: s.title, start: s.from, end: s.to })),
+    );
   }
 
   async function applyKeyword(event: Event) {
@@ -265,6 +280,14 @@
         onclick={makeAll}
       >
         Make a short from every highlight ({highlights.pending.length})
+      </Button>
+      <Button
+        data-testid="review-plan"
+        disabled={highlights.visible.length === 0 || project.status !== 'ready'}
+        title="Keep these sections as the timeline: check the length, untick any, then apply"
+        onclick={reviewPlan}
+      >
+        Review as a plan…
       </Button>
     {/if}
   {/if}

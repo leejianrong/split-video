@@ -5,6 +5,7 @@
   import { exports } from '../state/exports.svelte';
   import { ui } from '../state/ui.svelte';
   import ExportDialog from '../export/ExportDialog.svelte';
+  import PlanReviewDialog from '../plan/PlanReviewDialog.svelte';
   import Tabs from '../ui/Tabs.svelte';
   import InspectorRegion from './InspectorRegion.svelte';
   import LeftPanel from './LeftPanel.svelte';
@@ -106,6 +107,7 @@
 </div>
 
 <ExportDialog />
+<PlanReviewDialog />
 
 <style>
   .shell {

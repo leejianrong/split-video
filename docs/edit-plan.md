@@ -218,8 +218,8 @@ Picking the spans is not its job.
 | Surface | Call |
 | --- | --- |
 | HTTP | `POST /api/v1/assets/{id}/condensed-plan`, JSON body (below), optional `If-Match` for a replace |
-| CLI | `split-video condense TARGET --keep 2:00-5:30 --keep 40:00-44:10 --target-length 15:00 --project reel [--apply] [--json]` (`--keep-file spans.json` takes a `highlights --json` result as it is) |
-| MCP | `condensed_plan(asset, keep, target_seconds, project, ...)` |
+| CLI | `split-video condense TARGET --keep 2:00-5:30 --keep 40:00-44:10 --target-length 15:00 --project reel [--apply] [--json]` (or `--video v.mp4` instead of `--project`, see below; `--keep-file spans.json` takes a `highlights --json` result as it is) |
+| MCP | `condensed_plan(asset, keep, target_seconds, project or video, ...)` |
 | Python | `condensed_plan.build_condensed_plan(media, store, asset_id, keep, target_seconds, project, ...)` |
 
 Body fields: `project`, `keep` (`[{start, end}]`), `target_seconds`, and optionally `dead_mode` (`cut`, the default,
@@ -228,6 +228,21 @@ default, or `given`), `tolerance_seconds` (default 5% of the target), `mode`, `b
 `replace_unconditionally`, `apply`, and the join style below (`transition`, `transition_duration`, `joins`). CLI flags
 are `--dead cut|keep`, `--dead-file`, `--dead-preset`, `--order`, `--tolerance`, `--mode`, `--base-revision`,
 `--replace-unconditionally`, `--apply`, `--transition`, `--transition-duration`, `--join`.
+
+### Into the recording's own timeline, and the review in the editor
+
+`video` (HTTP body, CLI `--video`, MCP argument; a path in the library) replaces `project`: the plan is made against
+that recording's own timeline, the one the editor shows (`list_timelines` does not list it). The dry run reports the
+result as usual; `apply` replaces the timeline's clips in ONE undoable edit and keeps its canvas, chapters, markers,
+redactions, links and loudness. `base_revision` (or `If-Match`, `--base-revision`) is then the timeline's revision from
+`show_timeline with video` / `compose show --video`; a stale one is a `revision_conflict` on the dry run and on apply, and
+nothing is written. `mode` and `replace_unconditionally` do not apply. `apply_plan` takes the same `video` (CLI
+`apply-plan --video`, MCP `apply_plan(video=...)`) for a plan you wrote yourself: its `project` and `mode` are ignored.
+
+The editor uses this for **Review as a plan** in the Highlights tab: the sections still in play are listed with a
+toggle and editable edges, every change asks the dry run again so the totals are the engine's, and Apply sends the
+same request with `apply` and the page's revision. A plan an agent wants a human to look at is therefore passed as
+spans (`keep`) rather than held in a file: nothing is stored between the dry run and the apply.
 
 **It is a dry run unless `apply` is true.** The dry run writes nothing but checks the plan the way `apply_plan` does
 (so `mode: create` on a project that exists is `plan.invalid` already here). With `apply` the same plan is applied

@@ -4,7 +4,9 @@
 highlight candidates), a `target_seconds` and the `project` to build, and answers with the plan and a dry-run report
 (kept, cut and sped-up time, total against target, every kept span with its source and output times). It writes
 nothing unless the body says `"apply": true`, which creates (or replaces) the timeline project through the same
-`apply_plan` the plan route uses. Over or under the target is a warning. 404 for an unknown asset, 422 for bad
+`apply_plan` the plan route uses. With `video` (a path in the browse root) instead of `project` the plan is made
+against that recording's own timeline, the one the editor shows: the dry run reports the result and applying replaces
+the timeline's clips as one undoable edit, with `If-Match` (or `base_revision`) the timeline's revision. Over or under the target is a warning. 404 for an unknown asset, 422 for bad
 arguments, an empty result (`plan.empty`) or an invalid plan, 409 for a stale revision. `If-Match` carries the revision of
 a replace (or `base_revision` in the body). The CLI (`condense`) and MCP (`condensed_plan`) return the same JSON.
 """
@@ -13,16 +15,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from split_video import assets, condensed_plan, edit_plan
+from split_video import assets, condensed_plan, edit_plan, project
 from split_video import dead_stretches as dead_module
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
 from split_video.editor.plan import invalid_response
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision
-from split_video.media_store import MediaError
+from split_video.errors import ProjectError, RevisionConflictError
+from split_video.ffmpeg import ProbeError
+from split_video.media_store import MediaError, MediaOutsideRootError
 from split_video.store_provider import StoreProvider
 from split_video.timeline import TimelineError
 
@@ -47,7 +51,8 @@ class JoinIn(BaseModel):
 class CondensedPlanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    project: str
+    project: str | None = None  # the timeline project to build; leave out with `video`
+    video: str | None = None  # the recording whose own timeline (the editor's) the plan replaces
     keep: list[SpanIn] = Field(min_length=1)
     target_seconds: float
     dead_mode: str = "cut"  # cut | keep
@@ -69,7 +74,7 @@ class CondensedPlanOut(BaseModel):
 
     version: int
     asset: str
-    project: str
+    project: str  # the named project, or the video's id when it targeted a video
     dry_run: bool
     order: str
     target: dict[str, Any]  # {seconds, tolerance, status, difference}
@@ -112,6 +117,15 @@ def make_router(provider: StoreProvider) -> APIRouter:
         except (TimelineError, MediaError) as exc:
             raise api_error(404, exc) from None
         revision = base if base is not None else body.base_revision
+        target = None
+        if body.video is not None:
+            try:
+                source = ctx.media.resolve(body.video)
+            except MediaOutsideRootError:
+                raise HTTPException(status_code=400, detail="path escapes the browse root") from None
+            if not ctx.media.is_file(source):
+                raise HTTPException(status_code=404, detail="file not found")
+            target = project.video_ops_target(ctx.store, ctx.media, source)
         try:
             return condensed_plan.build_condensed_plan(
                 ctx.media,
@@ -120,6 +134,7 @@ def make_router(provider: StoreProvider) -> APIRouter:
                 [s.model_dump() for s in body.keep],
                 body.target_seconds,
                 body.project,
+                target=target,
                 dead_mode=body.dead_mode,
                 dead_stretches=None if body.dead_stretches is None else [s.model_dump() for s in body.dead_stretches],
                 dead_preset=body.dead_preset,
@@ -135,7 +150,9 @@ def make_router(provider: StoreProvider) -> APIRouter:
             )
         except edit_plan.PlanInvalidError as exc:
             return invalid_response(exc)
-        except (condensed_plan.CondensedPlanError, dead_module.DeadStretchError) as exc:
+        except RevisionConflictError:
+            raise  # the app's handler answers it: 409 with the current revision
+        except (condensed_plan.CondensedPlanError, dead_module.DeadStretchError, ProjectError, ProbeError) as exc:
             raise api_error(422, exc) from None
 
     return router

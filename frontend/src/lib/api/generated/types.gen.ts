@@ -1084,7 +1084,7 @@ export type CondensedPlanIn = {
   /**
    * Project
    */
-  project: string;
+  project?: string | null;
   /**
    * Replace Unconditionally
    */
@@ -1105,6 +1105,10 @@ export type CondensedPlanIn = {
    * Transition Duration
    */
   transition_duration?: number;
+  /**
+   * Video
+   */
+  video?: string | null;
 };
 
 /**

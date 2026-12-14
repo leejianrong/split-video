@@ -162,3 +162,30 @@ def test_a_dry_run_writes_nothing_and_apply_creates_the_timeline(waits):
 def test_bad_arguments_are_condensed_plan_errors(waits, keep, kwargs):
     with pytest.raises(condensed_plan.CondensedPlanError):
         condense(waits, keep, **kwargs)
+
+
+def test_a_target_replaces_the_videos_own_timeline_in_one_undoable_edit(waits):
+    from split_video import project
+    from split_video.errors import RevisionConflictError
+
+    media, asset = waits
+    store = InMemoryProjectStore()
+    target = project.video_ops_target(store, media, "waits.mp4")
+    keep = [span(10, 20), span(30, 45)]
+    dry = condensed_plan.build_condensed_plan(
+        media, store, asset.id, keep, 25, None, dead_stretches=[], target=target, base_revision=0
+    )
+    assert dry["dry_run"] and dry["plan_check"]["action"] == "replaced" and dry["plan_check"]["clips"] == 2
+    assert target.load().revision == 0  # a dry run writes nothing
+    with pytest.raises(RevisionConflictError):
+        condensed_plan.build_condensed_plan(
+            media, store, asset.id, keep, 25, None, dead_stretches=[], target=target, base_revision=3
+        )
+    done = condensed_plan.build_condensed_plan(
+        media, store, asset.id, keep, 25, None, dead_stretches=[], target=target, base_revision=0, apply=True
+    )
+    assert done["applied"]["revision"] == 1 and done["applied"]["project"] == "waits.mp4"
+    clips = target.load().tracks[0].clips
+    assert [(c.in_point, c.out_point) for c in clips] == [(10, 20), (30, 45)]
+    store.step_history("split", "waits.mp4", "undo", 1)
+    assert len(target.load().tracks[0].clips) == 1  # one apply is one undo step

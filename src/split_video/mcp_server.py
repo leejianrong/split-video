@@ -81,6 +81,7 @@ from split_video import chapter_cards as chapter_cards_module
 from split_video import clips as clips_engine
 from split_video import condensed_plan as condensed_engine
 from split_video import preview_range as preview_range_module
+from split_video import project as project_module
 from split_video.editor.cache import ClassificationCache
 from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out
 from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
@@ -1600,7 +1601,7 @@ def create_server(
 
     @server.tool(annotations=_REPLACES_PROJECT)
     async def apply_plan(
-        plan: dict[str, Any], dry_run: bool = False, base_revision: int | None = None
+        plan: dict[str, Any], dry_run: bool = False, base_revision: int | None = None, video: str | None = None
     ) -> dict[str, Any]:
         """Build a WHOLE timeline from ONE JSON edit plan instead of dozens of single edits (a highlights reel: one
         call). `plan` is `{"schema_version": 1, "project": "<name>", "mode": "create"|"replace", "tracks": [{"kind":
@@ -1615,15 +1616,28 @@ def create_server(
         describes the result. A tool error for an invalid plan carries EVERY problem as JSON
         `{"error": "plan_invalid", "errors": [{"path": "/tracks/0/clips/3/out", "code": "plan.clip.out_of_range",
         "message", "hint"}]}`: fix them all and call again. A stale `base_revision` is a revision_conflict error.
-        Returns project, revision, action, clips, duration, per-track summary, warnings and plan_hash."""
-        return await run(lambda: edit_plan.apply_plan(media, store, plan, dry_run=dry_run, base_revision=base_revision))
+        Returns project, revision, action, clips, duration, per-track summary, warnings and plan_hash. With `video`
+        (a path, as for list_videos) the plan replaces that recording's OWN timeline (the one the editor shows) in one
+        undoable edit instead of a named project: `project` and `mode` are ignored, `base_revision` is the timeline's
+        revision (show_timeline with video), and canvas, chapters and markers are kept; `dry_run` returns the result as
+        `timeline`."""
+        return await run(
+            lambda: edit_plan.apply_plan(
+                media,
+                store,
+                plan,
+                dry_run=dry_run,
+                base_revision=base_revision,
+                target=None if video is None else project.video_ops_target(store, media, resolve(video)),
+            )
+        )
 
     @server.tool(annotations=_REPLACES_PROJECT)
     async def condensed_plan(
         asset: str,
         keep: list[dict[str, Any]],
         target_seconds: float,
-        project: str,
+        project: str | None = None,
         dead_mode: str = "cut",
         dead_stretches: list[dict[str, Any]] | None = None,
         dead_preset: str = dead_stretches.DEFAULT_PRESET,
@@ -1636,6 +1650,7 @@ def create_server(
         transition: str = "cut",
         transition_duration: float = 0.5,
         joins: list[dict[str, Any]] | None = None,
+        video: str | None = None,
     ) -> dict[str, Any]:
         """Build a condensed edit plan for the library asset `asset` from the spans YOU chose to keep (`keep`:
         `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
@@ -1656,7 +1671,10 @@ def create_server(
         `[{at, transition, duration}]` overrides the join before span number `at` of the report (from 1) with
         "cut" or "crossfade". A crossfade overlaps the spans, so the output is shorter by its length (`spans[]`
         report each join's `transition` and `transition_duration`); one too long for its neighbours is shortened
-        (warning condensed.transition_shortened)."""
+        (warning condensed.transition_shortened). Instead of `project`, `video` (a path, as for list_videos) makes the plan
+        against that recording's OWN timeline, the one the editor shows: the dry run reports the result and `apply=true`
+        replaces its clips in one undoable edit; `base_revision` is then the timeline's revision (show_timeline with
+        `video`; stale: revision_conflict), and `mode` and `replace_unconditionally` are ignored."""
 
         def build() -> dict[str, Any]:
             return condensed_engine.build_condensed_plan(
@@ -1678,6 +1696,7 @@ def create_server(
                 transition=transition,
                 transition_duration=transition_duration,
                 joins=joins,
+                target=None if video is None else project_module.video_ops_target(store, media, resolve(video)),
             )
 
         return await run(build)

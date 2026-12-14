@@ -56,13 +56,16 @@ from __future__ import annotations
 import itertools
 import json
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from split_video import assets, edit_plan, timeline
 from split_video import dead_stretches as dead
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
 from split_video.timeline_ops import MIN_CLIP
+
+if TYPE_CHECKING:
+    from split_video.edit_ops import OpsTarget
 
 VERSION = 1
 ORDERS = ("source", "given")
@@ -170,7 +173,7 @@ def build_condensed_plan(
     asset_id: str,
     keep: list[dict[str, Any]],
     target_seconds: float,
-    project: str,
+    project: str | None,
     *,
     dead_mode: str = "cut",
     dead_stretches: list[dict[str, Any]] | None = None,
@@ -184,8 +187,13 @@ def build_condensed_plan(
     transition: str = "cut",
     transition_duration: float = DEFAULT_TRANSITION_SECONDS,
     joins: list[dict[str, Any]] | None = None,
+    target: OpsTarget | None = None,
 ) -> dict[str, Any]:
     """The condensed plan and its report (see the module docstring). Writes nothing unless `apply`.
+
+    With `target` (a recording's own timeline, `project.video_ops_target`) the plan replaces that timeline's clips in
+    one undoable edit instead of creating a named project: `project`, `mode` and `replace_unconditionally` are not
+    used, `base_revision` is the timeline's revision (a stale one is a `RevisionConflictError`, also on the dry run).
 
     `CondensedPlanError` for bad arguments, `EmptyPlanError` when nothing is left, `AssetNotFoundError` for an unknown
     asset, `PlanInvalidError` when the plan is not valid (for instance `mode: create` on an existing project: fix it
@@ -369,23 +377,27 @@ def build_condensed_plan(
             "add a span or widen one; the plan is valid as it is",
         )
 
+    if target is not None:
+        project, mode, replace_unconditionally = target.name, "create", False
+    elif not project:
+        raise CondensedPlanError("give the project to build, or the video whose own timeline to replace")
     plan: dict[str, Any] = {
         "schema_version": edit_plan.SCHEMA_VERSION,
-        "project": project,
+        "project": "video" if target is not None else project,
         "mode": mode,
         "tracks": [{"kind": "video", "clips": clips}],
         "meta": {"by": "condensed_plan", "asset": asset.id, "target_seconds": target_seconds},
     }
-    if base_revision is not None:
+    if base_revision is not None and target is None:
         plan["base_revision"] = base_revision
     if replace_unconditionally:
         plan["replace_unconditionally"] = True
 
-    checked = edit_plan.apply_plan(media, store, plan, dry_run=True, base_revision=base_revision)
+    checked = edit_plan.apply_plan(media, store, plan, dry_run=True, base_revision=base_revision, target=target)
     plan_check = {k: checked[k] for k in ("clips", "duration", "revision", "action", "plan_hash", "warnings")}
     for w in checked["warnings"]:
         warn(w["code"], w["message"], w.get("hint", ""))
-    applied = edit_plan.apply_plan(media, store, plan, base_revision=base_revision) if apply else None
+    applied = edit_plan.apply_plan(media, store, plan, base_revision=base_revision, target=target) if apply else None
 
     return {
         "version": VERSION,

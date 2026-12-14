@@ -1719,8 +1719,15 @@
             "type": "string"
           },
           "project": {
-            "title": "Project",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
           },
           "replace_unconditionally": {
             "default": false,
@@ -1751,10 +1758,20 @@
             "default": 0.5,
             "title": "Transition Duration",
             "type": "number"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video"
           }
         },
         "required": [
-          "project",
           "keep",
           "target_seconds"
         ],

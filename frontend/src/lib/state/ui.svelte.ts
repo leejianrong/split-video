@@ -18,6 +18,7 @@ import {
 export class UiState {
   helpOpen = $state(false);
   exportOpen = $state(false);
+  planReviewOpen = $state(false);
   activeTab = $state<TabId>('media');
   /** The sizes the user chose. What is drawn is `sizes`, which also fits the window. */
   chosen = $state<Sizes>({ ...DEFAULT_SIZES });
