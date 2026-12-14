@@ -9,6 +9,7 @@
   import { playhead } from '../state/playhead.svelte';
   import { project } from '../state/project.svelte';
   import { rangeSelection } from '../state/rangeSelection.svelte';
+  import { snapping } from '../state/snapping.svelte';
   import { timelineView } from '../state/timelineView.svelte';
   import { reportEditError } from '../state/editErrors';
   import { waveforms } from '../state/waveforms.svelte';
@@ -170,9 +171,24 @@
     lanes: () => lanes,
     laneAtY: (y) => laneAt(lanes, y),
     commit: (ops, what) => commit(ops, what),
+    snapPoints: (clipId) => (snapping.enabled ? snapPoints(clipId) : null),
   });
 
-  let lastPointer = { x: 0, y: 0 };
+  /** What an edge can snap to: the start and end of every other clip, the playhead, the timeline start and the markers. */
+  function snapPoints(clipId: string): number[] {
+    const points = [0, playhead.time];
+    const all = lanes.flatMap((l) => l.clips);
+    for (const clip of all) {
+      if (clip.id !== clipId) points.push(clip.start, clip.end);
+    }
+    for (const marker of project.timeline?.markers ?? []) {
+      const spot = sourceToTimeline(all, marker.asset, marker.at, marker.at + 0.001)[0];
+      if (spot) points.push(spot.start);
+    }
+    return points;
+  }
+
+  let lastPointer = { x: 0, y: 0, alt: false };
   let dragFrame = 0;
 
   function laneY(clientY: number): number {
@@ -189,17 +205,17 @@
     clipSelection.select(clip.id, event.shiftKey || event.ctrlKey || event.metaKey);
     if (lane.track.locked || lane.kind === 'main-audio') return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    lastPointer = { x: event.clientX, y: event.clientY };
+    lastPointer = { x: event.clientX, y: event.clientY, alt: event.altKey };
     drag.begin(kind, lane, clip, event.clientX, event.clientY);
   }
 
   function onMove(event: PointerEvent): void {
     if (!drag.active) return;
-    lastPointer = { x: event.clientX, y: event.clientY };
+    lastPointer = { x: event.clientX, y: event.clientY, alt: event.altKey };
     if (dragFrame) return;
     dragFrame = requestAnimationFrame(() => {
       dragFrame = 0;
-      drag.update(lastPointer.x, lastPointer.y, laneY(lastPointer.y));
+      drag.update(lastPointer.x, lastPointer.y, laneY(lastPointer.y), lastPointer.alt);
     });
   }
 
@@ -207,7 +223,7 @@
     if (!drag.active) return;
     if (dragFrame) cancelAnimationFrame(dragFrame);
     dragFrame = 0;
-    drag.update(event.clientX, event.clientY, laneY(event.clientY));
+    drag.update(event.clientX, event.clientY, laneY(event.clientY), event.altKey);
     await drag.finish(); // commits one edit; `commit` announces it or shows the engine's refusal
   }
 
@@ -324,6 +340,11 @@
   );
   $effect(() => registerAction('timeline.fit', () => timelineView.fit()));
   $effect(() =>
+    registerAction('timeline.snapping', () =>
+      announce(snapping.toggle() ? 'Snapping on' : 'Snapping off'),
+    ),
+  );
+  $effect(() =>
     registerAction('ui.escape', () => {
       if (shortcuts.currentScope() === 'dialog') return false;
       if (drag.active) return drag.cancel();
@@ -403,6 +424,14 @@
           style:top="{dragLane.top}px"
           style:height="{dragLane.height}px"
           data-testid="drop-marker"
+        ></div>
+      {/if}
+      {#if dragState?.moved && dragState.guide != null}
+        <div
+          class="guide"
+          style:left="{timeToX(dragState.guide, view)}px"
+          style:height="{totalHeight}px"
+          data-testid="snap-guide"
         ></div>
       {/if}
       {#if dragState?.moved && dragState.hint && dragLane}
@@ -570,6 +599,15 @@
     position: absolute;
     width: 3px;
     margin-left: -1px;
+    background: var(--color-accent);
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .guide {
+    position: absolute;
+    top: 0;
+    width: 1px;
     background: var(--color-accent);
     pointer-events: none;
     z-index: 4;

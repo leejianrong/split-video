@@ -11,6 +11,7 @@ import {
   type Edge,
 } from './edits';
 import { canDropOn, type Lane } from './lanes';
+import { snapEdges, SNAP_PX } from './snap';
 
 export type DragKind = 'move' | 'trim-start' | 'trim-end';
 
@@ -33,6 +34,8 @@ export interface DragState {
   marker: number | null;
   /** The operations a release commits (empty: nothing would change). */
   ops: EditOp[];
+  /** The timeline second the dragged edge snapped to (the guide line), or null. */
+  guide: number | null;
   /** The tooltip while trimming ("New length 4 min 12 s"). */
   hint: string;
   moved: boolean;
@@ -45,6 +48,8 @@ export interface DragDeps {
   laneAtY(y: number): Lane | null;
   /** Run the operations as one edit; resolves with whether they applied. */
   commit(ops: EditOp[], what: string): Promise<boolean>;
+  /** The times an edge can snap to while `clipId` is dragged (other clips' edges, the playhead, markers); null: snapping is off. */
+  snapPoints?(clipId: string): readonly number[] | null;
 }
 
 export type DragOutcome = 'click' | 'committed' | 'rejected' | 'nothing';
@@ -78,13 +83,15 @@ export class ClipDrag {
       dy: 0,
       targetLaneId: null,
       marker: null,
+      guide: null,
       ops: [],
       hint: '',
       moved: false,
     };
   }
 
-  update(x: number, y: number, laneY: number): void {
+  /** `noSnap` is true while Alt is held: that drag does not snap. */
+  update(x: number, y: number, laneY: number, noSnap = false): void {
     const state = this.active;
     const lane = this.#lane;
     const clip = this.#clip;
@@ -93,8 +100,17 @@ export class ClipDrag {
     const dyPx = y - this.#origin.y;
     if (!state.moved && Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) return;
     const delta = dxPx / this.#deps.pxPerSecond();
-    if (state.kind === 'move') this.#move(state, lane, clip, delta, dyPx, laneY);
-    else this.#trim(state, lane, clip, state.kind === 'trim-start' ? 'start' : 'end', delta);
+    const points = noSnap ? null : (this.#deps.snapPoints?.(clip.id) ?? null);
+    const tolerance = SNAP_PX / this.#deps.pxPerSecond();
+    state.guide = null;
+    if (state.kind === 'move') this.#move(state, lane, clip, delta, dyPx, laneY, points, tolerance);
+    else {
+      const edge = state.kind === 'trim-start' ? 'start' : 'end';
+      const at = (edge === 'start' ? clip.start : clip.end) + delta;
+      const snap = points ? snapEdges([at], points, tolerance) : null;
+      state.guide = snap?.point ?? null;
+      this.#trim(state, lane, clip, edge, delta + (snap?.delta ?? 0));
+    }
     state.moved = true;
     this.active = { ...state };
   }
@@ -115,6 +131,8 @@ export class ClipDrag {
     delta: number,
     dyPx: number,
     laneY: number,
+    points: readonly number[] | null,
+    tolerance: number,
   ): void {
     if (lane.track.magnetic) {
       const index = lane.clips.findIndex((c) => c.id === clip.id);
@@ -130,7 +148,12 @@ export class ClipDrag {
     }
     const target = this.#deps.laneAtY(laneY);
     const landing = target && target.id !== lane.id && canDropOn(lane, target) ? target : lane;
-    const start = Math.max(0, clip.start + delta);
+    let start = Math.max(0, clip.start + delta);
+    const snap = points ? snapEdges([start, start + clip.duration], points, tolerance) : null;
+    if (snap) {
+      start = Math.max(0, start + snap.delta);
+      state.guide = snap.point;
+    }
     state.start = start;
     state.end = start + clip.duration;
     state.dy = dyPx;

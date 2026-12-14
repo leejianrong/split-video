@@ -40,6 +40,7 @@
       'M3 3l18 18M10.6 6.1A9.6 9.6 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.9A17 17 0 0 0 2 12s4 7 10 7a9.5 9.5 0 0 0 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2',
     volume: 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
     volumeOff: 'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6',
+    magnet: 'M6 15V4h4v11a2 2 0 0 0 4 0V4h4v11a6 6 0 0 1-12 0zM6 8h4M14 8h4',
     fit: 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4M4 5v14M20 5v14',
   } as const;
   export type IconName = keyof typeof ICONS;
