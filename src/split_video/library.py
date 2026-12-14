@@ -12,6 +12,9 @@ path are recorded as a copy and not probed again. A file that can't be read as m
 as skipped with the reason and left out of the table (so the next scan tries it again); it never
 stops the scan.
 
+With a `store`, each NEW video asset's container chapters are then imported as markers on its own timeline
+(`container_chapters.py`); a file without chapters is untouched and adds nothing to the report.
+
 The table is saved every `SAVE_EVERY` files, so a cancelled or crashed scan keeps what it found,
 and the process-wide table lock is not held for the whole of a long scan.
 """
@@ -24,11 +27,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from split_video import assets, ocr, proxy, scenes, transcribe
+from split_video import assets, container_chapters, ocr, proxy, scenes, transcribe
 from split_video.error_catalogue import REGISTRY, describe
 from split_video.ffmpeg import ProbeError
 from split_video.jobs import CancelToken
 from split_video.media_store import MediaError, MediaStore
+from split_video.store import ProjectStore
 from split_video.timeline import TimelineError
 
 SAVE_EVERY = 25
@@ -46,9 +50,12 @@ class ScanReport:
     unchanged: int = 0  # files already recorded, not re-probed
     # [{"path", "reason", "code", "fix"}]: a short reason without absolute paths, the error catalogue's code and fix
     skipped: list[dict[str, str]] = field(default_factory=list)
+    # New videos whose container chapters were imported as markers: [{"asset", "path", "imported"}], or "error" instead
+    # of "imported" when they could not be (the file is registered anyway). Only files that have chapters appear.
+    markers: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out = {
             "folder": self.folder,
             "total": self.total,
             "added": [{"id": a.id, "path": a.path} for a in self.added],
@@ -56,6 +63,9 @@ class ScanReport:
             "unchanged": self.unchanged,
             "skipped": list(self.skipped),
         }
+        if self.markers:
+            out["markers"] = list(self.markers)
+        return out
 
 
 def scan(
@@ -64,8 +74,10 @@ def scan(
     *,
     on_progress: ProgressFn | None = None,
     cancel: CancelToken | None = None,
+    store: ProjectStore | None = None,
 ) -> ScanReport:
-    """Register every media file under `folder` (default: the whole workspace).
+    """Register every media file under `folder` (default: the whole workspace). With `store`, the container chapters of
+    each new video become markers on its timeline (see the module docstring).
 
     Raises `MediaNotFoundError` if `folder` isn't a directory and `MediaOutsideRootError` if it
     escapes the workspace; `JobCancelledError` through `cancel`. Per-file problems are in `skipped`."""
@@ -81,6 +93,13 @@ def scan(
                 _scan_one(media, book, paths[index], report)
                 if on_progress is not None:
                     on_progress(index + 1, len(paths), paths[index])
+    if store is not None:
+        for asset in report.added:  # after the table is released: importing opens it again
+            if cancel is not None:
+                cancel.raise_if_cancelled()
+            imported = container_chapters.import_markers(store, media, asset) if asset.has_video else None
+            if imported is not None:
+                report.markers.append(imported)
     return report
 
 

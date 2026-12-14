@@ -57,7 +57,9 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
             raise HTTPException(status_code=404, detail=f"folder not found: {folder}") from None
         job_id = jobs.submit(
             LIBRARY_SCAN,
-            library_scan_work(ctx.media, start, jobs=jobs if proxies else None, owner=ctx.principal.id),
+            library_scan_work(
+                ctx.media, start, jobs=jobs if proxies else None, owner=ctx.principal.id, store=ctx.store
+            ),
             label=start or "workspace",
             owner=ctx.principal.id,
         )

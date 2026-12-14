@@ -16,6 +16,7 @@ from rich.table import Table
 from split_video import cli_errors, library, proxy
 from split_video.ffmpeg import ExtractError, FfmpegNotFoundError
 from split_video.local_media_store import LocalMediaStore
+from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaError
 from split_video.timefmt import format_timestamp
 from split_video.timeline import TimelineError
@@ -63,7 +64,7 @@ def scan_cmd(
     """Probe the new or changed media files under DIRECTORY and record them as assets."""
     media = LocalMediaStore(directory.resolve())
     try:
-        report = library.scan(media, folder)
+        report = library.scan(media, folder, store=LocalProjectStore(directory.resolve()))
     except (MediaError, FfmpegNotFoundError) as exc:
         raise cli_errors.fail(exc) from None
     prepared = _prepare(media, [a.id for a in report.added if a.has_video]) if proxies else []
@@ -78,6 +79,13 @@ def scan_cmd(
         console.print(f"  [green]+[/green] {a.path}  {a.id}")
     for item in report.skipped:
         console.print(f"  [yellow]skipped[/yellow] {item['path']}: {item['reason']}")
+    for item in report.markers:
+        what = (
+            f"{item['imported']} chapter(s) imported as markers"
+            if "imported" in item
+            else f"chapters not imported: {item['error']}"
+        )
+        console.print(f"  {item['path']}: {what}", highlight=False, markup=False)
 
 
 def _prepare(media: LocalMediaStore, asset_ids: list[str], force: bool = False) -> list[dict]:

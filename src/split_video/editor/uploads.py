@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request
 from starlette.concurrency import run_in_threadpool
 
-from split_video import assets, media_import
+from split_video import assets, container_chapters, media_import
 from split_video.editor.compose import AssetOut, asset_out
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
@@ -54,6 +54,8 @@ def make_router(provider: StoreProvider) -> APIRouter:
                 if chunk:
                     await run_in_threadpool(incoming.write, chunk)
             asset = await run_in_threadpool(incoming.finish)
+            if asset.has_video:  # chapters written into the file become markers (a file without any is untouched)
+                await run_in_threadpool(container_chapters.import_markers, ctx.store, ctx.media, asset)
             result = await run_in_threadpool(describe, asset)
         except media_import.ImportError_ as exc:
             raise api_error(422 if exc.error_code == "media.unreadable" else 400, exc) from None

@@ -250,6 +250,24 @@ def probe_duration(path: Path) -> float:
     return float(result.stdout.strip())
 
 
+def probe_chapters(path: Path) -> list[tuple[float, str]]:
+    """The chapters stored in a media file's container as `(start seconds, title)`, in time order; empty for a file
+    without any. The title is empty when the chapter has none."""
+    ffprobe = _require_binary("ffprobe")
+    result = _run_ffprobe(
+        [ffprobe, "-v", "error", "-show_chapters", "-of", "json", str(path)],
+        path,
+    )
+    if result.returncode != 0:
+        raise ProbeError(f"could not read '{path}': {result.stderr.strip()}")
+    try:
+        found = json.loads(result.stdout).get("chapters", [])
+        out = [(float(c["start_time"]), str((c.get("tags") or {}).get("title", "")).strip()) for c in found]
+    except (json.JSONDecodeError, KeyError, ValueError, TypeError, AttributeError):
+        raise ProbeError(f"could not read the chapters of '{path}'") from None
+    return sorted(out)
+
+
 @dataclass(frozen=True)
 class AudioTrack:
     """One audio stream of a file, as the asset info lists it. `index` counts the audio streams from 1 (the number a

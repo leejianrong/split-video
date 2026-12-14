@@ -6,6 +6,11 @@ docker run --rm -v "$PWD":/data ghcr.io/leejianrong/split-video library scan /da
 docker run --rm -v "$PWD":/data ghcr.io/leejianrong/split-video library list /data --json
 ```
 
+Chapters written into a video file (a recorder's chapter hotkey) are imported as markers on that video's timeline when the
+file first enters the library, by a scan or an upload; the scan result then has `markers: [{asset, path, imported}]` (only
+for files that have chapters, and `error` instead of `imported` if they could not be added). See
+[recording-tips.md](recording-tips.md#drop-markers-while-you-record).
+
 `library scan` walks the folder recursively and records every media file as an
 asset (duration, size, video and audio, width, height, fps) in
 `.split-video-assets.json` next to the media. A second scan probes only new or
