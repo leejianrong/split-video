@@ -167,7 +167,7 @@ ENGINE = [
     "editor/compose.py",
     "error_catalogue.py",
 ]
-# Adapters may take a `Path` root at their entry point (and app.py serves its static dir) but
+# Adapters may take a `Path` root at their entry point (and app.py serves the built app dir) but
 # must not do filesystem work or root-relative arithmetic on media themselves.
 ADAPTERS = [
     "mcp_server.py",

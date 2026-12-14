@@ -20,7 +20,7 @@ surfaces, not the browser.)
 | `preview-range.spec.ts` | A preview range chunk plays in a `<video>` (`canplay`, duration, seek, audio decoded), a repeat request is a cache hit, and an outside edit makes the old chunk 404 (skipped if the browser cannot decode H.264 and AAC) |
 | `a11y.spec.ts` | axe checks of the first-run page, the library, the shell on every tab, the inspector and the export dialog |
 
-Not covered: visual regression (no screenshot comparison), and the old pages at `/` and `/compose.html`.
+Not covered: visual regression (no screenshot comparison). The browser tests run only against the Svelte editor at `/app/`.
 
 ## How it works
 

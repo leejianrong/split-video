@@ -412,8 +412,7 @@ dialog closes):
 ## Shortcuts
 
 Shortcuts are inactive while a text field has focus, except Escape and the
-Ctrl/Cmd combinations. Current = already in the editor today
-(`src/split_video/editor/static/shortcuts.js`, `timeline.js`); new = to build.
+Ctrl/Cmd combinations. Current = already in the Svelte editor; new = to build.
 The `?` overlay lists exactly this table.
 
 | Keys | Action | Status |
