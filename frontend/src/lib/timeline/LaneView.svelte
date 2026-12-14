@@ -25,6 +25,7 @@
     onrelease,
     oncancel,
     onkey,
+    onkeyframe,
   }: {
     lane: Lane;
     view: View;
@@ -41,6 +42,7 @@
     onrelease: (event: PointerEvent) => void;
     oncancel: () => void;
     onkey: (lane: Lane, clip: ClipOut, event: KeyboardEvent) => void;
+    onkeyframe: (clip: ClipOut, at: number, to: number) => void;
   } = $props();
 
   const OVERSCAN_PX = 240;
@@ -96,6 +98,7 @@
       {onrelease}
       {oncancel}
       onkey={(event) => onkey(lane, clip, event)}
+      onkeyframe={(at, to) => onkeyframe(clip, at, to)}
     />
   {/each}
   {#if lane.kind === 'music'}

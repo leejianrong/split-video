@@ -251,7 +251,8 @@ Rules:
   cropped to fit the canvas.
 - Reframe: "Follow centre" or "Pick region" (drag a box on the preview). Smart
   tracking is not in M3.
-- Keyframe buttons are not shown in M3.
+- Keyframes (SPL-85): a Keyframes tab adds, edits and removes them at the playhead; diamonds on the clip drag in time.
+  No curve editor or Bezier handles: the engine interpolates linearly.
 
 ## Timeline
 
