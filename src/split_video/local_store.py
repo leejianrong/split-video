@@ -40,7 +40,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from split_video import history, timeline
+from split_video import history, linked_tracks, timeline
 from split_video.store import (
     CONFLICT_KINDS,
     HistoryKind,
@@ -272,7 +272,7 @@ class LocalProjectStore:
         with announcing_write("split", project_id, self), _write_lock(path):
             _, stored, current = self._read_video_timeline(project_id)
             check_base_revision("split project", project_id, current, base_revision)
-            new = change(stored)
+            new = linked_tracks.sync(change(stored))
             before = stored if stored is not None or initial is None else initial()
             self._write_timeline(path, new, current + 1)
             self._record(path, before, current, new, current + 1, label)
@@ -322,6 +322,7 @@ class LocalProjectStore:
             current = _revision_of(_read_json(path))
             check_base_revision("timeline project", name, current, base_revision)
             before = self._read_timeline(path) if path.exists() else None
+            project = linked_tracks.sync(project)
             self._write_timeline(path, project, current + 1)
             self._record(path, before, current, project, current + 1, label)
         announce_revision(RevisionChange("timeline", name, current + 1, self))
@@ -336,7 +337,7 @@ class LocalProjectStore:
                 raise ProjectNotFoundError(f"no project named {name!r}")
             stored = self._read_timeline(path)
             check_base_revision("timeline project", name, stored.revision, base_revision)
-            new = change(stored)
+            new = linked_tracks.sync(change(stored))
             self._write_timeline(path, new, stored.revision + 1)
             self._record(path, stored, stored.revision, new, stored.revision + 1, label)
         announce_revision(RevisionChange("timeline", name, stored.revision + 1, self))

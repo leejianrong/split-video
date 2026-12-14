@@ -37,7 +37,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Generic, Literal, Protocol, TypeVar, runtime_checkable
 
-from split_video import history, timeline
+from split_video import history, linked_tracks, timeline
 from split_video.errors import RevisionConflictError
 from split_video.timeline import Project, ProjectExistsError, ProjectNotFoundError
 
@@ -368,7 +368,9 @@ class InMemoryProjectStore:
             found = self._video_timelines.get(project_id)
             current = self._video_revision(project_id)
             check_base_revision("split project", project_id, current, base_revision)
-            new = change(None if found is None else replace(copy.deepcopy(found[0]), revision=current))
+            new = linked_tracks.sync(
+                change(None if found is None else replace(copy.deepcopy(found[0]), revision=current))
+            )
             before = found[0] if found is not None else initial() if initial is not None else None
             self._video_timelines[project_id] = (new, current + 1)
             self._record(("split", project_id), before, current, new, current + 1, label)
@@ -403,6 +405,7 @@ class InMemoryProjectStore:
         timeline.validate_name(name)
         with announcing_write("timeline", name, self), self._lock:
             found = self._timelines.get(name)
+            project = linked_tracks.sync(project)
             revision = self._commit_timeline(name, project, base_revision)
             self._record(("timeline", name), found and found[0], revision - 1, project, revision, label)
         announce_revision(RevisionChange("timeline", name, revision, self))
@@ -417,7 +420,7 @@ class InMemoryProjectStore:
             if found is None:
                 raise ProjectNotFoundError(f"no project named {name!r}")
             check_base_revision("timeline project", name, found[1], base_revision)
-            new = change(replace(copy.deepcopy(found[0]), revision=found[1]))
+            new = linked_tracks.sync(change(replace(copy.deepcopy(found[0]), revision=found[1])))
             revision = self._commit_timeline(name, new, None)
             self._record(("timeline", name), found[0], found[1], new, revision, label)
         announce_revision(RevisionChange("timeline", name, revision, self))

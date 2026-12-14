@@ -13,6 +13,7 @@ from rich.table import Table
 from typer.core import TyperGroup
 
 from split_video import (
+    camera_link_cli,
     captions_cli,
     cleanup_cli,
     cli_errors,
@@ -335,6 +336,7 @@ condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 publish_metadata_cli.register(app)
 not_speaker_cli.register(app)
+camera_link_cli.register(app)
 secret_scan_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)

@@ -28,6 +28,7 @@ from split_video.editor.auth import (
     unauthorized_response,
 )
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
+from split_video.editor.camera_link import make_router as make_camera_link_router
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
 from split_video.editor.classify import ClassificationRegion
 from split_video.editor.cleanup import make_router as make_cleanup_router
@@ -567,6 +568,7 @@ def create_app(
     app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_publish_metadata_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_not_speaker_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_camera_link_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_secrets_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_clips_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
