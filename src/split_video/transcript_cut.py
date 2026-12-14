@@ -33,8 +33,6 @@ DEFAULT_PAD = 0.03  # seconds added on each side of a cut; short enough to stay 
 MAX_PAD = 0.25
 LONG_GAP = 2.0  # a pause this long inside a cut is reported: the cut removes silence too
 
-SPAN_KEYS = ("start", "end", "first_word", "last_word")
-
 
 class CutWordsError(TimelineError):
     """The cut is refused. `code` is the `ops.cut_words.*` code, `field` the op field to point at ("" = the op)."""

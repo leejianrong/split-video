@@ -545,12 +545,6 @@ def _parse_include(include: Iterable[str] | str | None) -> set[str]:
     return set(names)
 
 
-def parse_include(include: Iterable[str] | str | None) -> list[str] | None:
-    """`include` as the adapters get it (a comma separated string or a list) to a list of signal names, or None for
-    all of them. `MediaReportError` for an unknown name."""
-    return None if include is None else [s for s in SIGNALS if s in _parse_include(include)]
-
-
 def _default_bucket(duration: float) -> float:
     return float(max(DEFAULT_MIN_BUCKET_SECONDS, math.ceil(duration / TARGET_BUCKETS)))
 
