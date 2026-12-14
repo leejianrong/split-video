@@ -52,6 +52,7 @@ from split_video import (
     highlights,
     library,
     media_report,
+    not_speaker,
     ocr,
     presets,
     preview,
@@ -1400,6 +1401,25 @@ def create_server(
         elif clear_chapters:
             changes["chapters"] = None
         return await run(publish_metadata.set_metadata, media, asset, changes, base_revision=base_revision)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_not_speaker_spans(asset: str) -> dict[str, Any]:
+        """The time ranges of the library asset `asset` tagged as NOT the speaker (an AI voice, played-back audio, a
+        guest), stored beside the video: `{version, revision, asset, spans [{start, end, label}]}` in seconds. Filler,
+        repeat and false-start candidates (find_cleanup_candidates) and the highlight speech-rate signal
+        (suggest_highlights) skip words in them. Empty and revision 0 when nothing was tagged. `revision` is what
+        set_not_speaker_spans's `base_revision` takes."""
+        return await run(not_speaker.load, media, asset)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def set_not_speaker_spans(
+        asset: str, spans: list[dict[str, Any]], base_revision: int | None = None
+    ) -> dict[str, Any]:
+        """REPLACE the not-the-speaker ranges of `asset` with `spans`, each `{start, end, label?}` in seconds into the
+        asset (`[]` clears them; at most 500; overlapping ranges are merged). Find them by listening or by reading the
+        transcript (transcript_range, get_frame); nothing detects a speaker automatically. `base_revision` is the
+        document's revision from get_not_speaker_spans (stale: revision_conflict). Returns the new document."""
+        return await run(not_speaker.set_spans, media, asset, spans, base_revision=base_revision)
 
     @server.tool(annotations=_READ_ONLY)
     async def get_secret_findings(asset: str, status: str | None = None) -> dict[str, Any]:
