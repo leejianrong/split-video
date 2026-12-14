@@ -2,7 +2,7 @@
 
 The editor is being rebuilt as one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
-Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
+Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
 ## Views and the shell
 
@@ -319,6 +319,17 @@ The payload is defined in `state/dnd.ts` (with `setAssetDrag`, `hasAssetDrag`, `
   (the timeline does it with `dropOps` and one `project.applyOps`; `project.addAsset(assetId, index)` stays for the Add button). The keyboard alternative is the card's Enter key and its *Add to timeline* button.
 - Files dragged from the computer carry `Files` instead (`hasFileDrag`); the Media panel imports those, the timeline
   ignores them.
+
+## The Transcript tab
+
+`lib/tabs/transcript/` implements [ux-spec.md#transcript](ux-spec.md#transcript) as far as SPL-86: read, search and click to seek. Editing words is not built yet.
+
+| Piece | File | Notes |
+|---|---|---|
+| Data | `state/transcript.svelte.ts` | `GET /assets/{id}/transcript` (words with start and end, in seconds of the recording). A 404 is the "Not transcribed yet." state with a Transcribe button (the quick action); the transcript reloads when that job finishes. |
+| Current word | `timeline/rangeMap.ts` (`timelineToSource`), `timeline/transcriptWords.ts` | The playhead is mapped through the clips to a recording second; the last word started by then is highlighted (`aria-current`) and kept in view. |
+| Seek | `sourceToTimeline` | A click on a word or a timestamp moves the playhead to where that second is on the timeline; a part that was cut out says so instead. |
+| Search | `filterSegments` | A case-insensitive filter of the passages; the count is announced. |
 
 ## The Highlights tab
 
