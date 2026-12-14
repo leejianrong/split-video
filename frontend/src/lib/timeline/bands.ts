@@ -20,7 +20,7 @@ export interface Region {
   bucket: string;
 }
 
-export interface Band {
+interface Band {
   bucket: string;
   /** Timeline seconds. */
   start: number;

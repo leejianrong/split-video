@@ -17,10 +17,10 @@ import {
   type ProjectStore,
 } from './project.svelte';
 
-export type RowState = 'waiting' | 'rendering' | 'done' | 'failed' | 'cancelled';
+type RowState = 'waiting' | 'rendering' | 'done' | 'failed' | 'cancelled';
 
 /** One file of the render queue, as the panel shows it. */
-export interface QueueRow {
+interface QueueRow {
   id: string;
   name: string;
   state: RowState;

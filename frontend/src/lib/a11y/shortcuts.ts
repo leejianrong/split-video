@@ -10,7 +10,7 @@
 /** Where a shortcut is live: `editor` only with no dialog open, `any` also inside dialogs. */
 export type When = 'editor' | 'any';
 
-export type ShortcutGroup =
+type ShortcutGroup =
   'Playback' | 'Editing' | 'Navigation' | 'Timeline view' | 'Project' | 'General';
 
 export interface ShortcutEntry {
@@ -291,7 +291,7 @@ export function findConflicts(entries: readonly ShortcutEntry[] = SHORTCUTS): [s
 }
 
 /** Text for display: "Ctrl" is "⌘" on macOS (ux-spec: on macOS Ctrl reads as Cmd), "Ctrl/Cmd" collapses. */
-export function formatKey(key: string, mac: boolean): string {
+function formatKey(key: string, mac: boolean): string {
   const text = key.replace('Ctrl/Cmd', 'Ctrl');
   return mac ? text.replace(/Ctrl\s*\+\s*(?=wheel)/, '⌘ + ').replace(/Ctrl\+?/g, '⌘') : text;
 }

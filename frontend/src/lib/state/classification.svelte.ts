@@ -8,7 +8,7 @@ import { jobs as defaultJobs, type Job, type JobsStore } from './jobs.svelte';
 import { jobError } from './quickActions.svelte';
 import { toProjectError, type ProjectError } from './project.svelte';
 
-export type AnalyzeState = 'idle' | 'starting' | 'running' | 'error';
+type AnalyzeState = 'idle' | 'starting' | 'running' | 'error';
 
 /**
  * The audio classes of the open recording (ux-spec #timeline): coloured bands on the audio lane. Analyze audio is the

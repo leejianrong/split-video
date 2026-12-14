@@ -15,7 +15,7 @@ import {
 } from './highlights.svelte';
 
 /** What the user wants made (docs/ux-spec.md#first-run, step 2). */
-export type Goal = 'songs' | 'highlights' | 'shorts' | 'stream' | 'gig' | 'empty';
+type Goal = 'songs' | 'highlights' | 'shorts' | 'stream' | 'gig' | 'empty';
 
 /** What a template pre-selects when its goal starts: the highlight weights, the caption style and the export. */
 export interface Template {
@@ -24,7 +24,7 @@ export interface Template {
   exportSettings?: Partial<ExportSettings>;
 }
 
-export interface GoalDef {
+interface GoalDef {
   id: Goal;
   title: string;
   text: string;
@@ -94,7 +94,7 @@ export const GOALS: readonly GoalDef[] = [
 
 export const goalById = (id: Goal): GoalDef => GOALS.find((g) => g.id === id)!;
 
-export type StepState = 'waiting' | 'working' | 'done' | 'failed';
+type StepState = 'waiting' | 'working' | 'done' | 'failed';
 
 export interface Step {
   id: 'analysis' | 'preview' | 'transcript';

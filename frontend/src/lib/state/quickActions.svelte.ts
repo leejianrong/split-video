@@ -60,7 +60,7 @@ export const ACTIONS: readonly ActionDef[] = [
   },
 ];
 
-export const actionById = (id: ActionId): ActionDef => ACTIONS.find((a) => a.id === id)!;
+const actionById = (id: ActionId): ActionDef => ACTIONS.find((a) => a.id === id)!;
 
 /** One run of one action on one asset. The job's progress lives in the jobs store; this is the link to it. */
 export interface Run {
@@ -79,8 +79,7 @@ export interface Run {
   finishing: boolean;
 }
 
-export type RunState =
-  'idle' | 'submitting' | 'queued' | 'running' | 'done' | 'error' | 'cancelled';
+type RunState = 'idle' | 'submitting' | 'queued' | 'running' | 'done' | 'error' | 'cancelled';
 
 export interface RunView {
   state: RunState;

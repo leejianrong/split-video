@@ -1,5 +1,5 @@
 /** WCAG 2.x relative luminance of a `#rrggbb` colour. */
-export function luminance(hex: string): number {
+function luminance(hex: string): number {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!match?.[1]) throw new Error(`expected #rrggbb, got ${hex}`);
   const n = parseInt(match[1], 16);

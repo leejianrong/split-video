@@ -8,7 +8,7 @@ import { project as defaultProject, toProjectError, type ProjectError } from './
 import type { ProjectStore } from './project.svelte';
 
 /** One span of the plan under review: a section the plan keeps, with the edges the user can change. */
-export interface PlanSpan {
+interface PlanSpan {
   id: string;
   title: string;
   /** Seconds of the recording. */

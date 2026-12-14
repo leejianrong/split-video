@@ -3,7 +3,7 @@ import { baseName } from '../format';
 import { mainTrack } from '../timeline/lanes';
 
 /** What the dialog offers (ux-spec #export). `shorts` is the "highlights" mode of the engine, built from labelled clips. */
-export type ExportMode = 'segments' | 'timeline' | 'shorts';
+type ExportMode = 'segments' | 'timeline' | 'shorts';
 
 export const MODES: readonly { id: ExportMode; label: string; hint: string }[] = [
   {
@@ -56,7 +56,7 @@ export const DEFAULTS: ExportSettings = {
 };
 
 /** One file of the plan: the main track's clip number (1-based, as the engine's `only`) and its length. */
-export interface PlannedFile {
+interface PlannedFile {
   number: number;
   label: string;
   seconds: number;
@@ -73,7 +73,7 @@ function segmentsOf(timeline: ProjectOut | null): { clip: ClipOut; number: numbe
 const length = (c: ClipOut): number => Math.max(0, (c.out_point - c.in_point) / (c.speed ?? 1));
 
 /** Labels the Highlights tab gives the clips it makes (docs/highlights.md): `Short: <title>` and `Highlight N`. */
-export const isHighlightLabel = (label: string | undefined): boolean =>
+const isHighlightLabel = (label: string | undefined): boolean =>
   !!label && (label.startsWith('Short: ') || label.startsWith('Highlight '));
 
 /** The files a mode would write from the open timeline (the dialog's N). */

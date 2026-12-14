@@ -28,7 +28,7 @@ export interface Upload {
 }
 
 /** What a card shows (ux-spec #left-tabs, Media states). "Preparing preview" is a flag on a ready card. */
-export type CardKind = 'ready' | 'importing' | 'failed' | 'missing';
+type CardKind = 'ready' | 'importing' | 'failed' | 'missing';
 
 type Uploader = (file: File, options: UploadOptions) => Promise<AssetOut>;
 

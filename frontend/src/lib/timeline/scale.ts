@@ -28,7 +28,7 @@ export function fitPxPerSecond(duration: number, width: number): number {
 }
 
 /** Zoom limits: the whole timeline in view, up to `MAX_PX_PER_SECOND` (a very short timeline may start closer). */
-export function zoomLimits(duration: number, width: number): { min: number; max: number } {
+function zoomLimits(duration: number, width: number): { min: number; max: number } {
   const fit = fitPxPerSecond(duration, width);
   return { min: Math.min(fit, MAX_PX_PER_SECOND), max: Math.max(fit, MAX_PX_PER_SECOND) };
 }

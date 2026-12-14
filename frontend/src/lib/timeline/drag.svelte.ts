@@ -16,7 +16,7 @@ import {
 import { canDropOn, type Lane } from './lanes';
 import { snapEdges, SNAP_PX } from './snap';
 
-export type DragKind = 'move' | 'trim-start' | 'trim-end';
+type DragKind = 'move' | 'trim-start' | 'trim-end';
 
 /** A pointer must travel this far before a press becomes a drag; below it the press is a click. */
 export const DRAG_THRESHOLD_PX = 4;
@@ -46,7 +46,7 @@ export interface DragState {
   peers: { clipId: string; start: number; end: number }[];
 }
 
-export interface DragDeps {
+interface DragDeps {
   pxPerSecond(): number;
   lanes(): readonly Lane[];
   /** The lane under a y offset inside the lanes area (px), accounting for vertical scroll. */
@@ -62,7 +62,7 @@ export interface DragDeps {
   group?(clipId: string): readonly Placed[];
 }
 
-export type DragOutcome = 'click' | 'committed' | 'rejected' | 'nothing';
+type DragOutcome = 'click' | 'committed' | 'rejected' | 'nothing';
 
 /**
  * One pointer drag on a clip: a move (in time, and across lanes) or a trim of one edge. `begin` on pointer down,

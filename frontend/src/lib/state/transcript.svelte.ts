@@ -5,13 +5,13 @@ import {
   type TranscriptSegmentOut,
 } from '../api/client';
 
-export type TranscriptStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
+type TranscriptStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 
 /**
  * The stored transcript of one recording (ux-spec #left-tabs, Transcript). Read-only: the words are the engine's, so the
  * tab only fetches them. A 404 means "not transcribed yet" and is a state, not an error.
  */
-export class TranscriptStore {
+class TranscriptStore {
   assetId = $state<string | null>(null);
   status = $state<TranscriptStatus>('idle');
   segments = $state<TranscriptSegmentOut[]>([]);

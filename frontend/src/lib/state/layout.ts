@@ -1,7 +1,7 @@
 // Region sizes (docs/ux-spec.md#layout): defaults, limits, clamping and persistence. Pure, so it tests without a
 // DOM. The numbers mirror the `--size-*` tokens in styles/tokens.css (layout.test.ts fails if they drift).
 
-export const TAB_IDS = [
+const TAB_IDS = [
   'media',
   'highlights',
   'transcript',
@@ -33,7 +33,7 @@ const LIMITS = {
   timeline: { min: 200 },
 } as const;
 /** The timeline may grow to this share of the window height. */
-export const TIMELINE_MAX_SHARE = 0.6;
+const TIMELINE_MAX_SHARE = 0.6;
 /** Narrower than this, the editor shows a "window too small" notice instead of a broken layout. */
 export const MIN_WINDOW = { width: 1280, height: 720 } as const;
 
@@ -94,12 +94,12 @@ export function clampSizes(sizes: Sizes, viewport: Viewport): Sizes {
 
 export const STORAGE_KEY = 'split-video.layout.v1';
 
-export interface Stored {
+interface Stored {
   sizes: Sizes;
   tab: TabId;
 }
 
-export const DEFAULT_STORED: Readonly<Stored> = { sizes: DEFAULT_SIZES, tab: 'media' };
+const DEFAULT_STORED: Readonly<Stored> = { sizes: DEFAULT_SIZES, tab: 'media' };
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 

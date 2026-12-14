@@ -13,7 +13,7 @@ import {
 import { type CanvasId } from './canvas';
 import type { ProjectEvent } from './jobs.svelte';
 
-export type ProjectStatus = 'idle' | 'loading' | 'ready' | 'error';
+type ProjectStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface ProjectError {
   code: string;

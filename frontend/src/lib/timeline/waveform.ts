@@ -5,14 +5,14 @@
  */
 import type { AssetWaveformOut } from '../api/client';
 
-export interface Column {
+interface Column {
   /** Both in -1..1; for the loudness curve symmetric around 0. */
   min: number;
   max: number;
 }
 
 /** dB shown as full height: -60 dB and below is drawn as a hairline. */
-export const FLOOR_DB = -60;
+const FLOOR_DB = -60;
 
 /** Loudness in dB (-100..0) to a 0..1 height. */
 export function dbToHeight(db: number): number {
