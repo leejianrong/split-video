@@ -20,6 +20,7 @@ from typing import Any
 from split_video import (
     assets,
     captions,
+    chapter_cards,
     chapters,
     markers,
     redactions,
@@ -823,12 +824,14 @@ def plan_render(
     preset: str | None = None,
     fit: str | None = None,
     caption_request: captions.CaptionRequest | None = None,
+    cards: str | None = None,
 ) -> tuple[Project, str, str]:
     """Check a render request and return the project, output filename and the
     output's media id (a plain filename is a file in the root). `width`/`height`
     (both or neither, see `render.check_size`), the export `preset` and the `fit` are checked here so a
     bad one fails before any job starts (`caption_request`, from `captions.request`, was checked when it was built;
-    only its track numbers depend on the project)."""
+    only its track numbers depend on the project). `cards` is a chapter card mode (`chapter_cards.request`): the
+    returned project then has the title cards added, which is what is rendered (nothing is saved)."""
     resolve_export(preset, width, height, fit)
     project = load_existing(store, name, media)
     filename = output or f"{name}-render.mp4"
@@ -842,7 +845,7 @@ def plan_render(
         raise TimelineError("the timeline has no clips to render")
     if caption_request is not None:
         captions.caption_tracks(project, caption_request)  # a track number the timeline doesn't have fails here
-    return project, filename, filename
+    return chapter_cards.with_cards(project, cards), filename, filename
 
 
 def run_render(

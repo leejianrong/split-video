@@ -74,6 +74,7 @@ from split_video import (
     transcript_search,
 )
 from split_video import captions as captions_module
+from split_video import chapter_cards as chapter_cards_module
 from split_video import clips as clips_engine
 from split_video import condensed_plan as condensed_engine
 from split_video import preview_range as preview_range_module
@@ -825,6 +826,7 @@ def create_server(
         fit: str | None = None,
         format: str = "jpeg",
         source: str = "auto",
+        chapter_cards: str | bool | None = None,
     ) -> list[Image | str]:
         """Look at the edited result of timeline project `name` (or, with `video`, that recording's own timeline, the
         one the editor shows) at `time` seconds: returns the picture as an image plus
@@ -834,7 +836,9 @@ def create_server(
         at most 1280 here because the image is inlined, never above the export's) scales it; the height follows the
         export's aspect ratio. `preset` and `fit` are the export's (see render_timeline), so a vertical preset previews
         the vertical frame. `format` is "jpeg" (default) or "png". `source` "auto" reads proxies where there are any
-        (within 1/15 s of `time`), "original" reads the files like the export. Takes well under a second. A time past
+        (within 1/15 s of `time`), "original" reads the files like the export. `chapter_cards` ("lower_third",
+        "title_card" or true; off by default) draws each published chapter's title card as render_timeline with the
+        same option does: look at a time just after a chapter starts to check it. Takes well under a second. A time past
         the end of the timeline, or a timeline with no clips, is a tool error that says so."""
         if (name is None) == (video is None):
             raise ToolError("give exactly one of name (a timeline project) and video (a recording)")
@@ -846,7 +850,7 @@ def create_server(
                 project_ = await run(project.video_timeline_with_revision, store, media, name)
             frame = await run(
                 preview.preview_frame, project_, media, time, name=name, width=min(width, 1280), preset=preset,
-                fit=fit, format=format, source=source,
+                fit=fit, format=format, source=source, chapter_cards=chapter_cards,
             )  # fmt: skip
         except frames.FrameError as exc:
             raise ToolError(str(exc)) from None
@@ -2038,6 +2042,7 @@ def create_server(
         caption_highlight_color: str | None = None,
         caption_position: str | None = None,
         caption_tracks: list[int] | None = None,
+        chapter_cards: str | bool | None = None,
     ) -> dict[str, Any]:
         """Render the timeline to an mp4 in the root (default '<name>-render.mp4'). Refuses to replace an
         existing file unless overwrite=true. Re-encodes, so it can take a while for long clips. `width` and
@@ -2052,7 +2057,9 @@ def create_server(
         default they come from the main video track's unmuted clips (`caption_tracks`: 1-based track numbers
         instead); `caption_range` {start, end} (timeline seconds) limits them; `caption_font_size` (fraction of the
         frame height), `caption_highlight_color` (#RRGGBB) and `caption_position` (top, middle, bottom) override the
-        style. Captions are a render option, not part of the timeline. Returns name, output, duration and the
+        style. Captions are a render option, not part of the timeline. `chapter_cards` ("lower_third", "title_card" or
+        true for the lower third; off by default) shows each published chapter's title for about 3 seconds from where
+        the chapter starts; preview_frame takes the same option, so check a card there first. Returns name, output, duration and the
         preset, fit, width, height, fps used and `captions` (null, or style, clips_with_transcript,
         clips_without, words, lines, events)."""
 
@@ -2061,8 +2068,9 @@ def create_server(
                 captions, caption_range, caption_font_size, caption_highlight_color, caption_position, caption_tracks
             )
             project_, filename, out_id = timeline_service.plan_render(
-                store, media, name, output, overwrite, width, height, preset, fit, caption_request
-            )
+                store, media, name, output, overwrite, width, height, preset, fit, caption_request,
+                chapter_cards_module.request(chapter_cards),
+            )  # fmt: skip
             used = timeline_service.run_render(
                 project_, media, out_id, width=width, height=height, preset=preset, fit=fit,
                 caption_request=caption_request,
@@ -2076,7 +2084,7 @@ def create_server(
         """Queue several renders at once and return immediately (they run in the background, a few at a time:
         see `concurrency` in the result). Each item of `renders` is the options of render_timeline plus the
         timeline: {project, output, overwrite, width, height, preset, fit, captions, caption_range,
-        caption_font_size, caption_highlight_color, caption_position, caption_tracks}; e.g. one highlight reel
+        caption_font_size, caption_highlight_color, caption_position, caption_tracks, chapter_cards}; e.g. one highlight reel
         {project: "reel", preset: "youtube-1080p"} and several shorts {project: "clip1", preset: "vertical-1080",
         captions: "shorts"}. At most 50. Give each render of one timeline its own `output`. Returns
         {batch_id, concurrency, total, counts, finished, jobs: [{index, job_id, output, state, progress, error,

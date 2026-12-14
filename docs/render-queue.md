@@ -26,7 +26,7 @@ Each entry is the options of a single render (`compose render`, `render_timeline
 ```
 
 Keys: `project`, `output`, `overwrite`, `width`, `height`, `preset`, `fit`, `captions`, `caption_range`,
-`caption_font_size`, `caption_highlight_color`, `caption_position`, `caption_tracks`. A render's range is its
+`caption_font_size`, `caption_highlight_color`, `caption_position`, `caption_tracks`, `chapter_cards`. A render's range is its
 timeline's: cut a timeline to the part you want (or use an [edit plan](edit-plan.md)), then render it. At most 50 per
 batch. Give each render of one timeline its own `output`; two requests for the same file in one batch fail the second.
 

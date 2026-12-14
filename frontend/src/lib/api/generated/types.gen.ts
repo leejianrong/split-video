@@ -1422,6 +1422,10 @@ export type ExportRequest = {
      */
     captions?: string | boolean | null;
     /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
+    /**
      * Clips
      */
     clips?: Array<ExportClip> | null;
@@ -3347,6 +3351,10 @@ export type RenderQueueItem = {
      */
     captions?: string | boolean | null;
     /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
+    /**
      * Fit
      */
     fit?: string | null;
@@ -3483,6 +3491,10 @@ export type RenderRequest = {
      * Captions
      */
     captions?: string | boolean | null;
+    /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
     /**
      * Fit
      */
@@ -8995,6 +9007,10 @@ export type GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetData = {
          * Source
          */
         source?: string;
+        /**
+         * Chapter Cards
+         */
+        chapter_cards?: string | null;
     };
     url: '/api/v1/compose/projects/{name}/preview-frame';
 };
@@ -10587,6 +10603,10 @@ export type GetVideoPreviewFrameApiV1ProjectPreviewFrameGetData = {
          * Source
          */
         source?: string;
+        /**
+         * Chapter Cards
+         */
+        chapter_cards?: string | null;
     };
     url: '/api/v1/project/preview-frame';
 };

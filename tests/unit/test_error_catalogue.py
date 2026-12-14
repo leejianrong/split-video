@@ -10,6 +10,7 @@ import pytest
 
 from split_video import (
     captions,
+    chapter_cards,
     condensed_plan,
     edit_ops,
     edit_plan,
@@ -145,6 +146,7 @@ def _samples() -> dict[str, BaseException]:
         "fit.unknown": raised(presets.check_fit, "zzz"),
         "caption.style_unknown": raised(captions.get, "zzz"),
         "caption.invalid": raised(captions.check_color, "red"),
+        "chapter_cards.invalid": raised(chapter_cards.request, "fancy"),
         "render.output_exists": OutputExistsError("out.mp4 already exists"),
         "render.no_clips": TimelineError("the timeline has no clips to render"),
         "render.request_invalid": RenderRequestError("each render request needs a project"),

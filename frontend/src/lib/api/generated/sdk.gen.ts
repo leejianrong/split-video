@@ -957,7 +957,8 @@ export const applyPlanApiV1ComposeProjectsNamePlanPut = <ThrowOnError extends bo
  * above the export's; height follows the export's aspect ratio). Main track, overlays, titles, colour and
  * crop are drawn by the export's own filter graph; captions and sound are not. `preset` and `fit` are the
  * export's, so a vertical preset previews the vertical frame. `source=auto` reads proxies where they exist
- * (a frame within 1/15 s of the time), `original` reads the files like the export.
+ * (a frame within 1/15 s of the time), `original` reads the files like the export. `chapter_cards`
+ * (`lower_third` or `title_card`) draws the chapter title cards as a render with that option does.
  */
 export const getPreviewFrameApiV1ComposeProjectsNamePreviewFrameGet = <ThrowOnError extends boolean = true>(options: Options<GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetData, ThrowOnError>): RequestResult<GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetResponses, GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetErrors, ThrowOnError> => (options.client ?? client).get<GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetResponses, GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

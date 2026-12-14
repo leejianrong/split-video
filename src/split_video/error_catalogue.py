@@ -322,6 +322,11 @@ _register(
     "is {start, end} in timeline seconds with start < end; tracks are 1-based numbers `show_timeline` lists.",
 )
 _register(
+    "chapter_cards.invalid",
+    "The chapter cards option is not one of the known modes.",
+    "Use `lower_third` (a small title low in the frame), `title_card` (a large title in the middle) or `off`.",
+)
+_register(
     "render.output_exists",
     "The render's output file already exists.",
     "Pass overwrite=true (CLI `--overwrite`) to replace it, or choose another `output` name.",
@@ -551,6 +556,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         return _cached
     from split_video import (
         captions,
+        chapter_cards,
         clips,
         dead_stretches,
         edit_ops,
@@ -605,6 +611,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
             "preset": (presets.PresetError,),
             "highlights": (highlights.HighlightsError, clips.ClipsError),
             "caption": (captions.CaptionError,),
+            "chapter_cards": (chapter_cards.ChapterCardError,),
             "audio_only": (frames_module.FrameAudioOnlyError,),
             "timeline": (timeline.TimelineError,),
         }
@@ -690,6 +697,8 @@ def classify(exc: BaseException) -> tuple[str, _Details]:
         return ("preset.unknown" if message.startswith("unknown preset") else "fit.unknown"), {}
     if _is(exc, "caption"):
         return "caption.invalid", {}
+    if _is(exc, "chapter_cards"):
+        return "chapter_cards.invalid", {}
     if _is(exc, "render_request"):
         return "render.request_invalid", {}
     if _is(exc, "timeline"):
