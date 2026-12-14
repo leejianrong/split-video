@@ -11,6 +11,7 @@
   import { splitOps, splitTargets } from '../timeline/edits';
   import { buildLanes } from '../timeline/lanes';
   import { sliderToZoom, zoomToSlider } from '../timeline/scale';
+  import ClassControl from '../timeline/ClassControl.svelte';
   import Timeline from '../timeline/Timeline.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Slider from '../ui/Slider.svelte';
@@ -107,6 +108,7 @@
     <span class="status" data-testid="snapping-status">
       {snapping.enabled ? 'Snapping on' : 'Snapping off'}
     </span>
+    <ClassControl />
     <span class="spacer"></span>
     <IconButton
       label="Zoom out"
