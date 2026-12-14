@@ -141,6 +141,22 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     nativeInText: true,
   },
   {
+    id: 'selection.copy',
+    keys: ['Ctrl+C'],
+    label: 'Copy the selected clips',
+    group: 'Editing',
+    when: 'editor',
+    nativeInText: true,
+  },
+  {
+    id: 'selection.paste',
+    keys: ['Ctrl+V'],
+    label: 'Paste the copied clips at the playhead',
+    group: 'Editing',
+    when: 'editor',
+    nativeInText: true,
+  },
+  {
     id: 'selection.duplicate',
     keys: ['Ctrl+D'],
     label: 'Duplicate the selection',

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { ClipOut, TrackOut } from '../api/client';
 import {
   MIN_CLIP,
+  groupDelta,
+  groupPlaceOps,
+  newClipId,
+  pasteOps,
   dropOps,
   keyboardStep,
   placeOps,
@@ -251,5 +255,105 @@ describe('trimClip on a clip played at 2x', () => {
     const end = trimClip(fast, 'end', 50, { ...free, rightLimit: 113 });
     expect(end.out).toBeCloseTo(36); // 3 timeline seconds of room = 6 source seconds
     expect(end.delta).toBeCloseTo(3);
+  });
+});
+
+describe('group move', () => {
+  const a = clip('a', 10, 5);
+  const b = clip('b', 30, 5);
+
+  it('moves every clip by the same amount, so their distance does not change', () => {
+    const ops = groupPlaceOps(
+      [
+        { clip: a, trackId: 't1' },
+        { clip: b, trackId: 't2' },
+      ],
+      4,
+    );
+    expect(ops).toEqual([
+      { op: 'place_clip', clip: 'a', start: 14 },
+      { op: 'place_clip', clip: 'b', start: 34 },
+    ]);
+  });
+
+  it('stops the earliest clip at 0 instead of squashing the others', () => {
+    expect(groupDelta([a, b], -25)).toBe(-10);
+    expect(
+      groupPlaceOps(
+        [
+          { clip: a, trackId: 't1' },
+          { clip: b, trackId: 't1' },
+        ],
+        -25,
+      ),
+    ).toEqual([
+      { op: 'place_clip', clip: 'a', start: 0 },
+      { op: 'place_clip', clip: 'b', start: 20 },
+    ]);
+  });
+
+  it('is no edit when nothing moved', () => {
+    expect(groupPlaceOps([{ clip: a, trackId: 't1' }], 0)).toEqual([]);
+  });
+});
+
+describe('paste', () => {
+  const free = lane(
+    [clip('a', 10, 5, { gain: 2, audio_tracks: [], x: 0.5 }), clip('b', 30, 5)],
+    false,
+    'ov',
+  );
+  const main = lane([clip('m', 0, 20)], true, 'main');
+  const lanes = [free, main];
+  let n = 0;
+  const id = () => `n${++n}`;
+
+  it('puts the earliest clip at the playhead and keeps the distances; a changed property is carried over', () => {
+    n = 0;
+    const entries = [
+      { clip: free.clips[1]!, trackId: 'ov', main: false },
+      { clip: free.clips[0]!, trackId: 'ov', main: false },
+    ];
+    const { ops, ids } = pasteOps(entries, 100, lanes, main.clips, id);
+    expect(ids).toEqual(['n1', 'n2']);
+    expect(ops).toEqual([
+      { op: 'add_clip', id: 'n1', asset: 'a_1', track: 'ov', start: 100, in: 10, out: 15 },
+      { op: 'set_clip_properties', clip: 'n1', gain: 2 },
+      { op: 'add_clip', id: 'n2', asset: 'a_1', track: 'ov', start: 120, in: 30, out: 35 },
+    ]);
+  });
+
+  it('inserts a main-track clip at the playhead by position', () => {
+    n = 0;
+    const { ops } = pasteOps(
+      [{ clip: main.clips[0]!, trackId: 'main', main: true }],
+      5,
+      lanes,
+      main.clips,
+      id,
+    );
+    expect(ops).toEqual([{ op: 'add_clip', id: 'n1', asset: 'a_1', index: 0, in: 0, out: 20 }]);
+  });
+
+  it('leaves out clips whose track is gone or locked', () => {
+    const locked = lane([], false, 'lk');
+    locked.track.locked = true;
+    const { ops, skipped } = pasteOps(
+      [
+        { clip: free.clips[0]!, trackId: 'gone', main: false },
+        { clip: free.clips[0]!, trackId: 'lk', main: false },
+      ],
+      0,
+      [...lanes, locked],
+      [],
+      id,
+    );
+    expect(ops).toEqual([]);
+    expect(skipped).toBe(2);
+  });
+
+  it('makes ids the engine accepts', () => {
+    expect(newClipId()).toMatch(/^[A-Za-z0-9_.-]{1,64}$/);
+    expect(newClipId()).not.toBe(newClipId());
   });
 });
