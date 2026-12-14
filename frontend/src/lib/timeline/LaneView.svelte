@@ -25,6 +25,7 @@
     onrelease,
     oncancel,
     onkey,
+    onkeyframe,
   }: {
     lane: Lane;
     view: View;
@@ -41,7 +42,16 @@
     onrelease: (event: PointerEvent) => void;
     oncancel: () => void;
     onkey: (lane: Lane, clip: ClipOut, event: KeyboardEvent) => void;
+    onkeyframe: (clip: ClipOut, at: number, to: number) => void;
   } = $props();
+
+  /** The drag as one clip draws it: its own, or (group move) a peer's shifted position. */
+  function dragOf(id: string): DragState | null {
+    if (!drag) return null;
+    if (drag.clipId === id) return drag;
+    const peer = drag.peers.find((p) => p.clipId === id);
+    return peer ? { ...drag, ...peer, dy: 0 } : null;
+  }
 
   const OVERSCAN_PX = 240;
   const range = $derived(visibleRange(view, width, OVERSCAN_PX));
@@ -88,7 +98,7 @@
       {view}
       selected={clipSelection.has(clip.id)}
       active={clip.id === activeId}
-      drag={drag?.clipId === clip.id ? drag : null}
+      drag={dragOf(clip.id)}
       visibleFrom={range.start}
       visibleTo={range.end}
       onpress={(event, kind) => onpress(lane, clip, event, kind)}
@@ -96,6 +106,7 @@
       {onrelease}
       {oncancel}
       onkey={(event) => onkey(lane, clip, event)}
+      onkeyframe={(at, to) => onkeyframe(clip, at, to)}
     />
   {/each}
   {#if lane.kind === 'music'}

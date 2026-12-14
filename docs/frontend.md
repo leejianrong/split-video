@@ -471,6 +471,19 @@ applies it (`snapPoints` dep), `Timeline.svelte` collects the points. The toolba
 "Snapping on" or "Snapping off") and `N` flip `state/snapping.svelte.ts`; holding Alt skips snapping for that drag.
 Reordering on the magnetic main track is by position, so it does not snap.
 
+**Several clips at once** (SPL-80). Shift- or Ctrl-click adds or removes a clip, Ctrl+A selects every clip on unlocked
+lanes. Pressing a clip that is already part of the selection keeps it so the group can be dragged; a click that does not
+travel narrows it to that clip. Dragging one selected clip moves them all by the same time (`groupPlaceOps` in
+`timeline/edits.ts`: one `place_clip` per clip in one batch, so one revision and one undo; the earliest clip stops at 0
+so the distances never change; the clips stay on their lanes; snapping tests every moved edge). A group moves only when
+every selected clip is on a free, unlocked lane; with a main-track clip in the selection the dragged clip moves alone.
+Alt+arrows nudge the group the same way. Ctrl+C keeps the selected clips in `state/clipboard.svelte.ts` (memory only);
+Ctrl+V pastes them with the earliest at the playhead and the others at the same distances, on the tracks they came from
+(`pasteOps`: an `add_clip` or `add_text_clip` with a new id, plus `set_clip_properties` and `set_keyframes` for what
+differs from a fresh clip). Main-track clips are inserted at the playhead by position; on a free track the engine's
+overlap rule applies, so a paste onto another clip is refused with the usual edit error and nothing is written. The pasted
+clips become the selection. A track that is gone or locked is left out, with a notice.
+
 **Not yet** (later cards): ripple, delete, box selection, dragging a cut
 between two segments, double click to rename, a Captions lane (the model has no caption clips), and playback.
 
@@ -513,7 +526,15 @@ Things to know:
   value stays in the box with a `Fix:` hint and nothing is sent (the engine still checks every range). A slider
   commits when the value has settled for 350 ms, so holding an arrow key writes one revision.
 - **Locked lanes** disable the controls with a note.
-- Keyframes are not here yet; a drag is one edit, so one undo step.
+- **Keyframes** (SPL-85): a Keyframes tab for one selected media clip (sound only on an audio track; titles have none).
+  Pick a property (position X and Y, scale, opacity, volume), then *Add keyframe at the playhead* (the value is what the
+  curve has there), edit a keyframe's time (seconds into the clip) and value, remove one or all. Each change sends one
+  `set_keyframes` op with the whole list of that property (`inspector/keyframes.ts` builds it; the engine checks the
+  rules and interpolates linearly, so there are no Bezier handles). On the timeline each moment with a keyframe is a
+  diamond on the clip (`ClipView`), merged across properties; dragging one retimes every property it carries in one
+  batch, clamped between the neighbouring keyframes. Times are source seconds in the project, so trimming a clip never
+  moves a keyframe against its picture. The preview and export render them with the engine's filter graph. A drag is one
+  edit, so one undo step.
 
 ## Caching
 

@@ -4,6 +4,7 @@
   import Icon from '../ui/icons/Icon.svelte';
   import type { DragState } from './drag.svelte';
   import Filmstrip from './Filmstrip.svelte';
+  import { diamondsOf, toSource as sourceAt } from '../inspector/keyframes';
   import { clipName, clipTone, type Lane } from './lanes';
   import { timeToX, type View } from './scale';
 
@@ -24,6 +25,7 @@
     onrelease,
     oncancel,
     onkey,
+    onkeyframe,
   }: {
     lane: Lane;
     clip: ClipOut;
@@ -40,6 +42,8 @@
     onrelease: (event: PointerEvent) => void;
     oncancel: () => void;
     onkey: (event: KeyboardEvent) => void;
+    /** A keyframe diamond was dragged from source second `at` to `to`. */
+    onkeyframe: (at: number, to: number) => void;
   } = $props();
 
   const audio = $derived(lane.kind === 'main-audio');
@@ -56,6 +60,37 @@
     clip.in_point + (Math.max(visibleFrom, clip.start) - clip.start) * speed,
   );
   const toSource = $derived(clip.in_point + (Math.min(visibleTo, clip.end) - clip.start) * speed);
+
+  // Keyframe diamonds (SPL-85): one per moment that has a keyframe, dragged along the clip to retime it. The engine
+  // keeps keyframes in source seconds, so the drag converts and `onkeyframe` sends one op per property.
+  const diamonds = $derived(audio ? [] : diamondsOf(clip));
+  let moving = $state<{ at: number; time: number } | null>(null);
+
+  function pressDiamond(event: PointerEvent, at: number, time: number): void {
+    if (event.button !== 0 || locked) return;
+    event.stopPropagation();
+    const target = event.currentTarget as HTMLElement;
+    target.setPointerCapture(event.pointerId);
+    const startX = event.clientX;
+    moving = { at, time };
+    const move = (e: PointerEvent) => {
+      const next = time + (e.clientX - startX) / view.pxPerSecond;
+      moving = { at, time: Math.min(Math.max(next, clip.start), clip.end) };
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      const done = moving;
+      moving = null;
+      if (done && Math.abs(done.time - time) * view.pxPerSecond >= 2) {
+        onkeyframe(at, sourceAt(clip, done.time));
+      }
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  }
 </script>
 
 <div
@@ -107,6 +142,20 @@
   {#if locked}
     <span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
   {/if}
+  {#each diamonds as diamond (diamond.at)}
+    {@const time = moving?.at === diamond.at ? moving.time : diamond.time}
+    <!-- Dragging is the pointer way; the Keyframes tab edits the same keyframes with the keyboard. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <span
+      class="diamond"
+      class:moving={moving?.at === diamond.at}
+      style:left="{(time - clip.start) * view.pxPerSecond}px"
+      title="Keyframe: {diamond.properties.join(', ')}"
+      data-testid="keyframe-diamond"
+      data-at={diamond.at}
+      onpointerdown={(event) => pressDiamond(event, diamond.at, diamond.time)}
+    ></span>
+  {/each}
   {#if !audio && !locked}
     <span
       class="handle start"
@@ -193,6 +242,24 @@
     opacity: 0.9;
     cursor: grabbing;
     box-shadow: 0 2px 10px color-mix(in srgb, var(--color-bg) 70%, transparent);
+  }
+
+  .diamond {
+    position: absolute;
+    bottom: 3px;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+    box-sizing: border-box;
+    transform: rotate(45deg);
+    border: 1px solid var(--color-bg);
+    background: var(--color-accent);
+    cursor: ew-resize;
+    z-index: 1;
+  }
+
+  .diamond.moving {
+    background: var(--color-text);
   }
 
   .locked {

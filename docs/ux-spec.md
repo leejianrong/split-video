@@ -251,7 +251,8 @@ Rules:
   cropped to fit the canvas.
 - Reframe: "Follow centre" or "Pick region" (drag a box on the preview). Smart
   tracking is not in M3.
-- Keyframe buttons are not shown in M3.
+- Keyframes (SPL-85): a Keyframes tab adds, edits and removes them at the playhead; diamonds on the clip drag in time.
+  No curve editor or Bezier handles: the engine interpolates linearly.
 
 ## Timeline
 
@@ -302,7 +303,7 @@ default view fits the whole timeline.
 within 8 px; a thin teal guide line shows what was snapped to. Holding Alt while
 dragging turns snapping off for that drag.
 
-**Selection.** Clicking a clip selects it (and moves nothing); Shift-click adds;
+**Selection.** Clicking a clip selects it (and moves nothing); Shift-click or Ctrl-click adds or removes one; Ctrl+A selects all;
 drag on empty space draws a box. A plain click on a lane (empty space or
 between clips) moves the playhead to that point and deselects. The playhead also
 moves on the ruler.
@@ -429,7 +430,9 @@ The `?` overlay lists exactly this table.
 | Up / Down | Playhead to previous / next cut | built (SPL-127) |
 | Ctrl+Z | Undo | new |
 | Ctrl+Shift+Z / Ctrl+Y | Redo | new |
-| Ctrl+A | Select all clips on unlocked lanes | new |
+| Ctrl+A | Select all clips on unlocked lanes | built (SPL-80) |
+| Ctrl+C | Copy the selected clips | built (SPL-80) |
+| Ctrl+V | Paste the copied clips at the playhead | built (SPL-80) |
 | Ctrl+D | Duplicate the selection | new |
 | Ctrl+S | Save now | new |
 | Ctrl+E | Open Export | new |
