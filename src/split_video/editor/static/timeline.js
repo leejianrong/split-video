@@ -183,7 +183,6 @@ export function createTimeline({
     e.stopPropagation();
     e.preventDefault();
     const pointerId = e.pointerId;
-    tabEl.setPointerCapture(pointerId);
     dragging = { index, pointerId, tabEl };
     selectedIndex = index;
 
@@ -193,22 +192,19 @@ export function createTimeline({
       moveSplitPointAt(dragging.index, t);
       render();
     };
+    // render() rebuilds the markers, so the tab under the pointer is detached on the first move. Listen on the
+    // window instead of the tab so the drag survives the re-render (SPL-102).
     const onUp = (ev) => {
       if (ev.pointerId !== pointerId) return;
-      try {
-        tabEl.releasePointerCapture(pointerId);
-      } catch (_) {
-        // already released
-      }
-      tabEl.removeEventListener("pointermove", onMove);
-      tabEl.removeEventListener("pointerup", onUp);
-      tabEl.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       dragging = null;
       notifyChange();
     };
-    tabEl.addEventListener("pointermove", onMove);
-    tabEl.addEventListener("pointerup", onUp);
-    tabEl.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }
 
   // A real (non-native) hover tooltip for the classification row: every
