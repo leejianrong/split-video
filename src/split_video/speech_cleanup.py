@@ -35,6 +35,7 @@ from typing import Any
 from split_video import edit_ops, not_speaker, silence_cut, transcribe, transcript_search
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
+from split_video.timefmt import r3
 
 HESITATIONS = ("um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "hmm", "hm", "mm", "mmm")
 CONTEXTUAL = ("you know", "like")
@@ -59,10 +60,6 @@ _LOW_IN_SILENCE = 0.6
 
 def norm(word: str) -> str:
     return _NON_WORD.sub("", word.lower()).strip("'")
-
-
-def _r(x: float) -> float:
-    return round(x, 3)
 
 
 def _valid_list(name: str, value: Sequence[str] | None, default: Sequence[str]) -> list[list[str]]:
@@ -156,14 +153,14 @@ def find_candidates_in(
                 "text": " ".join(w["word"] for w in words[first : last + 1]),
                 "first_word": first,
                 "last_word": last,
-                "start": _r(lo),
-                "end": _r(hi),
-                "confidence": _r(confidence),
+                "start": r3(lo),
+                "end": r3(hi),
+                "confidence": r3(confidence),
                 "reason": reason,
                 "context_before": " ".join(before),
                 "context_after": " ".join(after),
-                "pause_before": None if first == 0 else _r(gap_before(first)),
-                "pause_after": None if last + 1 >= n else _r(gap_after(last)),
+                "pause_before": None if first == 0 else r3(gap_before(first)),
+                "pause_after": None if last + 1 >= n else r3(gap_after(last)),
             }
         )
 
@@ -419,8 +416,8 @@ def summarize(result: dict[str, Any]) -> dict[str, Any]:
     return {
         "words": words,
         "silences": silences,
-        "source_seconds": _r(cuts_source),
-        "output_seconds_saved": _r(before - after) if before is not None and after is not None else 0.0,
+        "source_seconds": r3(cuts_source),
+        "output_seconds_saved": r3(before - after) if before is not None and after is not None else 0.0,
         "duration_before": before,
         "duration_after": after,
         "warnings": warnings,

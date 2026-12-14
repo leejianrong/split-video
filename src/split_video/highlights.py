@@ -107,6 +107,7 @@ from split_video.editor import classify
 from split_video.media_store import MediaStore
 from split_video.time_index import OTHER_SOUND, TimeIndex
 from split_video.time_index import SIGNALS as INDEX_SIGNALS
+from split_video.timefmt import r3
 
 VERSION = 1
 HOP_SECONDS = 5.0
@@ -588,7 +589,7 @@ def _clip(text: str) -> str:
 
 
 def _r(v: float) -> float:
-    return round(float(v), 3)
+    return r3(float(v))
 
 
 class _Describer:
