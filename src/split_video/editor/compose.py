@@ -19,6 +19,7 @@ from starlette.responses import Response
 from split_video import (
     assets,
     captions,
+    chapter_cards,
     chapters,
     export_modes,
     ocr,
@@ -348,6 +349,9 @@ class RenderRequest(BaseModel):
     caption_highlight_color: str | None = None  # "#RRGGBB"
     caption_position: str | None = None  # top | middle | bottom
     caption_tracks: list[int] | None = None  # 1-based track numbers; default the main video track
+    # A title card at each chapter start, with the chapter's title: "lower_third", "title_card", true (lower third) or
+    # false/null for none. A render option, not part of the timeline; the preview frame takes the same option.
+    chapter_cards: str | bool | None = None
 
 
 class RenderQueueItem(RenderRequest):
@@ -811,6 +815,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                 request.caption_position,
                 request.caption_tracks,
             )
+            cards = chapter_cards.request(request.chapter_cards)
             project, filename, out_id = timeline_service.plan_render(
                 ctx.store,
                 ctx.media,
@@ -822,6 +827,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                 request.preset,
                 request.fit,
                 caption_request,
+                cards,
             )
         except TimelineError as exc:
             raise _http(exc) from None

@@ -88,7 +88,7 @@ A recording's own timeline (the project the editor has open) is addressed by the
 `GET /api/v1/project/preview-frame?path=talk.mp4&time=12.5`, `compose preview-frame --video talk.mp4 12.5` and the MCP
 tool `preview_frame` with `video` (give `name` or `video`, not both). The answer is the same.
 
-The same options (`time`, `width`, `preset`, `fit`, `format`, `quality`, `source`) are on
+The same options (`time`, `width`, `preset`, `fit`, `format`, `quality`, `source`, `chapter_cards`) are on
 `GET /api/v1/compose/projects/{name}/preview-frame` and the MCP tool `preview_frame`, which all say the same thing about
 the frame: `project`, `revision` (of the timeline it came from), `time` (the frame shown: the requested time on the
 output's frame grid, at most one frame earlier), `requested_time`, `width`, `height` (the export's aspect ratio; `width`
@@ -214,6 +214,17 @@ request and on `render_timeline`; the styles are `GET /api/v1/caption-styles` an
 result gains `captions: {style, clips_with_transcript, clips_without, words, lines, events}`. Captions are not part of an
 edit plan or the project file. Rules (line breaking, how a word cut by a clip edge is treated, the highlight events) are in
 the docstring of `src/split_video/captions.py`.
+
+**Chapter title cards** (`--chapter-cards lower_third|title_card`, off by default) show each chapter's title when the
+chapter starts, so a viewer sees where a new part begins. For every published chapter (a chapter whose moment was cut is
+skipped, see [chapters](edit-ops.md)) a text clip with the chapter's title is drawn from the chapter's start on the
+finished video for 3 seconds, or until the next chapter starts or the video ends (a card under half a second is dropped).
+`lower_third` is a small white title low in the frame, `title_card` a large one in the middle; there are no other designs.
+The cards are added in memory to the project that is rendered and are never saved, so they follow the chapters through
+later cuts. The same option is `chapter_cards` on the render request, on `render_timeline` and in a render-queue item,
+and on `preview-frame` (`--chapter-cards`, `?chapter_cards=`, MCP `preview_frame`), which draws the card exactly as the
+render does: look at a time just after a chapter starts to check one before exporting. An unknown value is
+`chapter_cards.invalid`. The range preview (`preview-range`) and the export modes (`compose export`) do not take it yet.
 
 Clips reference media by asset id, so a renamed or moved file is found again
 (an id comes from hashing the file's size and its first, middle and last MiB).

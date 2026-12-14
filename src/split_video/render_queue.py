@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from split_video import captions, timeline_service
+from split_video import captions, chapter_cards, timeline_service
 from split_video.error_catalogue import describe
 from split_video.identity import LOCAL_PRINCIPAL, Principal, can_see_job
 from split_video.job_work import RENDER_STEPS, render_work
@@ -47,6 +47,7 @@ REQUEST_KEYS = frozenset(
         "caption_highlight_color",
         "caption_position",
         "caption_tracks",
+        "chapter_cards",
     }
 )
 
@@ -129,6 +130,7 @@ def submit_batch(
                 spec.get("caption_position"),
                 spec.get("caption_tracks"),
             )
+            cards = chapter_cards.request(spec.get("chapter_cards"))
             project, filename, out_id = timeline_service.plan_render(
                 store,
                 media,
@@ -140,6 +142,7 @@ def submit_batch(
                 spec.get("preset"),
                 spec.get("fit"),
                 caption_request,
+                cards,
             )
             claimed.add(out_id)
         except (TimelineError, ValueError) as exc:

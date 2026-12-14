@@ -144,6 +144,7 @@ ENGINE = [
     "reframe.py",
     "preview.py",
     "preview_range.py",
+    "chapter_cards.py",
     "thumbnails.py",
     "contact_sheet.py",
     "render.py",
