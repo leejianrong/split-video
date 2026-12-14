@@ -613,12 +613,14 @@ def create_server(
         an asset, so list_assets shows it with duration, size and stream info. Incremental: files
         already recorded and unchanged are not probed again. Returns the counts, the newly `added`
         assets (id and path), `copies` (paths whose bytes are already in the library) and `skipped`
-        files that could not be read as media, each with a short reason, a `code` (media.unreadable) and a `fix`. With `proxies` true, each newly added
+        files that could not be read as media, each with a short reason, a `code` (media.unreadable) and a `fix`. A new
+        video's container chapters are imported as markers on its timeline; `markers` lists those files (`imported`
+        count, or `error`) and is absent when none had chapters. With `proxies` true, each newly added
         video also gets its proxy and thumbnail strip made before this returns (slow: minutes per hour of
         video; see prepare_asset), listed under `proxies` (one prepare_asset result per video; the HTTP API
         queues these as jobs instead and returns their ids)."""
         try:
-            report = (await run(library.scan, media, folder)).to_dict()
+            report = (await run(lambda: library.scan(media, folder, store=store))).to_dict()
         except MediaOutsideRootError:
             raise OutsideRootError(f"{folder} is outside the allowed root directory") from None
         except MediaNotFoundError:

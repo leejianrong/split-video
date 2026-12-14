@@ -274,17 +274,23 @@ def ocr_work(
 
 
 def library_scan_work(
-    media: MediaStore, folder: str, *, jobs: JobQueue | None = None, owner: str | None = None
+    media: MediaStore,
+    folder: str,
+    *,
+    jobs: JobQueue | None = None,
+    owner: str | None = None,
+    store: ProjectStore | None = None,
 ) -> Callable[[JobContext], dict[str, Any]]:
     """Scan `folder` into the asset table. Progress counts files, the message is the file just handled;
     the result is `ScanReport.to_dict()`. With `jobs`, a `proxy` job is queued for each newly added video
-    asset once the scan is done, and the result gains `proxy_jobs`: `[{asset, job_id}]`."""
+    asset once the scan is done, and the result gains `proxy_jobs`: `[{asset, job_id}]`. With `store`, the container
+    chapters of each new video are imported as markers (`markers` in the result, only when there were any)."""
 
     def work(ctx: JobContext) -> dict[str, Any]:
         def on_progress(done: int, total: int, path: str) -> None:
             ctx.progress(done, total, message=path)
 
-        report = library.scan(media, folder, on_progress=on_progress, cancel=ctx)
+        report = library.scan(media, folder, on_progress=on_progress, cancel=ctx, store=store)
         result = report.to_dict()
         if jobs is not None:
             result["proxy_jobs"] = [

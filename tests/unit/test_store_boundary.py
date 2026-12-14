@@ -138,6 +138,7 @@ ENGINE = [
     "reframe.py",
     "preview.py",
     "preview_range.py",
+    "container_chapters.py",
     "contact_sheet.py",
     "render.py",
     "presets.py",

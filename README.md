@@ -62,6 +62,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/e2e.md](docs/e2e.md) | Browser end-to-end tests in CI, running them locally, the flaky-test policy |
 | [docs/compose.md](docs/compose.md) | Compose, edit plans, edit operations |
 | [docs/library.md](docs/library.md) | Library scan, proxies, thumbnails |
+| [docs/recording-tips.md](docs/recording-tips.md) | Recording tips for OBS and similar tools, and the feature each one unlocks |
 | [docs/analysis.md](docs/analysis.md) | Transcription, scenes, frames, OCR, search, report, highlights |
 | [docs/mcp.md](docs/mcp.md) | The MCP server |
 | [docs/api.md](docs/api.md) | HTTP API (`/api/v1`, [openapi.json](openapi.json)) and API token |
