@@ -83,6 +83,22 @@ describe('buildRequest', () => {
     expect(req.captions).toBeUndefined();
   });
 
+  it('burns in the chosen caption style, position and size', () => {
+    const req = buildRequest('gig.mp4', settings({ captions: true }), files, null, {
+      style: 'minimal',
+      position: 'top',
+      size: 0.05,
+    });
+    expect(req).toMatchObject({
+      captions: 'minimal',
+      caption_position: 'top',
+      caption_font_size: 0.05,
+    });
+    const plain = buildRequest('gig.mp4', settings({ captions: true }), files);
+    expect(plain.captions).toBe('shorts');
+    expect(plain.caption_position).toBeUndefined();
+  });
+
   it('makes shorts vertical, cropped and captioned whatever the format says', () => {
     const shorts = plannedFiles(tl, 'shorts');
     const req = buildRequest(

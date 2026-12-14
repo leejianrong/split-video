@@ -2,7 +2,7 @@
 
 The editor is being rebuilt as one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
-Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
+Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
 ## Views and the shell
 
@@ -320,6 +320,10 @@ The payload is defined in `state/dnd.ts` (with `setAssetDrag`, `hasAssetDrag`, `
 - Files dragged from the computer carry `Files` instead (`hasFileDrag`); the Media panel imports those, the timeline
   ignores them.
 
+## The Captions tab
+
+`lib/tabs/captions/` (SPL-88) lets you choose how burned-in captions look. The styles are the engine's, read from `GET /caption-styles` (`Classic`, `Shorts`, `Minimal`; each is shown as a sample drawn from its colours, box or outline, weight and case), with an optional position (`caption_position`) and size (`caption_font_size`). The choice lives in `state/captions.svelte.ts` and is remembered per browser (`localStorage`, like the layout), not in the project; the export dialog sends it (`captions`, `caption_position`, `caption_font_size`, see `buildRequest`), so the render uses exactly what the tab shows. The default is `Shorts`, what exports used before there was a choice. The preview does not draw captions yet.
+
 ## The Highlights tab
 
 `lib/tabs/highlights/` implements [ux-spec.md#left-tabs](ux-spec.md#left-tabs) (Highlights): the suggestions of *Find
@@ -360,7 +364,7 @@ stood out in this recording" with a fix) and every card dismissed.
 
 **Known limits.** The preview shows a still at the playhead, not a playing clip, so a card "previews" through the
 playhead and the range on the timeline. A card's title is the engine's `title_hint` (the first on-screen text or spoken line), else "Highlight N".
-Captions are not clips: the `shorts` captions are burned in at [export](#export).
+Captions are not clips: the captions are burned in at [export](#export) in the style chosen in the [Captions tab](#the-captions-tab).
 
 ## Export
 

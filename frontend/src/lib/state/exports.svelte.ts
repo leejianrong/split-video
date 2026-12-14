@@ -8,6 +8,7 @@ import {
 import { buildRequest, DEFAULTS, plannedFiles, type ExportSettings } from '../export/plan';
 import { SvelteMap } from 'svelte/reactivity';
 import { announce } from '../a11y/announce';
+import { captions } from './captions.svelte';
 import { jobs as defaultJobs, type Job, type JobsStore } from './jobs.svelte';
 import {
   project as defaultProject,
@@ -141,7 +142,7 @@ export class ExportStore {
     if (!id || this.starting) return false;
     const files = this.files;
     if (files.length === 0) return false;
-    const request = buildRequest(id, this.settings, files);
+    const request = buildRequest(id, this.settings, files, null, captions.look);
     return this.#send(
       request,
       files.map((f) => f.number),

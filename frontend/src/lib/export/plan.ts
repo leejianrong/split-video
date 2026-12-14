@@ -113,6 +113,11 @@ export function buildRequest(
   settings: ExportSettings,
   files: readonly PlannedFile[],
   only: readonly number[] | null = null,
+  look: { style: string; position: string; size: number | null } = {
+    style: 'shorts',
+    position: '',
+    size: null,
+  },
 ): Record<string, unknown> {
   const folder = settings.folder.trim() || defaultFolder(videoId);
   const base: Record<string, unknown> = {
@@ -126,7 +131,11 @@ export function buildRequest(
     base.preset = preset;
     base.fit = shorts ? 'crop' : settings.fit;
   }
-  if (settings.captions && preset !== 'original') base.captions = 'shorts';
+  if (settings.captions && preset !== 'original') {
+    base.captions = look.style;
+    if (look.position) base.caption_position = look.position;
+    if (look.size !== null) base.caption_font_size = look.size;
+  }
   if (settings.mode === 'timeline') return { ...base, mode: 'timeline' };
   const numbers = only ?? files.map((f) => f.number);
   return { ...base, mode: 'segments', only: [...numbers] };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { canvasOf } from '../state/canvas';
+  import { captions } from '../state/captions.svelte';
   import { exports } from '../state/exports.svelte';
   import { project } from '../state/project.svelte';
   import { ui } from '../state/ui.svelte';
@@ -21,6 +22,7 @@
 
   // The export dialog (ux-spec #export): what to export, the settings, then Start export (N). The render queue sits
   // beside it. Closing the dialog changes nothing about the renders: they run on the server's job queue.
+  $effect(() => void captions.ensureLoaded());
   const s = exports.settings;
   const fixed = $state({ preset: 'vertical-1080', fit: 'crop' });
   const files = $derived(exports.files);
@@ -120,13 +122,14 @@
       </div>
 
       <Checkbox
-        label="Burn in captions (Shorts style)"
+        label="Burn in captions ({captions.current?.label ?? captions.look.style} style)"
         bind:checked={s.captions}
         disabled={s.preset === 'original' && !shorts}
         data-testid="export-captions"
       />
       <p class="note">
-        Captions come from the recording's transcript; without one the file has none.
+        Captions come from the recording's transcript; without one the file has none. Change the
+        style in the Captions tab.
       </p>
 
       <TextField
