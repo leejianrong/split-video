@@ -10,7 +10,7 @@ export interface StillKey {
   revision: number | null;
 }
 
-export interface StillHandlers<T> {
+interface StillHandlers<T> {
   onStill(still: T, key: StillKey): void;
   onError(cause: unknown, key: StillKey): void;
   /** True from the moment a still is wanted until it arrived, failed or was replaced by the next one. */

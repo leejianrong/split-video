@@ -5,9 +5,9 @@ import {
   type AssetWaveformOut,
 } from '../api/client';
 
-export type WaveformStatus = 'loading' | 'computing' | 'ready' | 'none' | 'failed';
+type WaveformStatus = 'loading' | 'computing' | 'ready' | 'none' | 'failed';
 
-export interface WaveformEntry {
+interface WaveformEntry {
   status: WaveformStatus;
   data: AssetWaveformOut | null;
 }

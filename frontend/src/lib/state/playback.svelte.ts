@@ -66,7 +66,7 @@ export interface DraftSource {
   toTimeline(sourceTime: number): number;
 }
 
-export interface PlaybackDeps {
+interface PlaybackDeps {
   api: ChunkApi;
   getTime(): number;
   setTime(seconds: number): void;
@@ -88,9 +88,9 @@ interface Chunk {
   url: string | null;
 }
 
-export type PlaybackState = 'paused' | 'buffering' | 'playing';
+type PlaybackState = 'paused' | 'buffering' | 'playing';
 /** What the frame shows: the SPL-71 still, a chunk's video (also when paused on it), or the draft main-track video. */
-export type Showing = 'still' | 'chunk' | 'draft';
+type Showing = 'still' | 'chunk' | 'draft';
 
 const REAL: PlaybackDeps = {
   api: playbackApi,

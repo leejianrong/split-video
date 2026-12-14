@@ -3,7 +3,7 @@ import { listCaptionStylesApiV1CaptionStylesGet, type CaptionStylesOut } from '.
 export type CaptionStyleInfo = CaptionStylesOut['styles'][number];
 
 /** What an export burns in: the style's name and, when the user changed them, the position and size. */
-export interface CaptionLook {
+interface CaptionLook {
   style: string;
   /** '' keeps the style's own position. */
   position: string;
@@ -13,7 +13,7 @@ export interface CaptionLook {
 
 export const CAPTIONS_KEY = 'split-video.captions.v1';
 /** The look exports used before there was a choice. */
-export const DEFAULT_LOOK: Readonly<CaptionLook> = { style: 'shorts', position: '', size: null };
+const DEFAULT_LOOK: Readonly<CaptionLook> = { style: 'shorts', position: '', size: null };
 
 type StoreLike = Pick<Storage, 'getItem' | 'setItem'>;
 

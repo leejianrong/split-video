@@ -12,7 +12,7 @@ export interface MappableClip {
   speed?: number;
 }
 
-export interface TimelineSpan {
+interface TimelineSpan {
   start: number;
   end: number;
 }

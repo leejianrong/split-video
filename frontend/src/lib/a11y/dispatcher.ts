@@ -1,15 +1,15 @@
 import { bindingsOf, SHORTCUTS, type Binding, type ShortcutEntry } from './shortcuts';
 
 /** What a handler receives: the key event and the binding that matched (`j` or `l` for "J / L"). */
-export interface ActionContext {
+interface ActionContext {
   event: KeyboardEvent;
   key: string;
 }
 
 /** Return `false` to decline the key, so it keeps its default behaviour. */
-export type ActionHandler = (context: ActionContext) => void | boolean;
+type ActionHandler = (context: ActionContext) => void | boolean;
 
-export type Scope = 'editor' | 'dialog';
+type Scope = 'editor' | 'dialog';
 
 export function detectMac(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -62,13 +62,13 @@ function controlOwnsKey(el: Element | null, key: string): boolean {
   return false;
 }
 
-export interface DispatcherOptions {
+interface DispatcherOptions {
   entries?: readonly ShortcutEntry[];
   /** Ctrl reads as Cmd. Defaults to detecting the platform. */
   mac?: boolean;
 }
 
-export interface Dispatcher {
+interface Dispatcher {
   /**
    * Attach `handler` to action `id`. Throws on an unknown id and on a second live handler for the same id (two
    * components claiming one shortcut); returns the function that detaches it.

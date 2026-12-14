@@ -32,9 +32,9 @@ export const PRESETS: readonly { id: Preset; label: string }[] = [
 ];
 
 /** How many suggestions to ask for. The engine returns fewer when no more windows stand out. */
-export const SUGGESTION_COUNT = 12;
+const SUGGESTION_COUNT = 12;
 
-export type ReviewState = 'pending' | 'accepted' | 'dismissed';
+type ReviewState = 'pending' | 'accepted' | 'dismissed';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 
 /** One suggestion card: the engine's candidate plus the review the sidecar holds for it. */
@@ -366,6 +366,6 @@ export class HighlightsStore {
 }
 
 /** The part of a timeline clip that selecting a card needs (`ClipOut` fits). */
-export type MappedClip = MappableClip;
+type MappedClip = MappableClip;
 
 export const highlights = new HighlightsStore();

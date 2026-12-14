@@ -1,11 +1,11 @@
-export type ToastKind = 'info' | 'success' | 'warning' | 'error';
+type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
-export interface ToastAction {
+interface ToastAction {
   label: string;
   onclick: () => void;
 }
 
-export interface ToastOptions {
+interface ToastOptions {
   kind?: ToastKind;
   message: string;
   action?: ToastAction;
@@ -13,7 +13,7 @@ export interface ToastOptions {
   duration?: number | null;
 }
 
-export interface Toast {
+interface Toast {
   id: number;
   kind: ToastKind;
   message: string;

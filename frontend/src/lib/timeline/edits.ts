@@ -16,7 +16,7 @@ const ms = (seconds: number): number => Math.round(seconds * 1000) / 1000;
 
 export type Edge = 'start' | 'end';
 
-export interface TrimLimits {
+interface TrimLimits {
   /** How long the source is (null for a title, which has no source). */
   sourceDuration: number | null;
   /** Free tracks only: the neighbours' edges on the timeline, so a trim cannot run into them. */
@@ -73,10 +73,7 @@ export function trimOps(clip: ClipOut, edge: Edge, trimmed: Trimmed): EditOp[] {
 }
 
 /** The neighbouring edges of a clip on a free track (null on the main track, where nothing can be run into). */
-export function neighbourLimits(
-  lane: Lane,
-  clip: ClipOut,
-): Pick<TrimLimits, 'leftLimit' | 'rightLimit'> {
+function neighbourLimits(lane: Lane, clip: ClipOut): Pick<TrimLimits, 'leftLimit' | 'rightLimit'> {
   if (lane.track.magnetic) return { leftLimit: null, rightLimit: null };
   const others = lane.clips.filter((c) => c.id !== clip.id);
   const before = others.filter((c) => c.end <= clip.start + 1e-6).map((c) => c.end);
@@ -155,7 +152,7 @@ export function keyboardStep(pxPerSecond: number): number {
 
 let counter = 0;
 /** A track id the engine accepts (letters, digits, `_`, `-`, `.`; at most 64) for a track a drop creates. */
-export function newTrackId(prefix: string): string {
+function newTrackId(prefix: string): string {
   counter += 1;
   return `${prefix}-${Date.now().toString(36)}${counter}`;
 }
@@ -218,7 +215,7 @@ export function splitOps(targets: readonly ClipOut[], time: number): EditOp[] {
 // Adding a title (the Text tab's empty state)
 
 /** How long a new title shows, in seconds. */
-export const TITLE_SECONDS = 3;
+const TITLE_SECONDS = 3;
 
 /**
  * The ops that add a title at `time`: onto a free track that already holds only titles, else onto a new one. The engine

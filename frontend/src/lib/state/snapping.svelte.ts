@@ -1,5 +1,5 @@
 /** Whether dragging and trimming snap (ux-spec #timeline: on by default). Alt while dragging turns it off for that drag. */
-export class SnappingStore {
+class SnappingStore {
   enabled = $state(true);
 
   toggle(): boolean {

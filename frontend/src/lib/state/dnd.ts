@@ -12,7 +12,7 @@
  */
 export const ASSET_MIME = 'application/x-split-video-asset';
 
-export interface AssetDragPayload {
+interface AssetDragPayload {
   v: 1;
   assetId: string;
   name: string;

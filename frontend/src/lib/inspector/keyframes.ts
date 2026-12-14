@@ -13,7 +13,7 @@ export interface Keyframe {
   value: number;
 }
 
-export interface KeyframeSpec {
+interface KeyframeSpec {
   id: KeyframeProperty;
   label: string;
   /** The engine's range for the value. */
@@ -21,7 +21,7 @@ export interface KeyframeSpec {
   max: number;
 }
 
-export const KEYFRAME_PROPERTIES: readonly KeyframeSpec[] = [
+const KEYFRAME_PROPERTIES: readonly KeyframeSpec[] = [
   { id: 'x', label: 'Position X', min: 0, max: 1 },
   { id: 'y', label: 'Position Y', min: 0, max: 1 },
   { id: 'scale', label: 'Scale', min: 0.05, max: 4 },
@@ -99,10 +99,7 @@ export function removeAt(keyframes: readonly Keyframe[], index: number): Keyfram
 }
 
 /** Where keyframe `index` may go: after the one before it and before the one after it, never before 0. */
-export function retimeLimits(
-  keyframes: readonly Keyframe[],
-  index: number,
-): { min: number; max: number } {
+function retimeLimits(keyframes: readonly Keyframe[], index: number): { min: number; max: number } {
   const before = keyframes[index - 1];
   const after = keyframes[index + 1];
   return {
@@ -127,7 +124,7 @@ export function keyframeOp(
 }
 
 /** One diamond on the clip: a moment (source seconds) at which at least one property has a keyframe. */
-export interface Diamond {
+interface Diamond {
   at: number;
   /** Timeline seconds. */
   time: number;

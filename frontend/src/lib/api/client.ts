@@ -144,7 +144,7 @@ export function ifMatch(revision: number): { headers: { 'If-Match': string } } {
 // Server-sent events (GET /api/v1/events)
 
 /** The frames the server sends (see the route description in openapi.json). Payloads are JSON. */
-export const EVENT_NAMES = ['hello', 'job', 'project', 'overflow', 'shutdown'] as const;
+const EVENT_NAMES = ['hello', 'job', 'project', 'overflow', 'shutdown'] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
 export type EventsStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
@@ -156,7 +156,7 @@ export interface EventSourceLike {
   onerror: ((event: Event) => void) | null;
   close(): void;
 }
-export type EventSourceFactory = (url: string) => EventSourceLike;
+type EventSourceFactory = (url: string) => EventSourceLike;
 
 export interface EventsOptions {
   onEvent: (name: EventName, data: unknown, lastEventId: string) => void;

@@ -8,7 +8,7 @@
  */
 import type { ClipOut, ProjectOut, TrackOut } from '../api/client';
 
-export type LaneKind = 'text' | 'overlay' | 'video' | 'main-audio' | 'music';
+type LaneKind = 'text' | 'overlay' | 'video' | 'main-audio' | 'music';
 
 export interface Lane {
   /** Stable element id: the track id, with `:audio` for the main track's audio lane. */
@@ -28,7 +28,7 @@ export interface Lane {
   main: boolean;
 }
 
-export const LANE_HEIGHT: Record<LaneKind, number> = {
+const LANE_HEIGHT: Record<LaneKind, number> = {
   text: 40,
   overlay: 40,
   video: 56,
@@ -119,7 +119,7 @@ export function canDropOn(from: Lane, target: Lane): boolean {
 }
 
 /** Segment names that the analysis produces get their own colour; everything else uses the plain one. */
-export type ClipTone = 'song' | 'segment' | 'text' | 'overlay' | 'music';
+type ClipTone = 'song' | 'segment' | 'text' | 'overlay' | 'music';
 
 export function clipTone(lane: Lane, clip: ClipOut): ClipTone {
   if (lane.kind === 'music') return 'music';

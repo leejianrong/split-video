@@ -2,7 +2,7 @@
  * A range of a recording the user is looking at (the highlight card under the pointer or selected), in seconds of
  * the source. The timeline draws it over the lanes; it is not part of the project and never sent to the server.
  */
-export interface SourceRange {
+interface SourceRange {
   assetId: string;
   start: number;
   end: number;

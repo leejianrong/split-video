@@ -8,7 +8,7 @@ export interface NumberRule {
   unit?: string;
 }
 
-export type Parsed = { ok: true; value: number } | { ok: false; error: string };
+type Parsed = { ok: true; value: number } | { ok: false; error: string };
 
 /** Parse what was typed ("12", "-3.5", "12,5", "50 %") and check it against the rule, with a "Fix:" hint (ux-spec principle 6). */
 export function parseNumber(text: string, rule: NumberRule): Parsed {
@@ -61,7 +61,7 @@ export interface Crop {
   h: number;
 }
 
-export const CROP_MIN = 0.02;
+const CROP_MIN = 0.02;
 
 export type CropPreset = '9:16' | '1:1' | '16:9';
 
