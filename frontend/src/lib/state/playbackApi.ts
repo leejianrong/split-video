@@ -19,7 +19,7 @@ export interface Started {
 export interface ChunkApi {
   start(
     path: string,
-    range: { start: number; end: number; preset: string },
+    range: { start: number; end: number; preset: string; fit?: string },
     requestKey: string,
     signal: AbortSignal,
   ): Promise<Started>;

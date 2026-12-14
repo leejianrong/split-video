@@ -136,6 +136,7 @@ export class PlaybackStore {
   #path: string | null = null;
   #revision: number | null = null;
   #preset: string | null = null;
+  #fit: string | undefined;
   #duration = 0;
 
   #wanted = false;
@@ -180,18 +181,22 @@ export class PlaybackStore {
     path: string | null;
     revision: number | null;
     preset: string;
+    /** `crop` or `letterbox`: how a picture of another shape fills the frame, as the export will. */
+    fit?: string;
     duration: number;
   }): void {
     const changed =
       input.path !== this.#path ||
       input.revision !== this.#revision ||
-      input.preset !== this.#preset;
+      input.preset !== this.#preset ||
+      input.fit !== this.#fit;
     this.#duration = input.duration;
     if (!changed) return;
     const projectChanged = input.path !== this.#path;
     this.#path = input.path;
     this.#revision = input.revision;
     this.#preset = input.preset;
+    this.#fit = input.fit;
     this.#invalidate();
     if (input.path === null || input.duration <= 0 || projectChanged) {
       this.#halt();
@@ -356,7 +361,12 @@ export class PlaybackStore {
       await Promise.allSettled([...this.#cancels]);
       const started = await this.#deps.api.start(
         path,
-        { start: chunk.start - chunk.lead, end: chunk.end, preset: this.#preset! },
+        {
+          start: chunk.start - chunk.lead,
+          end: chunk.end,
+          preset: this.#preset!,
+          ...(this.#fit ? { fit: this.#fit } : {}),
+        },
         chunk.requestKey,
         signal,
       );

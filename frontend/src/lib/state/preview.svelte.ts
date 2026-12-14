@@ -10,7 +10,13 @@ interface Still {
 
 async function fetchStill(key: StillKey, signal: AbortSignal): Promise<Still> {
   const { data, response } = await getVideoPreviewFrameApiV1ProjectPreviewFrameGet({
-    query: { path: key.path, time: key.time, width: key.width, preset: key.preset },
+    query: {
+      path: key.path,
+      time: key.time,
+      width: key.width,
+      preset: key.preset,
+      ...(key.fit ? { fit: key.fit } : {}),
+    },
     parseAs: 'blob',
     signal,
   });

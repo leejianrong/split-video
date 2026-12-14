@@ -5,6 +5,8 @@ export interface StillKey {
   width: number;
   /** The export preset the canvas stands for: it decides the frame's shape. */
   preset: string;
+  /** How a picture of another shape fills the frame (`crop` or `letterbox`); unset: the engine's default. */
+  fit?: string;
   revision: number | null;
 }
 
@@ -24,6 +26,7 @@ const same = (a: StillKey | null, b: StillKey) =>
   a.time === b.time &&
   a.width === b.width &&
   a.preset === b.preset &&
+  a.fit === b.fit &&
   a.revision === b.revision;
 
 /**

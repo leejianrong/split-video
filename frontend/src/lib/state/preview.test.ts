@@ -58,6 +58,21 @@ describe('PreviewStore', () => {
     expect(store.url).not.toBeNull();
   });
 
+  it('asks for the export fit, keeps the old picture while the new one renders, and asks again when it changes', async () => {
+    const fetcher = vi.fn(async (k: { time: number }) => still(k.time));
+    const store = new PreviewStore(fetcher);
+    store.request({ ...key(1), fit: 'letterbox' });
+    await vi.advanceTimersByTimeAsync(STILL_DELAY_MS);
+    store.request({ ...key(1), fit: 'crop' });
+    expect(store.url).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(STILL_DELAY_MS);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fit: 'crop' }),
+      expect.anything(),
+    );
+  });
+
   it('keeps the picture on an error and clears on demand', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(still(1)).mockRejectedValueOnce(new Error('no'));
     const store = new PreviewStore(fetcher);

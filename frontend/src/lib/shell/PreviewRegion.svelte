@@ -1,14 +1,13 @@
 <script lang="ts">
   import { registerAction } from '../a11y/dispatcher';
   import { formatClock } from '../format';
+  import { exports } from '../state/exports.svelte';
   import { playback } from '../state/playback.svelte';
   import { playhead } from '../state/playhead.svelte';
   import { cutPoints, FRAME, STEP_SECONDS } from '../timeline/cuts';
   import { canvasOf } from '../state/canvas';
   import { preview } from '../state/preview.svelte';
   import { project } from '../state/project.svelte';
-  import Button from '../ui/Button.svelte';
-  import Icon from '../ui/icons/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import PlaybackSurface from './PlaybackSurface.svelte';
 
@@ -44,6 +43,7 @@
       time: playhead.time,
       width: stillWidth,
       preset: canvas.preset,
+      fit: exports.settings.fit,
       revision: project.revision,
     });
   });
@@ -66,6 +66,7 @@
       path: hasClips ? project.id : null,
       revision: project.revision,
       preset: canvas.preset,
+      fit: exports.settings.fit,
       duration: project.timeline?.duration ?? 0,
     });
   });
@@ -97,7 +98,17 @@
   <div class="header">
     <h2>Preview</h2>
     <span class="readout" data-testid="readout">{formatClock(playhead.time)} / {total}</span>
-    <Button size="sm" disabled aria-label="Fit">Fit <Icon name="chevronDown" size={14} /></Button>
+    <!-- The export's own setting, so the preview shows the crop the render will have (shared with the Export dialog). -->
+    <select
+      class="fit"
+      aria-label="If the shape differs"
+      title="How a picture of another shape fills the frame, in the preview and the export"
+      data-testid="preview-fit"
+      bind:value={exports.settings.fit}
+    >
+      <option value="letterbox">Fit: letterbox</option>
+      <option value="crop">Fit: crop to fill</option>
+    </select>
   </div>
   <div class="stage">
     <!-- Clicking the picture toggles playback; the keyboard has Space and K (transport.toggle), so no key handler here. -->
@@ -180,6 +191,17 @@
     padding: 0 var(--space-4);
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
+  }
+
+  .fit {
+    height: var(--control-height-sm, 28px);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
   }
 
   h2 {
