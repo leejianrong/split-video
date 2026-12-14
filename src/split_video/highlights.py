@@ -321,7 +321,7 @@ class _Grid:
             )
             self.cum["loudness"] = _cum(db)
             self.maxes["loudness"] = _RangeMax(db)
-        words = index.timed_words
+        words = index.speaker_words  # not-speaker spans (SPL-152) do not count as speech
         self.word_starts = np.asarray([w[0] for w in words or []], dtype=float)
         if words is not None:
             first = np.minimum(np.floor(self.word_starts).astype(int), n - 1)
@@ -752,6 +752,8 @@ def suggest_from_index(
     effective = _effective_weights(preset, weights)
     kws = PRESETS[preset]["keywords"] if keywords is None else keywords
     notes: list[str] = []
+    if index.not_speaker_spans:
+        notes.append(f"{len(index.not_speaker_spans)} not-speaker span(s) left out of the speech signal")
     if keywords is None and kws:
         notes.append(f"keywords from the {preset} preset: {', '.join(kws)}")
 

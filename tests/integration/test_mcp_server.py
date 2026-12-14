@@ -81,6 +81,8 @@ async def test_exposes_the_documented_tools(root):
         "find_overlay_region",
         "preview_frame",
         "get_contact_sheet",
+        "get_not_speaker_spans",
+        "set_not_speaker_spans",
         "list_segments",
         "propose_splits",
         "split_by_silence",

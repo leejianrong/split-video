@@ -55,6 +55,7 @@ from split_video.editor.job_routes import make_router as make_jobs_router
 from split_video.editor.library import make_router as make_library_router
 from split_video.editor.media_report import make_router as make_media_report_router
 from split_video.editor.media_response import media_response
+from split_video.editor.not_speaker import make_router as make_not_speaker_router
 from split_video.editor.ocr import make_router as make_ocr_router
 from split_video.editor.ops import make_router as make_ops_router
 from split_video.editor.plan import make_router as make_plan_router
@@ -564,6 +565,7 @@ def create_app(
     app.include_router(make_dead_stretches_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_sections_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_publish_metadata_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_not_speaker_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_secrets_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_clips_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_condensed_plan_router(provider), prefix=API_PREFIX, **guard)
