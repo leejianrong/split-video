@@ -39,6 +39,8 @@ of each candidate are plain seconds on the asset's timeline, so they can go stra
    `min_gap_seconds` of another. Each candidate is scored again on its final edges and ranked by that score;
    `snapped` says what moved (`from` is the scored window).
 
+Words inside ranges tagged as not the speaker ([not-speaker.md](not-speaker.md)) do not count in the speech signal.
+
 ## Signals and presets
 
 | Signal | Feature (0..1) | Comes from |

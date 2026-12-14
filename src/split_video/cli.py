@@ -26,6 +26,7 @@ from split_video import (
     highlights_cli,
     library_cli,
     media_report_cli,
+    not_speaker_cli,
     ocr_cli,
     ops_cli,
     plan_cli,
@@ -333,6 +334,7 @@ clips_cli.register(app)
 condensed_plan_cli.register(app)
 highlight_review_cli.register(app)
 publish_metadata_cli.register(app)
+not_speaker_cli.register(app)
 secret_scan_cli.register(app)
 plan_cli.register(app)
 ops_cli.register(app)

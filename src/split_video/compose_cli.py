@@ -40,6 +40,7 @@ from split_video import (
     timeline_service,
 )
 from split_video import captions as captions_module
+from split_video import chapter_cards as chapter_cards_module
 from split_video import project as split_project
 from split_video.captions import CaptionError
 from split_video.errors import ProjectError
@@ -815,6 +816,11 @@ def render_cmd(
     caption_tracks: str | None = typer.Option(
         None, "--caption-tracks", help="Caption these track numbers (e.g. 1,2) instead of the main video track."
     ),
+    chapter_cards: str | None = typer.Option(
+        None,
+        "--chapter-cards",
+        help="Show each chapter's title when it starts: lower_third or title_card (default: no cards).",
+    ),
     root: Path = _Root,
     as_json: bool = _Json,
 ) -> None:
@@ -837,8 +843,9 @@ def render_cmd(
             tracks,
         )
         project, filename, out_id = timeline_service.plan_render(
-            store, media, name, output, overwrite, width, height, preset, fit, caption_request
-        )
+            store, media, name, output, overwrite, width, height, preset, fit, caption_request,
+            chapter_cards_module.request(chapter_cards),
+        )  # fmt: skip
         used = timeline_service.run_render(
             project, media, out_id, width=width, height=height, preset=preset, fit=fit, caption_request=caption_request
         )
@@ -875,6 +882,9 @@ def preview_frame_cmd(
     fmt: str | None = typer.Option(None, "--format", help="jpeg or png (default: from --out's suffix, else jpeg)."),
     quality: int = typer.Option(frames.DEFAULT_QUALITY, "--quality", min=1, max=100, help="JPEG quality."),
     source: str = typer.Option("auto", "--source", help="auto (proxies where there are any) or original."),
+    chapter_cards: str | None = typer.Option(
+        None, "--chapter-cards", help="Draw the chapter title cards: lower_third or title_card (as `render`)."
+    ),
     root: Path = _Root,
 ) -> None:
     """Write the timeline's edited result at TIME to an image (overlays, titles, colour and crop as the export draws
@@ -899,7 +909,7 @@ def preview_frame_cmd(
             fmt = "png" if out is not None and out.suffix.lower() == ".png" else "jpeg"
         frame = preview.preview_frame(
             project, media, seconds, name=name, width=width, preset=preset, fit=fit, format=fmt, quality=quality,
-            source=source,
+            source=source, chapter_cards=chapter_cards,
         )  # fmt: skip
     except (*_EXPECTED_ERRORS, MediaOutsideRootError) as exc:
         raise _fail(exc)

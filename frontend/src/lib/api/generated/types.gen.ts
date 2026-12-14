@@ -1422,6 +1422,10 @@ export type ExportRequest = {
      */
     captions?: string | boolean | null;
     /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
+    /**
      * Clips
      */
     clips?: Array<ExportClip> | null;
@@ -1987,6 +1991,78 @@ export type MoveTrackRequest = {
      * To Index
      */
     to_index: number;
+};
+
+/**
+ * NotSpeakerIn
+ *
+ * The new list of ranges; it replaces the stored one.
+ */
+export type NotSpeakerIn = {
+    /**
+     * Spans
+     */
+    spans: Array<NotSpeakerSpanIn>;
+};
+
+/**
+ * NotSpeakerOut
+ *
+ * `not_speaker.load` (version 1); documented in docs/not-speaker.md.
+ */
+export type NotSpeakerOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Spans
+     */
+    spans: Array<NotSpeakerSpanOut>;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * NotSpeakerSpanIn
+ */
+export type NotSpeakerSpanIn = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Label
+     */
+    label?: string;
+    /**
+     * Start
+     */
+    start: number;
+};
+
+/**
+ * NotSpeakerSpanOut
+ */
+export type NotSpeakerSpanOut = {
+    /**
+     * End
+     */
+    end: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Start
+     */
+    start: number;
 };
 
 /**
@@ -3347,6 +3423,10 @@ export type RenderQueueItem = {
      */
     captions?: string | boolean | null;
     /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
+    /**
      * Fit
      */
     fit?: string | null;
@@ -3483,6 +3563,10 @@ export type RenderRequest = {
      * Captions
      */
     captions?: string | boolean | null;
+    /**
+     * Chapter Cards
+     */
+    chapter_cards?: string | boolean | null;
     /**
      * Fit
      */
@@ -6311,6 +6395,102 @@ export type GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses = {
 
 export type GetHighlightsApiV1AssetsAssetIdHighlightsGetResponse = GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses[keyof GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses];
 
+export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/not-speaker-spans';
+};
+
+export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetError = GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetErrors[keyof GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetErrors];
+
+export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotSpeakerOut;
+};
+
+export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetResponse = GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetResponses[keyof GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetResponses];
+
+export type PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutData = {
+    body: NotSpeakerIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/not-speaker-spans';
+};
+
+export type PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutError = PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutErrors[keyof PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutErrors];
+
+export type PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotSpeakerOut;
+};
+
+export type PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutResponse = PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutResponses[keyof PutNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansPutResponses];
+
 export type GetOcrApiV1AssetsAssetIdOcrGetData = {
     body?: never;
     path: {
@@ -9066,6 +9246,10 @@ export type GetPreviewFrameApiV1ComposeProjectsNamePreviewFrameGetData = {
          * Source
          */
         source?: string;
+        /**
+         * Chapter Cards
+         */
+        chapter_cards?: string | null;
     };
     url: '/api/v1/compose/projects/{name}/preview-frame';
 };
@@ -10737,6 +10921,10 @@ export type GetVideoPreviewFrameApiV1ProjectPreviewFrameGetData = {
          * Source
          */
         source?: string;
+        /**
+         * Chapter Cards
+         */
+        chapter_cards?: string | null;
     };
     url: '/api/v1/project/preview-frame';
 };

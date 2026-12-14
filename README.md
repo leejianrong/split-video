@@ -69,7 +69,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/revisions.md](docs/revisions.md) | Editing one project from several places |
 | [docs/errors.md](docs/errors.md) | Error codes (generated) |
 | [docs/edit-plan.md](docs/edit-plan.md), [docs/edit-ops.md](docs/edit-ops.md) | Edit plan and edit operation formats |
-| [docs/highlights.md](docs/highlights.md), [docs/media-report.md](docs/media-report.md), [docs/time-index.md](docs/time-index.md) | Highlight scoring, media report and time index formats |
+| [docs/highlights.md](docs/highlights.md), [docs/media-report.md](docs/media-report.md), [docs/time-index.md](docs/time-index.md), [docs/not-speaker.md](docs/not-speaker.md) | Highlight scoring, media report, time index and not-the-speaker range formats |
 | [docs/render-queue.md](docs/render-queue.md), [docs/tool-response-caps.md](docs/tool-response-caps.md) | Render queue, tool response size limits |
 | [docs/agent-workflow.md](docs/agent-workflow.md) | Long recording to long-form cut and shorts, step by step for an agent |
 | [docs/e2e-agent-test.md](docs/e2e-agent-test.md) | The end-to-end agent test |

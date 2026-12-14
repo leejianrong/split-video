@@ -75,6 +75,7 @@ split-video label liveshow.mp4 1 --label "Opener" --color "#d9822b"
 split-video label liveshow.mp4 4 --exclude                      # leave it out of exports
 split-video compose export segments --video liveshow.mp4 [--only 1,3] [--manifest]   # same as the editor's Export
 split-video publish-metadata liveshow.mp4 --title "..." --tags a,b   # publish metadata, see publish-metadata.md
+split-video not-speaker liveshow.mp4 --span 1:02-1:35 --label "AI voice"   # skip these ranges in cleanup and highlights, see not-speaker.md
 split-video secrets-scan liveshow.mp4                           # flag secrets on screen and spoken, see secret-scan.md
 split-video analyze liveshow.mp4                                # YAMNet classification (needs the model, see below)
 ```

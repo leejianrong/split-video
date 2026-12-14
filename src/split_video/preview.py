@@ -17,7 +17,7 @@ and `source="original"` it is the export's frame up to the encoder's loss (the t
 Sources: `source="auto"` reads a clip's proxy when it has one (fast on long or high-bitrate files, time right to
 within one proxy frame, 1/15 s), `"original"` reads the files like the export, which never reads a proxy.
 
-Not drawn: captions (a render option, see `captions.py`) and audio.
+Chapter title cards are drawn when asked for (`chapter_cards`, off by default). Not drawn: captions (a render option, see `captions.py`) and audio.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from typing import Any
 
+from split_video import chapter_cards as chapter_cards_module
 from split_video import frames, presets, proxy, render
 from split_video.ffmpeg import ExtractError, _require_binary
 from split_video.media_store import MediaStore
@@ -134,13 +135,18 @@ def preview_frame(
     format: str = "jpeg",
     quality: int = frames.DEFAULT_QUALITY,
     source: str = "auto",
+    chapter_cards: str | None = None,
 ) -> PreviewFrame:
     """The composite of `project` at `t` seconds (see the module docstring), `width` pixels wide (default
     `min(640, export width)`). `preset` and `fit` are the export's: they decide the frame's size and how pictures fit.
 
     Raises `frames.FrameArgumentError` (bad width, format, quality or source), `frames.FrameTimeError` (`t` negative
     or past the end), `TimelineError` for what the export also refuses (no clips, a missing source) and
-    `ExtractError` if ffmpeg fails or runs past `TIMEOUT`."""
+    `ExtractError` if ffmpeg fails or runs past `TIMEOUT`.
+
+    `chapter_cards` (`"lower_third"`, `"title_card"`, `True`; see `chapter_cards.py`) draws the chapter title cards exactly
+    as `render_timeline` with the same option does, so a card can be checked before the export."""
+    project = chapter_cards_module.with_cards(project, chapter_cards_module.request(chapter_cards))
     fmt = frames.normalize_format(format)
     if source not in SOURCES:
         raise frames.FrameArgumentError(f"unknown source {source!r}: use auto or original")
