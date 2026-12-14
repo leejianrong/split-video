@@ -45,7 +45,7 @@ const lane = (
   main: magnetic,
 });
 
-function setup(pxPerSecond = 10) {
+function setup(pxPerSecond = 10, snapPoints?: (id: string) => readonly number[] | null) {
   const mainClips = [clip('a', 0, 100), clip('b', 100, 100), clip('c', 200, 100)];
   const main = lane('main', mainClips, true, 'video');
   const overlayA = lane(
@@ -63,6 +63,7 @@ function setup(pxPerSecond = 10) {
     lanes: () => lanes,
     laneAtY: (y) => lanes.find((l) => y >= l.top && y < l.top + l.height) ?? null,
     commit,
+    snapPoints,
   });
   return { drag, commit, main, overlayA, overlayB, mainClips };
 }
@@ -147,5 +148,40 @@ describe('ClipDrag', () => {
     drag.cancel();
     expect(drag.active).toBeNull();
     expect(await drag.finish()).toBe('nothing');
+  });
+
+  describe('snapping', () => {
+    it('a trimmed edge within 8 px snaps to a point and shows the guide', async () => {
+      const { drag, commit, main, mainClips } = setup(10, () => [175]);
+      drag.begin('trim-end', main, mainClips[1]!, 500, 10);
+      drag.update(500 - 245, 10, 10); // raw end 175.5 s, 5 px from 175
+      expect(drag.active).toMatchObject({ end: 175, guide: 175 });
+      await drag.finish();
+      expect(commit).toHaveBeenCalledWith([{ op: 'trim_clip', clip: 'b', out: 175 }], 'Trimmed');
+    });
+
+    it('does not snap beyond the tolerance, with Alt held, or when snapping is off', () => {
+      const far = setup(10, () => [170]);
+      far.drag.begin('trim-end', far.main, far.mainClips[1]!, 500, 10);
+      far.drag.update(500 - 245, 10, 10); // 5 s = 50 px away
+      expect(far.drag.active?.guide).toBeNull();
+
+      const alt = setup(10, () => [175]);
+      alt.drag.begin('trim-end', alt.main, alt.mainClips[1]!, 500, 10);
+      alt.drag.update(500 - 245, 10, 10, true);
+      expect(alt.drag.active).toMatchObject({ end: 175.5, guide: null });
+
+      const off = setup(10, () => null);
+      off.drag.begin('trim-end', off.main, off.mainClips[1]!, 500, 10);
+      off.drag.update(500 - 245, 10, 10);
+      expect(off.drag.active).toMatchObject({ end: 175.5, guide: null });
+    });
+
+    it('a moved overlay clip snaps either of its edges', () => {
+      const { drag, overlayA } = setup(10, () => [100]);
+      drag.begin('move', overlayA, overlayA.clips[0]!, 0, 50);
+      drag.update(298, 50, 50); // start 79.8, end 99.8: the end is 2 px from 100
+      expect(drag.active).toMatchObject({ start: 80, end: 100, guide: 100 });
+    });
   });
 });

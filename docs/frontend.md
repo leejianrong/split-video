@@ -441,7 +441,14 @@ under it (lanes top to bottom: later overlay and title tracks, the main track, m
 right-hand halves become the selection and the playhead stays. A playhead off every clip shows a warning toast; one
 within 0.1 s of an edge is refused by the engine (`ops.clip.split_point`) and shown as any edit error.
 
-**Not yet** (later cards): snapping, ripple, delete, box selection, dragging a cut
+**Snapping** (SPL-78): while a clip is trimmed, or moved on a free lane, its dragged edge (either edge when moving) is
+pulled onto the nearest other clip edge, the playhead, the start of the timeline or a marker within 8 px, and a thin
+teal guide line (`data-testid="snap-guide"`) shows what it snapped to. `timeline/snap.ts` holds the pull, `ClipDrag`
+applies it (`snapPoints` dep), `Timeline.svelte` collects the points. The toolbar toggle (magnet button, status
+"Snapping on" or "Snapping off") and `N` flip `state/snapping.svelte.ts`; holding Alt skips snapping for that drag.
+Reordering on the magnetic main track is by position, so it does not snap.
+
+**Not yet** (later cards): ripple, delete, box selection, dragging a cut
 between two segments, double click to rename, a Captions lane (the model has no caption clips), and playback.
 
 ## The inspector

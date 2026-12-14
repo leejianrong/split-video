@@ -5,6 +5,7 @@
   import { reportEditError } from '../state/editErrors';
   import { playhead } from '../state/playhead.svelte';
   import { project } from '../state/project.svelte';
+  import { snapping } from '../state/snapping.svelte';
   import { toasts } from '../state/toasts.svelte';
   import { timelineView } from '../state/timelineView.svelte';
   import { splitOps, splitTargets } from '../timeline/edits';
@@ -94,6 +95,18 @@
       onclick={splitAtPlayhead}
     />
     <IconButton label="Delete" icon="trash" action="timeline.delete" size="sm" disabled />
+    <IconButton
+      label="Snapping"
+      icon="magnet"
+      action="timeline.snapping"
+      size="sm"
+      aria-pressed={snapping.enabled}
+      data-testid="snapping-toggle"
+      onclick={() => announce(snapping.toggle() ? 'Snapping on' : 'Snapping off')}
+    />
+    <span class="status" data-testid="snapping-status">
+      {snapping.enabled ? 'Snapping on' : 'Snapping off'}
+    </span>
     <span class="spacer"></span>
     <IconButton
       label="Zoom out"
@@ -154,6 +167,12 @@
     height: var(--size-toolbar-height);
     padding: 0 var(--space-3);
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .status {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
   }
 
   .spacer {
