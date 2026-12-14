@@ -1,5 +1,7 @@
 import type { ClipOut } from '../api/client';
 import {
+  groupDelta,
+  groupPlaceOps,
   placeOps,
   reorderIndex,
   reorderMarker,
@@ -9,6 +11,7 @@ import {
   trimOps,
   type EditOp,
   type Edge,
+  type Placed,
 } from './edits';
 import { canDropOn, type Lane } from './lanes';
 import { snapEdges, SNAP_PX } from './snap';
@@ -39,6 +42,8 @@ export interface DragState {
   /** The tooltip while trimming ("New length 4 min 12 s"). */
   hint: string;
   moved: boolean;
+  /** A group move: where the other selected clips are drawn (they keep their distance to the dragged one). */
+  peers: { clipId: string; start: number; end: number }[];
 }
 
 export interface DragDeps {
@@ -50,6 +55,11 @@ export interface DragDeps {
   commit(ops: EditOp[], what: string): Promise<boolean>;
   /** The times an edge can snap to while `clipId` is dragged (other clips' edges, the playhead, markers); null: snapping is off. */
   snapPoints?(clipId: string): readonly number[] | null;
+  /**
+   * The other clips that move with `clipId` (the rest of a multi-selection), or an empty list for a lone clip. Only
+   * clips on free, unlocked tracks move as a group; with anything else selected the dragged clip moves alone.
+   */
+  group?(clipId: string): readonly Placed[];
 }
 
 export type DragOutcome = 'click' | 'committed' | 'rejected' | 'nothing';
@@ -87,6 +97,7 @@ export class ClipDrag {
       ops: [],
       hint: '',
       moved: false,
+      peers: [],
     };
   }
 
@@ -146,6 +157,11 @@ export class ClipDrag {
       state.hint = to === index ? '' : `Position ${to + 1} of ${lane.clips.length}`;
       return;
     }
+    const peers = this.#deps.group?.(clip.id) ?? [];
+    if (peers.length) {
+      this.#moveGroup(state, lane, clip, peers, delta, points, tolerance);
+      return;
+    }
     const target = this.#deps.laneAtY(laneY);
     const landing = target && target.id !== lane.id && canDropOn(lane, target) ? target : lane;
     let start = Math.max(0, clip.start + delta);
@@ -161,6 +177,44 @@ export class ClipDrag {
     state.marker = null;
     state.ops = placeOps(clip, lane.track.id, start - clip.start, landing.track.id);
     state.hint = `Starts at ${start.toFixed(1)} s`;
+  }
+
+  /** Several clips on free tracks move by one shared amount, so their distances to each other do not change. */
+  #moveGroup(
+    state: DragState,
+    lane: Lane,
+    clip: ClipOut,
+    peers: readonly Placed[],
+    delta: number,
+    points: readonly number[] | null,
+    tolerance: number,
+  ): void {
+    const members: Placed[] = [{ clip, trackId: lane.track.id }, ...peers];
+    const clips = members.map((m) => m.clip);
+    let shared = groupDelta(clips, delta);
+    const snap = points
+      ? snapEdges(
+          clips.flatMap((c) => [c.start + shared, c.end + shared]),
+          points,
+          tolerance,
+        )
+      : null;
+    if (snap) {
+      shared = groupDelta(clips, shared + snap.delta);
+      state.guide = snap.point;
+    }
+    state.start = clip.start + shared;
+    state.end = clip.end + shared;
+    state.dy = 0;
+    state.targetLaneId = null;
+    state.marker = null;
+    state.peers = peers.map((p) => ({
+      clipId: p.clip.id,
+      start: p.clip.start + shared,
+      end: p.clip.end + shared,
+    }));
+    state.ops = groupPlaceOps(members, shared);
+    state.hint = `${members.length} clips, starts at ${state.start.toFixed(1)} s`;
   }
 
   /** Release: commit what the drag came to. A press that never travelled is a `click` (the caller selects). */

@@ -250,3 +250,154 @@ export function titleOps(tracks: readonly TrackOut[], time: number): { ops: Edit
     ],
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Several clips at once: group move, copy and paste
+
+/** A clip with the track it sits on. */
+export interface Placed {
+  clip: ClipOut;
+  trackId: string;
+}
+
+/**
+ * How far a group may move: the wanted `delta`, raised so the earliest clip stays at 0 or later. The clips keep their
+ * distances to each other, which is the whole point of moving them together.
+ */
+export function groupDelta(clips: readonly ClipOut[], delta: number): number {
+  const earliest = Math.min(...clips.map((c) => c.start));
+  return ms(Math.max(delta, -earliest));
+}
+
+/** One `place_clip` per clip, all moved by the same `delta`: one batch, so the group is one revision and one undo. */
+export function groupPlaceOps(members: readonly Placed[], delta: number): EditOp[] {
+  const moved = groupDelta(
+    members.map((m) => m.clip),
+    delta,
+  );
+  if (Math.abs(moved) < 0.0005) return [];
+  return members.flatMap((m) => placeOps(m.clip, m.trackId, moved, m.trackId));
+}
+
+/** What Copy keeps: the clips as they were, and where each sat. In memory only; never part of the project. */
+export interface ClipboardEntry extends Placed {
+  main: boolean;
+}
+
+/** The `set_clip_properties` fields a copy carries over to the pasted clip (the engine's own list). */
+const COPIED = [
+  'gain',
+  'muted',
+  'denoise',
+  'duck',
+  'audio_tracks',
+  'x',
+  'y',
+  'scale',
+  'opacity',
+  'brightness',
+  'contrast',
+  'saturation',
+  'fade_in',
+  'fade_out',
+  'speed',
+  'crop',
+  'fit',
+] as const;
+
+/** The properties of a copied clip that differ from a fresh clip's, so a plain clip adds no extra op. */
+function copiedProperties(clip: ClipOut): Record<string, unknown> {
+  const fresh: Record<string, unknown> = {
+    gain: 1,
+    muted: false,
+    denoise: 0,
+    duck: 0,
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    opacity: 1,
+    brightness: 0,
+    contrast: 1,
+    saturation: 1,
+    fade_in: 0,
+    fade_out: 0,
+    speed: 1,
+  };
+  const props: Record<string, unknown> = {};
+  for (const key of COPIED) {
+    const value = (clip as unknown as Record<string, unknown>)[key];
+    if (value === undefined || value === fresh[key]) continue;
+    if (key === 'fit' && value === 'default') continue;
+    if (key === 'crop' && !value) continue;
+    if (key === 'audio_tracks' && !(value as number[] | null)?.length) continue;
+    props[key] = value;
+  }
+  return props;
+}
+
+/**
+ * The ops that paste copied clips with the earliest one at `time`, the others at the same distances after it. A clip
+ * goes back on the track it was copied from; on the main track (magnetic) it is inserted at the playhead, in order. A
+ * track that is gone or locked is `skipped`. Free tracks keep the engine's overlap rule: a paste that would land on
+ * another clip is refused by the engine and nothing is written. Every pasted clip gets an id from `newId`, so the
+ * caller can select them after.
+ */
+export function pasteOps(
+  entries: readonly ClipboardEntry[],
+  time: number,
+  lanes: readonly Lane[],
+  mainClips: readonly ClipOut[],
+  newId: () => string,
+): { ops: EditOp[]; ids: string[]; skipped: number } {
+  const usable = entries.filter((e) => {
+    const lane = lanes.find((l) => l.track.id === e.trackId);
+    return lane !== undefined && !lane.track.locked;
+  });
+  const base = Math.min(...usable.map((e) => e.clip.start));
+  const ordered = [...usable].sort((a, b) => a.clip.start - b.clip.start);
+  const ops: EditOp[] = [];
+  const ids: string[] = [];
+  let mainIndex = mainClips.filter((c) => c.start + c.duration / 2 < time).length;
+  for (const { clip, trackId, main } of ordered) {
+    const id = newId();
+    ids.push(id);
+    const start = Math.max(0, ms(time + clip.start - base));
+    const place = main ? { index: mainIndex++ } : { track: trackId, start };
+    if (clip.kind === 'text') {
+      ops.push({
+        op: 'add_text_clip',
+        id,
+        track: trackId,
+        text: clip.text,
+        duration: clip.duration,
+        start,
+        font_size: clip.font_size,
+        color: clip.color,
+        x: clip.x,
+        y: clip.y,
+      });
+      continue;
+    }
+    ops.push({
+      op: 'add_clip',
+      id,
+      asset: clip.asset,
+      ...place,
+      in: clip.in_point,
+      out: clip.out_point,
+      ...(clip.label ? { label: clip.label } : {}),
+    });
+    const props = copiedProperties(clip);
+    if (Object.keys(props).length) ops.push({ op: 'set_clip_properties', clip: id, ...props });
+    for (const [property, keyframes] of Object.entries(clip.keyframes ?? {})) {
+      if (keyframes.length) ops.push({ op: 'set_keyframes', clip: id, property, keyframes });
+    }
+  }
+  return { ops, ids, skipped: entries.length - usable.length };
+}
+
+/** An id the engine accepts for a pasted clip. */
+export function newClipId(): string {
+  counter += 1;
+  return `clip-${Date.now().toString(36)}${counter}`;
+}
