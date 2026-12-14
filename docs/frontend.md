@@ -465,6 +465,19 @@ applies it (`snapPoints` dep), `Timeline.svelte` collects the points. The toolba
 "Snapping on" or "Snapping off") and `N` flip `state/snapping.svelte.ts`; holding Alt skips snapping for that drag.
 Reordering on the magnetic main track is by position, so it does not snap.
 
+**Several clips at once** (SPL-80). Shift- or Ctrl-click adds or removes a clip, Ctrl+A selects every clip on unlocked
+lanes. Pressing a clip that is already part of the selection keeps it so the group can be dragged; a click that does not
+travel narrows it to that clip. Dragging one selected clip moves them all by the same time (`groupPlaceOps` in
+`timeline/edits.ts`: one `place_clip` per clip in one batch, so one revision and one undo; the earliest clip stops at 0
+so the distances never change; the clips stay on their lanes; snapping tests every moved edge). A group moves only when
+every selected clip is on a free, unlocked lane; with a main-track clip in the selection the dragged clip moves alone.
+Alt+arrows nudge the group the same way. Ctrl+C keeps the selected clips in `state/clipboard.svelte.ts` (memory only);
+Ctrl+V pastes them with the earliest at the playhead and the others at the same distances, on the tracks they came from
+(`pasteOps`: an `add_clip` or `add_text_clip` with a new id, plus `set_clip_properties` and `set_keyframes` for what
+differs from a fresh clip). Main-track clips are inserted at the playhead by position; on a free track the engine's
+overlap rule applies, so a paste onto another clip is refused with the usual edit error and nothing is written. The pasted
+clips become the selection. A track that is gone or locked is left out, with a notice.
+
 **Not yet** (later cards): ripple, delete, box selection, dragging a cut
 between two segments, double click to rename, a Captions lane (the model has no caption clips), and playback.
 

@@ -4,6 +4,7 @@
   import { registerAction, shortcuts } from '../a11y/dispatcher';
   import { formatClock, formatLength } from '../format';
   import { assets } from '../state/assets.svelte';
+  import { clipboard } from '../state/clipboard.svelte';
   import { clipSelection } from '../state/clipSelection.svelte';
   import { hasAssetDrag, readAssetDrag } from '../state/dnd';
   import { playhead } from '../state/playhead.svelte';
@@ -12,19 +13,25 @@
   import { snapping } from '../state/snapping.svelte';
   import { timelineView } from '../state/timelineView.svelte';
   import { reportEditError } from '../state/editErrors';
+  import { toasts } from '../state/toasts.svelte';
   import { waveforms } from '../state/waveforms.svelte';
   import type { ClipOut } from '../api/client';
   import { retimeOps } from '../inspector/keyframes';
   import { ClipDrag } from './drag.svelte';
   import {
     dropOps,
+    groupPlaceOps,
     keyboardStep,
+    newClipId,
+    pasteOps,
     placeOps,
     reorderOps,
     trimClip,
     trimLimits,
     trimOps,
+    type ClipboardEntry,
     type EditOp,
+    type Placed,
   } from './edits';
   import { buildLanes, clipName, laneAt, lanesHeight, mainTrack, type Lane } from './lanes';
   import LaneHeader from './LaneHeader.svelte';
@@ -173,14 +180,43 @@
     laneAtY: (y) => laneAt(lanes, y),
     commit: (ops, what) => commit(ops, what),
     snapPoints: (clipId) => (snapping.enabled ? snapPoints(clipId) : null),
+    group: (clipId) => groupOf(clipId),
   });
+
+  /** The selected clips with their tracks, each once (the main track's audio lane shares the video lane's clips). */
+  function selectedClips(): (Placed & { main: boolean; locked: boolean })[] {
+    const seen: string[] = [];
+    return lanes.flatMap((lane) =>
+      lane.clips
+        .filter((c) => clipSelection.has(c.id) && !seen.includes(c.id) && seen.push(c.id))
+        .map((clip) => ({
+          clip,
+          trackId: lane.track.id,
+          main: lane.main,
+          locked: !!lane.track.locked,
+        })),
+    );
+  }
+
+  /**
+   * The other clips that move with `clipId`: the rest of the selection, when it holds several clips and all of them
+   * are on free, unlocked tracks (the main track reorders, it does not move by time). Otherwise the clip moves alone.
+   */
+  function groupOf(clipId: string): Placed[] {
+    if (clipSelection.ids.length < 2 || !clipSelection.has(clipId)) return [];
+    const members = selectedClips();
+    if (members.length !== clipSelection.ids.length || members.some((m) => m.main || m.locked))
+      return [];
+    return members.filter((m) => m.clip.id !== clipId);
+  }
 
   /** What an edge can snap to: the start and end of every other clip, the playhead, the timeline start and the markers. */
   function snapPoints(clipId: string): number[] {
     const points = [0, playhead.time];
     const all = lanes.flatMap((l) => l.clips);
+    const moving = clipSelection.has(clipId) ? clipSelection.ids : [clipId];
     for (const clip of all) {
-      if (clip.id !== clipId) points.push(clip.start, clip.end);
+      if (!moving.includes(clip.id)) points.push(clip.start, clip.end);
     }
     for (const marker of project.timeline?.markers ?? []) {
       const spot = sourceToTimeline(all, marker.asset, marker.at, marker.at + 0.001)[0];
@@ -189,6 +225,7 @@
     return points;
   }
 
+  let collapseTo: string | null = null;
   let lastPointer = { x: 0, y: 0, alt: false };
   let dragFrame = 0;
 
@@ -203,7 +240,12 @@
     kind: 'move' | 'trim-start' | 'trim-end',
   ): void {
     if (event.button !== 0) return;
-    clipSelection.select(clip.id, event.shiftKey || event.ctrlKey || event.metaKey);
+    const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+    // Pressing a clip that is part of a multi-selection keeps the selection so the group can be dragged; if the press
+    // turns out to be a click, `onRelease` narrows it to that clip.
+    collapseTo =
+      !additive && clipSelection.has(clip.id) && clipSelection.ids.length > 1 ? clip.id : null;
+    if (collapseTo === null) clipSelection.select(clip.id, additive);
     if (lane.track.locked || lane.kind === 'main-audio') return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     lastPointer = { x: event.clientX, y: event.clientY, alt: event.altKey };
@@ -221,11 +263,17 @@
   }
 
   async function onRelease(event: PointerEvent): Promise<void> {
-    if (!drag.active) return;
+    if (!drag.active) {
+      if (collapseTo) clipSelection.select(collapseTo);
+      collapseTo = null;
+      return;
+    }
     if (dragFrame) cancelAnimationFrame(dragFrame);
     dragFrame = 0;
     drag.update(event.clientX, event.clientY, laneY(event.clientY), event.altKey);
-    await drag.finish(); // commits one edit; `commit` announces it or shows the engine's refusal
+    const outcome = await drag.finish(); // commits one edit; `commit` announces it or shows the engine's refusal
+    if (outcome === 'click' && collapseTo) clipSelection.select(collapseTo);
+    collapseTo = null;
   }
 
   // --- keyboard: arrows move between clips, Alt+arrows move, Shift+Alt+arrows trim -----------------------------------
@@ -271,12 +319,11 @@
           });
         }
       } else {
-        const ops = placeOps(
-          clip,
-          lane.track.id,
-          direction * keyboardStep(timelineView.pxPerSecond),
-          lane.track.id,
-        );
+        const step = direction * keyboardStep(timelineView.pxPerSecond);
+        const group = groupOf(clip.id);
+        const ops = group.length
+          ? groupPlaceOps([{ clip, trackId: lane.track.id }, ...group], step)
+          : placeOps(clip, lane.track.id, step, lane.track.id);
         if (ops.length) void commit(ops, 'Moved').then(() => focusClip(lane.id, clip.id));
       }
     } else if (direction !== 0 && !event.shiftKey && !primary) {
@@ -335,6 +382,40 @@
     await commit(ops, 'Added', `${payload.name} to the timeline`);
   }
 
+  /** Paste the copied clips with the earliest at the playhead, on the tracks they came from; the engine checks overlaps. */
+  async function paste(): Promise<void> {
+    if (clipboard.empty) {
+      toasts.show({
+        kind: 'warning',
+        message: 'Nothing copied yet. Select clips and press Ctrl+C.',
+      });
+      return;
+    }
+    const { ops, ids, skipped } = pasteOps(
+      clipboard.entries,
+      playhead.time,
+      lanes,
+      mainClips,
+      newClipId,
+    );
+    if (!ops.length) {
+      toasts.show({
+        kind: 'warning',
+        message: 'The tracks of the copied clips are gone or locked.',
+      });
+      return;
+    }
+    if (!(await commit(ops, 'Pasted', `${ids.length} ${ids.length === 1 ? 'clip' : 'clips'}`)))
+      return;
+    clipSelection.ids = ids;
+    if (skipped) {
+      toasts.show({
+        kind: 'warning',
+        message: `${skipped} copied ${skipped === 1 ? 'clip was' : 'clips were'} left out: ${skipped === 1 ? 'its track is' : 'their tracks are'} gone or locked.`,
+      });
+    }
+  }
+
   // --- shortcuts from the registry --------------------------------------------------------------------------------
   $effect(() =>
     registerAction('timeline.zoom', ({ key }) => timelineView.zoomBy(key === '-' ? 1 / 1.4 : 1.4)),
@@ -345,6 +426,29 @@
       announce(snapping.toggle() ? 'Snapping on' : 'Snapping off'),
     ),
   );
+  $effect(() =>
+    registerAction('selection.all', () => {
+      const ids = lanes.filter((l) => !l.track.locked).flatMap((l) => l.clips.map((c) => c.id));
+      clipSelection.ids = [...new Set(ids)];
+      announce(`Selected ${clipSelection.ids.length} clips`);
+    }),
+  );
+  $effect(() =>
+    registerAction('selection.copy', () => {
+      const entries: ClipboardEntry[] = selectedClips().map(({ clip, trackId, main }) => ({
+        clip,
+        trackId,
+        main,
+      }));
+      if (!entries.length) {
+        toasts.show({ kind: 'warning', message: 'Select a clip first, then copy.' });
+        return;
+      }
+      clipboard.set(entries);
+      announce(`Copied ${entries.length} ${entries.length === 1 ? 'clip' : 'clips'}`);
+    }),
+  );
+  $effect(() => registerAction('selection.paste', () => void paste()));
   $effect(() =>
     registerAction('ui.escape', () => {
       if (shortcuts.currentScope() === 'dialog') return false;
