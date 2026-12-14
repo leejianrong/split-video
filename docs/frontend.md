@@ -1,8 +1,8 @@
-# The new editor frontend (scaffold)
+# The editor frontend
 
-The editor is being rebuilt as one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
+The editor is one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-and-structure.md),
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
-Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)) and empty panels for the other tabs, served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
+Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)), the Text and Audio clip lists and an empty panel for the Effects tab (colour, fades, speed and crop live in the inspector), served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
 ## Views and the shell
 

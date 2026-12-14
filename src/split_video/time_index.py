@@ -127,6 +127,7 @@ from split_video import assets, not_speaker, ocr, scenes, transcribe
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.media_store import MediaStore
+from split_video.timefmt import r3
 
 VERSION = 1
 DEFAULT_WINDOW = 10.0
@@ -187,10 +188,6 @@ _CLASS_ORDER = {bucket: i for i, bucket in enumerate(classify.BUCKET_LABELS)}
 
 class TimeIndexError(ValueError):
     """A bad `time`, `window`, span or `step`. The message says what is allowed."""
-
-
-def _r(value: float) -> float:
-    return round(value, 3)
 
 
 def _number(name: str, value: Any) -> float:
@@ -464,10 +461,10 @@ class TimeIndex:
         return {
             "version": VERSION,
             "asset": self.asset.id,
-            "duration": _r(self.duration),
-            "start": _r(lo),
-            "end": _r(hi),
-            "step": _r(size),
+            "duration": r3(self.duration),
+            "start": r3(lo),
+            "end": r3(hi),
+            "step": r3(size),
             "count": len(points),
             "points": points,
             "available": self.available,
@@ -490,9 +487,9 @@ class TimeIndex:
         return {
             "version": VERSION,
             "asset": self.asset.id,
-            "time": _r(time),
-            "window": {"start": _r(start), "end": _r(end)},
-            "duration": _r(self.duration),
+            "time": r3(time),
+            "window": {"start": r3(start), "end": r3(end)},
+            "duration": r3(self.duration),
             "audio": self._audio(start, end),
             "loudness": self._loudness_of(start, end),
             "silence": self._silence_of(time, start, end),
@@ -517,7 +514,7 @@ class TimeIndex:
             if b <= a:
                 continue
             seconds[r.bucket] = seconds.get(r.bucket, 0.0) + (b - a)
-            region = {"start": _r(a), "end": _r(b), "class": r.bucket, "score": _r(r.score)}
+            region = {"start": r3(a), "end": r3(b), "class": r.bucket, "score": r3(r.score)}
             if r.bucket == OTHER_SOUND:
                 region["raw_class"] = classify.SILENCE_BUCKET
             regions.append(region)
@@ -526,7 +523,7 @@ class TimeIndex:
         return {
             "class": ranked[0] if ranked else None,
             "raw_class": classify.SILENCE_BUCKET if ranked and ranked[0] == OTHER_SOUND else None,
-            "share": _r(seconds[ranked[0]] / length) if ranked else 0.0,
+            "share": r3(seconds[ranked[0]] / length) if ranked else 0.0,
             "secondary": ranked[1] if len(ranked) > 1 else None,
             "regions": regions[:MAX_REGIONS],
             "regions_truncated": len(regions) > MAX_REGIONS,
@@ -540,7 +537,7 @@ class TimeIndex:
         values = db[first:last]
         if not values:
             return {"mean_db": None, "max_db": None, "min_db": None, "window_seconds": step, "curve": []}
-        curve = _thin([(_r((first + k) * step), v) for k, v in enumerate(values)])
+        curve = _thin([(r3((first + k) * step), v) for k, v in enumerate(values)])
         return {
             "mean_db": round(sum(values) / len(values), 2),
             "max_db": max(values),
@@ -557,7 +554,7 @@ class TimeIndex:
         ]
         inside_exact = any(a <= time < b for a, b in found)
         inside = inside_exact and not self._speaking_at(time)
-        intervals = [{"start": _r(max(a, start)), "end": _r(min(b, end))} for a, b in found]
+        intervals = [{"start": r3(max(a, start)), "end": r3(min(b, end))} for a, b in found]
         return {
             "threshold_db": self._silence_db,
             "inside": inside,
@@ -612,7 +609,7 @@ class TimeIndex:
         window = values[first:last]
         activity = None
         if window:
-            curve = _thin([(_r((first + k) * step), v) for k, v in enumerate(window)])
+            curve = _thin([(r3((first + k) * step), v) for k, v in enumerate(window)])
             activity = {
                 "mean": round(sum(window) / len(window), 3),
                 "max": max(window),
@@ -622,13 +619,13 @@ class TimeIndex:
             "scene_change": None
             if near is None
             else {
-                "time": _r(cuts[near]),
+                "time": r3(cuts[near]),
                 "score": self._scenes["scenes"][near]["score"],
                 "kind": self._scenes["scenes"][near].get("kind", scenes.KIND_CUT),
             },
             "scene_changes": len(inside),
             "scene_index": index,
-            "shot_start": _r(cuts[index - 1]) if index else 0.0,
+            "shot_start": r3(cuts[index - 1]) if index else 0.0,
             "activity": activity,
         }
 
@@ -648,8 +645,8 @@ class TimeIndex:
         age, stale, note = self._staleness(state, time)
         cut = len(text) > MAX_TEXT_CHARS or len(lines) > MAX_TEXT_LINES
         return {
-            "time": _r(state["time"]),
-            "until": _r(state["until"]),
+            "time": r3(state["time"]),
+            "until": r3(state["until"]),
             "age_seconds": age,
             "stale": stale,
             "note": note,
@@ -669,7 +666,7 @@ class TimeIndex:
             if t > time:
                 break
             seen = t
-        age = _r(max(0.0, time - seen))
+        age = r3(max(0.0, time - seen))
         reasons = []
         if self._scenes is not None:
             after = self._cuts[bisect_right(self._cuts, seen) : bisect_right(self._cuts, time)]

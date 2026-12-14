@@ -107,7 +107,6 @@ INFO_NAME = "transcript_info"
 DEFAULT_MODEL = (
     "small.en"  # clearly better on technical speech; about 6x real time on a 16-core CPU (base.en: about 30x)
 )
-FAST_MODEL = "base.en"  # the quick option, and the one the test model and the Docker image bake in
 VOCAB_WINDOW_SECONDS = 28.0  # with a vocabulary every model call is one 30 s chunk, so each one sees the prompt
 VOCAB_SEARCH_SECONDS = 8.0
 MAX_VOCABULARY_TERMS = 100  # a longer list would crowd the 30 s window the model reads
@@ -138,13 +137,6 @@ class TranscriptionUnavailableError(RuntimeError):
 
 class TranscriptionError(RuntimeError):
     """The transcription can't be done: no audio, or the model can't be loaded."""
-
-
-class SegmentLike(Protocol):
-    start: float
-    end: float
-    text: str
-    words: Any
 
 
 class ModelLike(Protocol):

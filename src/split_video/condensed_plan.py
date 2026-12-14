@@ -62,6 +62,7 @@ from split_video import assets, edit_plan, timeline
 from split_video import dead_stretches as dead
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
+from split_video.timefmt import r3
 from split_video.timeline_ops import MIN_CLIP
 
 if TYPE_CHECKING:
@@ -87,10 +88,6 @@ class EmptyPlanError(CondensedPlanError):
     """Nothing is left to keep after clipping, cutting dead stretches and dropping pieces that are too short."""
 
     error_code = "plan.empty"
-
-
-def _r(value: float) -> float:
-    return round(value, 3)
 
 
 def _span(name: str, i: int, raw: Any) -> tuple[float, float]:
@@ -228,7 +225,7 @@ def build_condensed_plan(
         s, e = _span("keep", i, raw)
         if s >= duration - _EPS or e <= _EPS:
             dropped.append(
-                {"from": [i], "start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": "outside_asset"}
+                {"from": [i], "start": r3(s), "end": r3(e), "duration": r3(e - s), "reason": "outside_asset"}
             )
             warn(
                 "condensed.span_dropped",
@@ -264,7 +261,7 @@ def build_condensed_plan(
     if dead_stretches is not None:
         dead_source = "given"
         found_spans = [
-            {"start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": str(raw.get("reason", "given"))}
+            {"start": r3(s), "end": r3(e), "duration": r3(e - s), "reason": str(raw.get("reason", "given"))}
             for i, raw in enumerate(dead_stretches)
             for s, e in [_span("dead_stretches", i, raw)]
         ]
@@ -297,11 +294,11 @@ def build_condensed_plan(
     # 4. too short
     kept: list[tuple[float, float, list[int]]] = []
     for s, e, src in pieces:
-        if _r(e - s) < MIN_CLIP - _EPS:
-            dropped.append({"from": src, "start": _r(s), "end": _r(e), "duration": _r(e - s), "reason": "too_short"})
+        if r3(e - s) < MIN_CLIP - _EPS:
+            dropped.append({"from": src, "start": r3(s), "end": r3(e), "duration": r3(e - s), "reason": "too_short"})
             warn(
                 "condensed.span_dropped",
-                f"a piece of keep {src} ({_r(s):g}-{_r(e):g}) is {_r(e - s):g} s, under the {MIN_CLIP:g} s a clip needs",
+                f"a piece of keep {src} ({r3(s):g}-{r3(e):g}) is {r3(e - s):g} s, under the {MIN_CLIP:g} s a clip needs",
                 "widen the span or leave it out",
             )
         else:
@@ -309,7 +306,7 @@ def build_condensed_plan(
     if not kept:
         raise EmptyPlanError(
             "nothing is left to keep: every span was outside the asset, cut away as dead time or too short "
-            f"({len(dropped)} dropped, {_r(cut_dead):g} s cut as dead stretches)"
+            f"({len(dropped)} dropped, {r3(cut_dead):g} s cut as dead stretches)"
         )
 
     for at in overrides:
@@ -323,21 +320,21 @@ def build_condensed_plan(
     clips: list[dict[str, Any]] = []
     cursor = kept_seconds = 0.0
     for k, (s, e, src) in enumerate(kept):
-        s, e = _r(s), _r(e)
-        length = _r(e - s)
+        s, e = r3(s), r3(e)
+        length = r3(e - s)
         style, wanted = ("cut", 0.0) if k == 0 else overrides.get(k, default_join)
         overlap = 0.0
         if style == "crossfade":
             before = report_spans[-1]
             room = min(length, before["duration"] - before["transition_duration"]) / 2
-            overlap = _r(min(wanted, room))
+            overlap = r3(min(wanted, room))
             if overlap < wanted - _EPS:
                 warn(
                     "condensed.transition_shortened",
                     f"the crossfade into span {k} was shortened from {wanted:g} s to {overlap:g} s to fit",
                     "a crossfade is at most half of the shorter span next to it",
                 )
-        start = _r(cursor - overlap)
+        start = r3(cursor - overlap)
         report_spans.append(
             {
                 "index": k,
@@ -345,7 +342,7 @@ def build_condensed_plan(
                 "source_end": e,
                 "duration": length,
                 "output_start": start,
-                "output_end": _r(start + length),
+                "output_end": r3(start + length),
                 "from": src,
                 "transition": style,
                 "transition_duration": overlap,
@@ -357,9 +354,9 @@ def build_condensed_plan(
         clips.append(clip)
         cursor = start + length
         kept_seconds += length
-    total = _r(cursor)
+    total = r3(cursor)
 
-    difference = _r(total - target_seconds)
+    difference = r3(total - target_seconds)
     if abs(difference) <= tolerance + _EPS:
         status = "on_target"
     elif difference > 0:
@@ -406,16 +403,16 @@ def build_condensed_plan(
         "dry_run": not apply,
         "order": order,
         "target": {
-            "seconds": _r(float(target_seconds)),
-            "tolerance": _r(float(tolerance)),
+            "seconds": r3(float(target_seconds)),
+            "tolerance": r3(float(tolerance)),
             "status": status,
             "difference": difference,
         },
         "totals": {
-            "asset": _r(duration),
-            "kept": _r(kept_seconds),
-            "cut": _r(max(0.0, duration - kept_seconds)),
-            "cut_dead": _r(cut_dead),
+            "asset": r3(duration),
+            "kept": r3(kept_seconds),
+            "cut": r3(max(0.0, duration - kept_seconds)),
+            "cut_dead": r3(cut_dead),
             "sped_up": 0.0,  # the plan does not speed spans up (clip speed, SPL-121, is a clip property)
             "output": total,
         },
@@ -425,8 +422,8 @@ def build_condensed_plan(
             "mode": dead_mode,
             "source": dead_source,
             "spans": found_spans,
-            "cut_seconds": _r(cut_dead),
-            "left_in_seconds": _r(left_in),
+            "cut_seconds": r3(cut_dead),
+            "left_in_seconds": r3(left_in),
         },
         "warnings": warnings,
         "plan": plan,

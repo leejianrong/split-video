@@ -24,8 +24,9 @@ from typing import Any
 from split_video import assets, timeline_ops, transcribe
 from split_video.editor.cache import SilenceCache
 from split_video.media_store import MediaStore
+from split_video.timefmt import r3
 from split_video.timeline import Clip, Project
-from split_video.transcript_cut import CutWordsError, _main_track, _r  # the same refusals and rounding as cut_words
+from split_video.transcript_cut import CutWordsError, _main_track  # the same refusals as cut_words
 
 DEFAULT_MIN_SILENCE = 1.0
 DEFAULT_KEEP = 0.25
@@ -183,10 +184,10 @@ def cut_silences(
             cuts_out.append(
                 {
                     "asset": a,
-                    "source_start": _r(lo),
-                    "source_end": _r(hi),
-                    "source_seconds": _r(hi - lo),
-                    "silence": {"start": _r(sa), "end": _r(sb)},
+                    "source_start": r3(lo),
+                    "source_end": r3(hi),
+                    "source_seconds": r3(hi - lo),
+                    "silence": {"start": r3(sa), "end": r3(sb)},
                 }
             )
     after = timeline_ops.find_track(new, track.id).end
@@ -211,11 +212,11 @@ def cut_silences(
         "keep": float(keep),
         "cuts": cuts_out,
         "removed_silences": len(cuts_out),
-        "source_seconds": _r(sum(x["end"] - x["start"] for x in removed_all)),  # type: ignore[operator]
-        "output_seconds_saved": _r(before - after),
-        "duration_before": _r(before),
-        "duration_after": _r(after),
-        "dropped": [{k: (_r(v) if isinstance(v, float) else v) for k, v in d.items()} for d in dropped_all],
+        "source_seconds": r3(sum(x["end"] - x["start"] for x in removed_all)),  # type: ignore[operator]
+        "output_seconds_saved": r3(before - after),
+        "duration_before": r3(before),
+        "duration_after": r3(after),
+        "dropped": [{k: (r3(v) if isinstance(v, float) else v) for k, v in d.items()} for d in dropped_all],
         "warnings": [{"code": c, "message": m} for c, m in notes],
     }
     return new, report
