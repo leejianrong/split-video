@@ -2,9 +2,10 @@
   import type { TabId } from '../state/layout';
   import HighlightsTab from '../tabs/highlights/HighlightsTab.svelte';
   import MediaTab from '../tabs/media/MediaTab.svelte';
+  import TranscriptTab from '../tabs/transcript/TranscriptTab.svelte';
   import { EMPTY_COPY, TABS } from './tabs';
 
-  // The content of one left tab. Media (SPL-63) and Highlights (SPL-64) are built; the other tabs say what their empty state says
+  // The content of one left tab. Media (SPL-63), Highlights (SPL-64) and Transcript (SPL-86) are built; the other tabs say what their empty state says
   // (ux-spec #empty-states) until their cards land.
   let { tab }: { tab: TabId } = $props();
   const title = $derived(TABS.find((t) => t.id === tab)?.label ?? '');
@@ -14,6 +15,8 @@
   <MediaTab />
 {:else if tab === 'highlights'}
   <HighlightsTab />
+{:else if tab === 'transcript'}
+  <TranscriptTab />
 {:else}
   <section class="panel-content" aria-label={title}>
     <h2>{title}</h2>

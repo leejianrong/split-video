@@ -38,3 +38,18 @@ export function sourceToTimeline(
   }
   return spans.sort((a, b) => a.start - b.start);
 }
+
+/** The source second of `assetId` shown at timeline second `time`, or null when no clip of that asset is there. */
+export function timelineToSource(
+  clips: readonly MappableClip[],
+  assetId: string,
+  time: number,
+): number | null {
+  for (const clip of clips) {
+    if (clip.asset !== assetId) continue;
+    const speed = clip.speed ?? 1;
+    const end = clip.start + (clip.out_point - clip.in_point) / speed;
+    if (time >= clip.start && time < end) return clip.in_point + (time - clip.start) * speed;
+  }
+  return null;
+}
