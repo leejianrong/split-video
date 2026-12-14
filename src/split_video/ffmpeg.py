@@ -433,6 +433,25 @@ def extract_pcm_audio(path: Path, sample_rate: int = WAVEFORM_SAMPLE_RATE, cance
     return result.stdout
 
 
+def decode_pcm_window(path: Path, sample_rate: int, seconds: float, timeout: float = 300.0) -> np.ndarray:
+    """The first `seconds` of a file's audio as mono float32 samples in -1..1 at `sample_rate`, for correlating two
+    recordings. ffmpeg runs with `-nostdin` and is killed after `timeout` seconds (`ExtractError`); a file with no
+    audio gives an empty array."""
+    ffmpeg = _require_binary("ffmpeg")
+    cmd = [ffmpeg, "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sample_rate)]
+    cmd += ["-t", f"{seconds:g}", "-f", "s16le", "-"]
+    try:
+        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise ExtractError(f"ffmpeg took more than {timeout:g}s to decode audio from '{path.name}'") from None
+    if result.returncode != 0:
+        raise ExtractError(
+            f"ffmpeg failed to decode audio from '{path.name}': {result.stderr.decode(errors='replace').strip()[-2000:]}"
+        )
+    data = result.stdout
+    return np.frombuffer(data[: len(data) // 2 * 2], dtype="<i2").astype(np.float32) / 32768.0
+
+
 # Seconds of audio per chunk yielded by `iter_pcm_chunks` (160 KB at 16 kHz mono s16).
 PCM_CHUNK_SECONDS = 5.0
 

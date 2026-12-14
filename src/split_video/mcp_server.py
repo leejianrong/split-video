@@ -41,6 +41,7 @@ from pydantic import ValidationError
 from split_video import (
     agent_guide,
     assets,
+    camera_link,
     chapters,
     contact_sheet,
     dead_stretches,
@@ -1426,6 +1427,62 @@ def create_server(
         transcript (transcript_range, get_frame); nothing detects a speaker automatically. `base_revision` is the
         document's revision from get_not_speaker_spans (stale: revision_conflict). Returns the new document."""
         return await run(not_speaker.set_spans, media, asset, spans, base_revision=base_revision)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_camera_links(video: str) -> dict[str, Any]:
+        """The separate camera files linked to the recording `video` (its own timeline, the one the editor shows):
+        `{video, revision, links [{id, primary, camera, offset, camera_duration, track}]}`. `offset` is seconds the
+        camera started after the recording (primary time t is camera time t - offset). Each link's clips are on its own
+        track (`track`) and follow the recording's clips through every cut, trim, move and removal. `revision` is what
+        the write tools' `base_revision` takes."""
+        return await run(lambda: camera_link.list_links(store, media, resolve(video)))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def estimate_camera_offset(video: str, camera: str) -> dict[str, Any]:
+        """Measure how long after the recording `video` the camera file `camera` (an asset id) started, from the
+        sound of both (the first ten minutes of each, cross-correlated): `{primary, camera, offset, confidence,
+        analysed_seconds}`. `confidence` is 0 to 1; below about 0.3 the match is not trustworthy, so check it or give
+        the offset by hand. Writes nothing."""
+        return await run(lambda: camera_link.estimate_video_offset(media, resolve(video), camera))
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def link_camera(
+        video: str,
+        camera: str,
+        offset: float | None = None,
+        estimate: bool = False,
+        base_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Link the camera file `camera` (an asset id) to the recording `video` and add its track to the recording's
+        timeline: the camera clips mirror the recording's clips, so cutting the main clip cuts the linked one. Give
+        `offset` (seconds the camera started after the recording; negative: before) or `estimate=true` to measure it
+        from the sound (refused when the match is too uncertain); with neither it is 0. New camera clips are a small
+        muted picture in the bottom-right corner; change them with apply_ops (set_clip_properties). Returns the
+        get_camera_links document plus `link` and, when estimated, `estimate`. `base_revision` is the timeline's
+        revision (stale: revision_conflict)."""
+        return await run(
+            lambda: camera_link.link_camera(
+                store, media, resolve(video), camera, offset=offset, estimate=estimate, base_revision=base_revision
+            )
+        )
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def set_camera_offset(
+        video: str, link: str, offset: float, base_revision: int | None = None
+    ) -> dict[str, Any]:
+        """Change the offset (seconds) of the camera link `link` (an id from get_camera_links); its camera clips are
+        re-synced. Returns the get_camera_links document."""
+        return await run(
+            lambda: camera_link.set_link_offset(store, media, resolve(video), link, offset, base_revision=base_revision)
+        )
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def unlink_camera(video: str, link: str, base_revision: int | None = None) -> dict[str, Any]:
+        """Remove the camera link `link` and its track (the camera clips go with it). Returns the get_camera_links
+        document."""
+        return await run(
+            lambda: camera_link.unlink_camera(store, media, resolve(video), link, base_revision=base_revision)
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_secret_findings(asset: str, status: str | None = None) -> dict[str, Any]:

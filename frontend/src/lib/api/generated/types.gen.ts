@@ -403,6 +403,112 @@ export type BrowseResponse = {
 };
 
 /**
+ * CameraEstimateOut
+ */
+export type CameraEstimateOut = {
+    /**
+     * Analysed Seconds
+     */
+    analysed_seconds: number;
+    /**
+     * Camera
+     */
+    camera: string;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Primary
+     */
+    primary: string;
+};
+
+/**
+ * CameraLinkIn
+ */
+export type CameraLinkIn = {
+    /**
+     * Camera
+     */
+    camera: string;
+    /**
+     * Estimate
+     */
+    estimate?: boolean;
+    /**
+     * Offset
+     */
+    offset?: number | null;
+};
+
+/**
+ * CameraLinkOut
+ */
+export type CameraLinkOut = {
+    /**
+     * Camera
+     */
+    camera: string;
+    /**
+     * Camera Duration
+     */
+    camera_duration: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Primary
+     */
+    primary: string;
+    /**
+     * Track
+     */
+    track: string;
+};
+
+/**
+ * CameraLinksOut
+ *
+ * `camera_link.list_links`; documented in docs/camera-link.md.
+ */
+export type CameraLinksOut = {
+    estimate?: CameraEstimateOut | null;
+    link?: CameraLinkOut | null;
+    /**
+     * Links
+     */
+    links: Array<CameraLinkOut>;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Video
+     */
+    video: string;
+};
+
+/**
+ * CameraOffsetIn
+ */
+export type CameraOffsetIn = {
+    /**
+     * Camera
+     */
+    camera: string;
+};
+
+/**
  * CanvasOut
  */
 export type CanvasOut = {
@@ -2247,6 +2353,16 @@ export type OcrStateOut = {
      * Until
      */
     until: number;
+};
+
+/**
+ * OffsetIn
+ */
+export type OffsetIn = {
+    /**
+     * Offset
+     */
+    offset: number;
 };
 
 /**
@@ -10705,6 +10821,272 @@ export type SaveCurrentProjectApiV1ProjectPostResponses = {
 };
 
 export type SaveCurrentProjectApiV1ProjectPostResponse = SaveCurrentProjectApiV1ProjectPostResponses[keyof SaveCurrentProjectApiV1ProjectPostResponses];
+
+export type GetCameraLinksApiV1ProjectCameraLinksGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+    };
+    url: '/api/v1/project/camera-links';
+};
+
+export type GetCameraLinksApiV1ProjectCameraLinksGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetCameraLinksApiV1ProjectCameraLinksGetError = GetCameraLinksApiV1ProjectCameraLinksGetErrors[keyof GetCameraLinksApiV1ProjectCameraLinksGetErrors];
+
+export type GetCameraLinksApiV1ProjectCameraLinksGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CameraLinksOut;
+};
+
+export type GetCameraLinksApiV1ProjectCameraLinksGetResponse = GetCameraLinksApiV1ProjectCameraLinksGetResponses[keyof GetCameraLinksApiV1ProjectCameraLinksGetResponses];
+
+export type LinkCameraApiV1ProjectCameraLinksPostData = {
+    body: CameraLinkIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+    };
+    url: '/api/v1/project/camera-links';
+};
+
+export type LinkCameraApiV1ProjectCameraLinksPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type LinkCameraApiV1ProjectCameraLinksPostError = LinkCameraApiV1ProjectCameraLinksPostErrors[keyof LinkCameraApiV1ProjectCameraLinksPostErrors];
+
+export type LinkCameraApiV1ProjectCameraLinksPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CameraLinksOut;
+};
+
+export type LinkCameraApiV1ProjectCameraLinksPostResponse = LinkCameraApiV1ProjectCameraLinksPostResponses[keyof LinkCameraApiV1ProjectCameraLinksPostResponses];
+
+export type UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+    };
+    url: '/api/v1/project/camera-links/{link_id}';
+};
+
+export type UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteError = UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteErrors[keyof UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteErrors];
+
+export type UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: CameraLinksOut;
+};
+
+export type UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteResponse = UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteResponses[keyof UnlinkCameraApiV1ProjectCameraLinksLinkIdDeleteResponses];
+
+export type SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchData = {
+    body: OffsetIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+    };
+    url: '/api/v1/project/camera-links/{link_id}';
+};
+
+export type SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchError = SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchErrors[keyof SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchErrors];
+
+export type SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: CameraLinksOut;
+};
+
+export type SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchResponse = SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchResponses[keyof SetCameraOffsetApiV1ProjectCameraLinksLinkIdPatchResponses];
+
+export type EstimateCameraOffsetApiV1ProjectCameraOffsetPostData = {
+    body: CameraOffsetIn;
+    path?: never;
+    query: {
+        /**
+         * Path
+         *
+         * The video's path relative to the browse root (the project id the editor opens).
+         */
+        path: string;
+    };
+    url: '/api/v1/project/camera-offset';
+};
+
+export type EstimateCameraOffsetApiV1ProjectCameraOffsetPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type EstimateCameraOffsetApiV1ProjectCameraOffsetPostError = EstimateCameraOffsetApiV1ProjectCameraOffsetPostErrors[keyof EstimateCameraOffsetApiV1ProjectCameraOffsetPostErrors];
+
+export type EstimateCameraOffsetApiV1ProjectCameraOffsetPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CameraEstimateOut;
+};
+
+export type EstimateCameraOffsetApiV1ProjectCameraOffsetPostResponse = EstimateCameraOffsetApiV1ProjectCameraOffsetPostResponses[keyof EstimateCameraOffsetApiV1ProjectCameraOffsetPostResponses];
 
 export type AddAssetClipApiV1ProjectClipsPostData = {
     body: AddAssetClipRequest;

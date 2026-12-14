@@ -90,7 +90,15 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # linearly and holds the first and last value outside them; the static `x`, `y`, `scale`, `opacity` and `gain` are
 # ignored for it. Version 10 files have none, so `_v10_to_v11` only stamps the version. A build that only knows
 # version 10 ignores `keyframes` and drops them when it saves.
-FORMAT_VERSION = 11
+#
+# Version 12 (linked camera tracks, SPL-170): the project's optional `links`, `{id, primary, camera, source, offset,
+# camera_duration}` each, written only when there are some. A link says a separate camera file (`camera`, an asset id)
+# was recorded alongside a primary recording (`primary`), starting `offset` seconds after it (negative: before it).
+# The clips of the link's own track (`linked_tracks.py`, id `link-<id>`) are derived from the primary's clips on the
+# main track and rewritten by every save, so cutting, trimming, moving or removing a primary clip does the same to
+# its camera clip. Version 11 files have none, so `_v11_to_v12` only stamps the version. A build that only knows
+# version 11 ignores `links` and drops them when it saves, which leaves the camera track as plain clips.
+FORMAT_VERSION = 12
 
 KEYFRAME_PROPERTIES = ("x", "y", "scale", "opacity", "volume")
 
@@ -264,6 +272,20 @@ class Redaction:
 
 
 @dataclass(frozen=True)
+class CameraLink:
+    """A camera file linked to a primary recording (see `linked_tracks.py`): primary time `t` is camera time
+    `t - offset`. `source` is the camera file's last known media id (a hint, like a clip's), `camera_duration` how
+    long the camera file is."""
+
+    id: str
+    primary: str  # asset id of the primary recording
+    camera: str  # asset id of the camera file
+    source: str
+    offset: float
+    camera_duration: float
+
+
+@dataclass(frozen=True)
 class Project:
     tracks: tuple[Track, ...] = field(default_factory=tuple)
     # The stored revision this value was loaded at or saved as (0 for a project never saved). Stamped
@@ -276,6 +298,7 @@ class Project:
     chapters: tuple[Chapter, ...] = ()
     markers: tuple[Marker, ...] = ()
     redactions: tuple[Redaction, ...] = ()
+    links: tuple[CameraLink, ...] = ()
     # The integrated loudness (LUFS) the render normalises the whole mix to; None leaves the levels as mixed.
     loudness: float | None = None
 
@@ -361,6 +384,28 @@ def _redaction_from_dict(raw: dict[str, Any]) -> Redaction:
     )
 
 
+def _link_to_dict(link: CameraLink) -> dict[str, Any]:
+    return {
+        "id": link.id,
+        "primary": link.primary,
+        "camera": link.camera,
+        "source": link.source,
+        "offset": link.offset,
+        "camera_duration": link.camera_duration,
+    }
+
+
+def _link_from_dict(raw: dict[str, Any]) -> CameraLink:
+    return CameraLink(
+        id=str(raw["id"]),
+        primary=str(raw["primary"]),
+        camera=str(raw["camera"]),
+        source=str(raw.get("source", "")),
+        offset=float(raw["offset"]),
+        camera_duration=float(raw["camera_duration"]),
+    )
+
+
 def to_dict(project: Project) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
@@ -377,6 +422,7 @@ def to_dict(project: Project) -> dict[str, Any]:
             else {}
         ),
         **({"redactions": [_redaction_to_dict(r) for r in project.redactions]} if project.redactions else {}),
+        **({"links": [_link_to_dict(link) for link in project.links]} if project.links else {}),
         "tracks": [
             {
                 "id": t.id,
@@ -489,6 +535,7 @@ MIGRATIONS = {
     8: lambda data: dict(data),
     9: lambda data: dict(data),
     10: lambda data: dict(data),
+    11: lambda data: dict(data),
 }
 
 
@@ -579,6 +626,7 @@ def from_dict(data: dict[str, Any]) -> Project:
         chapters=chapters,
         markers=markers,
         redactions=redactions,
+        links=tuple(_link_from_dict(r) for r in data.get("links", [])),
         loudness=None if loudness is None else float(loudness),
     )
 
