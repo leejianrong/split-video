@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TabId } from '../state/layout';
+  import CaptionsTab from '../tabs/captions/CaptionsTab.svelte';
   import HighlightsTab from '../tabs/highlights/HighlightsTab.svelte';
   import MediaTab from '../tabs/media/MediaTab.svelte';
   import TranscriptTab from '../tabs/transcript/TranscriptTab.svelte';
@@ -15,6 +16,8 @@
   <MediaTab />
 {:else if tab === 'highlights'}
   <HighlightsTab />
+{:else if tab === 'captions'}
+  <CaptionsTab />
 {:else if tab === 'transcript'}
   <TranscriptTab />
 {:else}
