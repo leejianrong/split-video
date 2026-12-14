@@ -58,8 +58,9 @@
       const x1 = Math.min(width, Math.ceil(timeToX(clip.end, view)));
       const count = Math.ceil((x1 - x0) / BAR);
       if (count <= 0) continue;
-      const from = clip.in_point + (xToTime(x0, view) - clip.start);
-      const to = clip.in_point + (xToTime(x1, view) - clip.start);
+      const speed = clip.speed ?? 1;
+      const from = clip.in_point + (xToTime(x0, view) - clip.start) * speed;
+      const to = clip.in_point + (xToTime(x1, view) - clip.start) * speed;
       const columns = waveformColumns(data, from, to, count);
       for (let i = 0; i < columns.length; i++) {
         const c = columns[i]!;

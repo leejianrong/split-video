@@ -290,12 +290,12 @@ def test_linking_an_unsaved_recording_saves_it_as_one_clip(world):
 # --- the project file ----------------------------------------------------------------------------------------------------
 
 
-def test_the_link_is_stored_in_the_project_file_version_12(world):
+def test_the_link_is_stored_in_the_project_file(world):
     three_segments(world)
     link(world)
     stored = world.store.load_video_timeline(VIDEO).value
     data = timeline.to_dict(stored)
-    assert data["version"] == 12 == timeline.FORMAT_VERSION
+    assert data["version"] == timeline.FORMAT_VERSION
     assert data["links"][0]["offset"] == 10.0 and data["links"][0]["camera"] == world.ids["b"]
     assert timeline.from_dict(data) == stored
 

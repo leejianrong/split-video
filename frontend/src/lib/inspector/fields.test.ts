@@ -87,3 +87,12 @@ describe('propertyOps', () => {
     expect(Object.keys(CLIP_DEFAULTS)).toEqual(expect.arrayContaining(['fade_in', 'fade_out']));
   });
 });
+
+describe('speed', () => {
+  it('is its own tab: a clip reset does not touch it', () => {
+    expect(Object.keys(CLIP_DEFAULTS)).not.toContain('speed');
+    expect(propertyOps(['a'], { speed: 2 })).toEqual([
+      { op: 'set_clip_properties', clip: 'a', speed: 2 },
+    ]);
+  });
+});

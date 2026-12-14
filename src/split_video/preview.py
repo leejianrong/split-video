@@ -87,7 +87,7 @@ def window(project: Project, t: float, end: float | None = None) -> tuple[Projec
 
     def cut(clip: Clip) -> Clip:
         head = max(0.0, w0 - clip.start)
-        return replace(clip, in_point=clip.in_point + head, start=max(0.0, clip.start - w0))
+        return replace(clip, in_point=clip.in_point + head * clip.speed, start=max(0.0, clip.start - w0))
 
     def keep(c: Clip) -> bool:
         return c.start <= t < c.end if end is None else c.end > w0 and c.start < end

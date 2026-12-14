@@ -467,7 +467,7 @@ listed as working below.
 | Video | Canvas fit (Export setting, Crop to fill, Letterbox), scale, position X/Y, opacity, fade in and out, brightness, contrast, saturation, **Reset clip** | `fit`, `scale`, `x`, `y`, `opacity`, `fade_in`, `fade_out`, `brightness`, `contrast`, `saturation` |
 | Audio | Volume in dB (field and slider, -40 to +12; the bottom is silence) and Mute | `gain` (linear: `10^(dB/20)`), `muted` |
 | Crop | 9:16, 1:1, 16:9 (the largest centred crop of the source picture; the buttons need the asset's size), Full frame, and Left/Top/Width/Height in percent | `crop` (`{x,y,w,h}` or null) |
-| Speed | disabled, with a note | none: the engine has no clip speed |
+| Speed | Speed in x (0.25 to 4, field and slider) and Normal speed | `speed` |
 | Captions | disabled, with a note | none: captions are not clips yet (SPL-118, E14) |
 
 Things to know:

@@ -353,14 +353,32 @@
           {:else if (id as TabId) === 'speed'}
             <NumberField
               label="Speed (x)"
-              value={1}
+              value={clip.speed ?? 1}
               rule={{ name: 'Speed', min: 0.25, max: 4, unit: 'x' }}
-              disabled
-              oncommit={() => {}}
+              disabled={locked}
+              oncommit={(v) => void setProps({ speed: v }, 'Speed')}
             />
+            <ClipSlider
+              label="Speed"
+              value={clip.speed ?? 1}
+              min={0.25}
+              max={4}
+              step={0.05}
+              format={(v) => `${v.toFixed(2)}x`}
+              disabled={locked}
+              oncommit={(v) => void setProps({ speed: v }, 'Speed')}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={locked || (clip.speed ?? 1) === 1}
+              onclick={() => void setProps({ speed: 1 }, 'Speed')}
+            >
+              Normal speed
+            </Button>
             <p class="hint" data-testid="speed-note">
-              Arrives with the speed edit: the engine has no clip speed yet, so this control cannot
-              change the clip.
+              The clip plays this many times as fast, with the pitch of the sound kept, and lasts
+              {seconds(clip.duration)} on the timeline. Clips after it move to make room.
             </p>
           {:else if (id as TabId) === 'crop'}
             <div class="presets" role="group" aria-label="Crop to a shape">

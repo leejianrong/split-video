@@ -188,6 +188,14 @@ CLIP_FIELDS: tuple[Field, ...] = (
         **_range("fade_out"),
     ),
     Field(
+        "speed",
+        "number",
+        "Playback speed, 0.25 to 4 (default 1): the clip plays its `in`..`out` stretch this many times as fast, with the "
+        "pitch of the sound kept, so it lasts `(out - in) / speed` on the timeline. Media clips only.",
+        default=1.0,
+        **_range("speed"),
+    ),
+    Field(
         "denoise",
         "number",
         "Noise reduction strength, 0 (off, the default) to 1: removes steady background noise (fan, hiss, hum) from the "
@@ -1002,8 +1010,17 @@ def _compile_clip(
                 )
             if out_point is None and "out" not in raw:
                 out_point = asset_row.duration
+    speed = float(spec.get("speed", 1.0))
+    if speed != 1.0 and is_text:
+        report.error(
+            path + "/speed",
+            "plan.clip.field_not_applicable",
+            "a title lasts as long as set: it has no speed",
+            "drop 'speed'",
+        )
+        speed = 1.0
     if out_point is not None and limit is not None:
-        item.duration = float(out_point) - in_point
+        item.duration = (float(out_point) - in_point) / speed
         if out_point <= in_point:
             report.error(
                 path + "/out",
@@ -1128,6 +1145,7 @@ def _compile_clip(
             transition=transition if magnetic else "cut",
             transition_duration=fade if magnetic and transition == "crossfade" else 0.0,
             fade_in=fade_in,
+            speed=speed,
             denoise=denoise,
             audio_tracks=chosen_tracks,
             duck=duck,

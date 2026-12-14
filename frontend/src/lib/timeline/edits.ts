@@ -9,7 +9,7 @@ import type { Lane } from './lanes';
 /** One operation of an edit-ops document (`POST /project/ops`). */
 export type EditOp = { op: string } & Record<string, unknown>;
 
-/** The shortest clip the engine accepts. */
+/** The shortest clip the engine accepts, in source seconds. */
 export const MIN_CLIP = 0.1;
 
 const ms = (seconds: number): number => Math.round(seconds * 1000) / 1000;
@@ -37,24 +37,29 @@ export interface Trimmed {
  * changes; on a free track moving the start edge also moves the clip's start (the content stays where it is in time).
  */
 export function trimClip(clip: ClipOut, edge: Edge, delta: number, limits: TrimLimits): Trimmed {
+  // `delta` and the limits are timeline seconds; the in and out points are source seconds, `speed` times longer.
+  const speed = clip.speed ?? 1;
   if (edge === 'start') {
     const earliest = Math.max(
       0, // the engine never takes an in point below the start of the source (a title's "source" starts at 0 too)
       limits.leftLimit === null
         ? Number.NEGATIVE_INFINITY
-        : clip.in_point - (clip.start - limits.leftLimit),
+        : clip.in_point - (clip.start - limits.leftLimit) * speed,
     );
-    const next = Math.min(Math.max(clip.in_point + delta, earliest), clip.out_point - MIN_CLIP);
-    return { in: ms(next), out: clip.out_point, delta: ms(next - clip.in_point) };
+    const next = Math.min(
+      Math.max(clip.in_point + delta * speed, earliest),
+      clip.out_point - MIN_CLIP,
+    );
+    return { in: ms(next), out: clip.out_point, delta: ms((next - clip.in_point) / speed) };
   }
   const latest = Math.min(
     limits.sourceDuration ?? Number.POSITIVE_INFINITY,
     limits.rightLimit === null
       ? Number.POSITIVE_INFINITY
-      : clip.out_point + (limits.rightLimit - clip.end),
+      : clip.out_point + (limits.rightLimit - clip.end) * speed,
   );
-  const next = Math.max(Math.min(clip.out_point + delta, latest), clip.in_point + MIN_CLIP);
-  return { in: clip.in_point, out: ms(next), delta: ms(next - clip.out_point) };
+  const next = Math.max(Math.min(clip.out_point + delta * speed, latest), clip.in_point + MIN_CLIP);
+  return { in: clip.in_point, out: ms(next), delta: ms((next - clip.out_point) / speed) };
 }
 
 /** The `trim_clip` op for a trim, or null when nothing changed. */

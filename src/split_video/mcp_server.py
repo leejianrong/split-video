@@ -1641,7 +1641,7 @@ def create_server(
         `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
         default it is a DRY RUN that writes nothing: read `target` (`difference` = output minus target, `status`
         on_target / over_target / under_target: over or under is a warning, never an error), `totals` (asset, kept,
-        cut, cut_dead, sped_up (always 0: clip speed is not in the engine yet), output), every kept span in `spans`
+        cut, cut_dead, sped_up (always 0: the plan does not speed spans up), output), every kept span in `spans`
         with its source and output times, `dropped` (spans outside the asset or under 0.1 s) and `warnings`; `plan` is
         the edit plan itself. Then call again with `apply=true` to create the timeline `project` (the same as
         apply_plan on `plan`; `mode` create or replace, replace needs `base_revision` or
@@ -2002,6 +2002,7 @@ def create_server(
         fit: str | None = None,
         fade_in: float | None = None,
         fade_out: float | None = None,
+        speed: float | None = None,
         denoise: float | None = None,
         duck: float | None = None,
         audio_tracks: list[int] | None = None,
@@ -2015,11 +2016,11 @@ def create_server(
         (-1..1), `contrast` and `saturation` (0..3, 1 = unchanged); `fit` (`letterbox`, `crop` to fill, or
         `default` for the export's fit); `fade_in` and `fade_out` (seconds, 0..10, together at most the clip's length:
         the picture ramps up from black and the sound from silence over `fade_in` at the clip's start, and down over
-        `fade_out` at its end; media clips only); `denoise` (0..1, 0 = off: noise reduction of the clip's sound, strength 0..1); `duck` (dB, 0..18, 0 = off: lowers this clip's sound by about that much while the main track's sound is loud, for music under speech; no effect on the main track); `audio_tracks` (1-based audio stream numbers of the source, as listed by list_assets, to play mixed, e.g. [2] for the microphone of an OBS recording) or `all_audio_tracks` true to go back to every stream. Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
+        `fade_out` at its end; media clips only); `speed` (0.25..4, 1 = normal, media clips only: plays the clip that many times as fast with the sound's pitch kept, so it lasts (out - in) / speed and the clips after it move; keyframes and chapters stay on the source); `denoise` (0..1, 0 = off: noise reduction of the clip's sound, strength 0..1); `duck` (dB, 0..18, 0 = off: lowers this clip's sound by about that much while the main track's sound is loud, for music under speech; no effect on the main track); `audio_tracks` (1-based audio stream numbers of the source, as listed by list_assets, to play mixed, e.g. [2] for the microphone of an OBS recording) or `all_audio_tracks` true to go back to every stream. Only the values you pass change. `base_revision` (optional): fail with revision_conflict instead of editing if the timeline has changed since that revision."""
         values = {
             "gain": gain, "muted": muted, "x": x, "y": y, "scale": scale, "opacity": opacity,
             "brightness": brightness, "contrast": contrast, "saturation": saturation, "fit": fit,
-            "fade_in": fade_in, "fade_out": fade_out, "denoise": denoise, "duck": duck,
+            "fade_in": fade_in, "fade_out": fade_out, "speed": speed, "denoise": denoise, "duck": duck,
         }  # fmt: skip
         changes: dict[str, Any] = {k: v for k, v in values.items() if v is not None}
         if audio_tracks is not None:

@@ -136,6 +136,8 @@ interface ClipJson {
   out_point: number;
   start: number;
   end: number;
+  duration: number;
+  speed: number;
   gain: number;
   scale: number;
   fit: string;

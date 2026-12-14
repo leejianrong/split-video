@@ -8,6 +8,8 @@ export interface MappableClip {
   in_point: number;
   out_point: number;
   start: number;
+  /** Playback speed (1 when absent): the clip lasts `(out_point - in_point) / speed`. */
+  speed?: number;
 }
 
 export interface TimelineSpan {
@@ -28,9 +30,10 @@ export function sourceToTimeline(
     const lo = Math.max(from, clip.in_point);
     const hi = Math.min(to, clip.out_point);
     if (hi <= lo) continue;
+    const speed = clip.speed ?? 1;
     spans.push({
-      start: clip.start + (lo - clip.in_point),
-      end: clip.start + (hi - clip.in_point),
+      start: clip.start + (lo - clip.in_point) / speed,
+      end: clip.start + (hi - clip.in_point) / speed,
     });
   }
   return spans.sort((a, b) => a.start - b.start);

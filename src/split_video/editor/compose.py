@@ -85,6 +85,7 @@ class ClipOut(BaseModel):
     transition_duration: float
     fade_in: float = 0.0  # seconds the picture and sound ramp up from the clip's start
     fade_out: float = 0.0  # seconds they ramp down to its end
+    speed: float = 1.0  # playback speed 0.25..4; `duration` is (out_point - in_point) / speed
     denoise: float = 0.0  # noise reduction strength 0..1 (0 = off)
     audio_tracks: list[int] = []  # 1-based audio stream numbers of the source the clip plays; [] = all of them
     duck: float = 0.0  # dB the clip's sound is lowered by while the main track is loud (speech); 0 = off
@@ -284,6 +285,7 @@ class PropertiesRequest(BaseModel):
     saturation: float | None = None
     fade_in: float | None = None  # seconds, 0..10; fade_in + fade_out at most the clip's length
     fade_out: float | None = None
+    speed: float | None = None  # 0.25..4, media clips only; the clip's length becomes (out - in) / speed
     denoise: float | None = None  # noise reduction strength 0..1; 0 = off
     # Audio streams of the source to play, mixed (1-based, see the asset's `audio_tracks`); `null` = all of them. Absent =
     # unchanged.

@@ -23,6 +23,8 @@ from split_video.timeline import (
     CANVASES,
     CLIP_FITS,
     KEYFRAME_PROPERTIES,
+    MAX_SPEED,
+    MIN_SPEED,
     TRACK_KINDS,
     TRANSITIONS,
     Clip,
@@ -202,7 +204,7 @@ def trim_clip(
     clips = list(track.clips)
     # On a free track, moving the left edge keeps the content where it is in
     # time, so the clip's start follows the in point.
-    start = clip.start if track.magnetic else clip.start + (new_in - clip.in_point)
+    start = clip.start if track.magnetic else clip.start + (new_in - clip.in_point) / clip.speed
     clips[i] = replace(clip, in_point=new_in, out_point=new_out, start=start)
     return _with_clips(project, track, clips)
 
@@ -271,10 +273,10 @@ def delete_range(
         after_cut = True
         pieces: list[Clip] = []
         if clip.start < start:
-            pieces.append(replace(clip, out_point=clip.in_point + (start - clip.start), fade_out=0.0))
+            pieces.append(replace(clip, out_point=clip.source_at(start), fade_out=0.0))
         if clip.end > end:
             right = replace(
-                clip, in_point=clip.in_point + (end - clip.start), start=end, fade_in=0.0, export_name=None,
+                clip, in_point=clip.source_at(end), start=end, fade_in=0.0, export_name=None,
                 transition="cut", transition_duration=0.0,
             )  # fmt: skip
             if pieces:
@@ -304,7 +306,7 @@ def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip
             f"the cut at {at:g}s must be inside the clip ({clip.start:g}s..{clip.end:g}s), "
             f"at least {MIN_CLIP:g}s from each edge",
         )
-    middle = clip.in_point + (at - clip.start)
+    middle = clip.source_at(at)
     right = replace(
         clip, id=new_id(), in_point=middle, start=at, transition="cut", transition_duration=0.0, fade_in=0.0,
         export_name=None,
@@ -367,9 +369,9 @@ def remove_source_ranges(
         if cursor < clip.out_point:
             pieces.append((cursor, clip.out_point))
         for a, b in pieces:
-            if b - a < MIN_CLIP - 1e-9:
+            if (b - a) / clip.speed < MIN_CLIP - 1e-9:
                 dropped.append({"clip": clip.id, "start": a, "end": b})
-        kept = [(a, b) for a, b in pieces if b - a >= MIN_CLIP - 1e-9]
+        kept = [(a, b) for a, b in pieces if (b - a) / clip.speed >= MIN_CLIP - 1e-9]
         for n, (a, b) in enumerate(kept):
             # the fade in belongs to the first piece and the fade out to the last, so a cut never ramps the middle
             fade_out = clip.fade_out if n == len(kept) - 1 else 0.0
@@ -436,6 +438,7 @@ CLIP_PROPERTY_RANGES: dict[str, tuple[float, float]] = {
     "fade_out": (0.0, 10.0),
     "denoise": (0.0, 1.0),
     "duck": (0.0, 18.0),
+    "speed": (MIN_SPEED, MAX_SPEED),
 }
 
 # Most audio streams a clip can name: a recording with more than this is not something a person mixes by hand.
@@ -598,7 +601,9 @@ def set_clip_properties(
 ) -> Project:
     """Change a clip's gain/mute, overlay placement, colour adjustment, fades, crop or canvas `fit` (one of
     `CLIP_FITS`). `fade_in` and `fade_out` (seconds, 0 to 10) ramp the picture and the sound at the clip's ends; together
-    they may not be longer than the clip (`check_fades`).
+    they may not be longer than the clip (`check_fades`). `speed` (0.25 to 4, media clips) plays the clip's source
+    stretch that many times as fast: the clip's length on the timeline becomes `(out - in) / speed`, the clips after it
+    on a magnetic track move, and a clip that would then overlap a neighbour on a free track is refused.
 
     Only the names in `CLIP_PROPERTY_RANGES` plus `muted` and `crop` are accepted, and a
     value outside its range is an error rather than being clamped. `crop` is a dict
@@ -632,6 +637,10 @@ def set_clip_properties(
             check_fades(clip, fade_in, fade_out)
     if (changes.get("denoise") or changes.get("audio_tracks")) and track.clips[i].kind != "media":
         raise RuleViolation("sound_not_applicable", "only a media clip has sound to clean or choose tracks of")
+    if "speed" in changes and changes["speed"] != 1.0 and track.clips[i].kind != "media":
+        raise RuleViolation(
+            "speed_not_applicable", "only a media clip can be sped up or slowed down; a title lasts as set"
+        )
     if changes.get("duck") and track.clips[i].kind != "media":
         raise RuleViolation("duck_not_applicable", "only a media clip has sound to duck; a title is silent")
     clips = list(track.clips)

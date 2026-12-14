@@ -3106,6 +3106,10 @@ export type PropertiesRequest = {
      */
     scale?: number | null;
     /**
+     * Speed
+     */
+    speed?: number | null;
+    /**
      * X
      */
     x?: number | null;
@@ -5520,6 +5524,10 @@ export type SplitVideoEditorComposeClipOut = {
      * Source Duration
      */
     source_duration: number | null;
+    /**
+     * Speed
+     */
+    speed?: number;
     /**
      * Start
      */

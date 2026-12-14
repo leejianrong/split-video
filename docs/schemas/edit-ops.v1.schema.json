@@ -827,6 +827,11 @@
             },
             {
               "required": [
+                "speed"
+              ]
+            },
+            {
+              "required": [
                 "denoise"
               ]
             },
@@ -974,6 +979,12 @@
           "description": "Overlay width as a fraction of the frame width.",
           "maximum": 4.0,
           "minimum": 0.05,
+          "type": "number"
+        },
+        "speed": {
+          "description": "Playback speed, 0.25 to 4 (default 1): the clip plays its `in`..`out` stretch this many times as fast, with the pitch of the sound kept, so it lasts `(out - in) / speed` on the timeline. Media clips only.",
+          "maximum": 4.0,
+          "minimum": 0.25,
           "type": "number"
         },
         "x": {

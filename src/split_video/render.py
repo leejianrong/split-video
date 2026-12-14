@@ -180,12 +180,13 @@ def _placed(clip: Clip) -> bool:
 def _kf(clip: Clip, prop: str, base: float, var: str = "t") -> str | None:
     """The clip's keyframes of `prop` (SPL-84) as an ffmpeg expression of the time `var` (`t`, or `T` in `geq`) that
     interpolates linearly between them and holds the first and last value outside them; None when it has none.
-    Keyframes are in source seconds; `base` is the filter time at which the clip's `in_point` is shown (the clip's
-    start for a stream that carries timeline timestamps, 0 for one that restarts at 0)."""
+    Keyframes are in source seconds, so a clip's speed stretches them; `base` is the filter time at which the clip's
+    `in_point` is shown (the clip's start for a stream that carries timeline timestamps, 0 for one that restarts at
+    0)."""
     points = clip.keyframe_points(prop)
     if not points:
         return None
-    times = [at - clip.in_point + base for at, _ in points]
+    times = [(at - clip.in_point) / clip.speed + base for at, _ in points]
     values = [v for _, v in points]
     expr = f"{values[-1]:.6g}"
     for i in range(len(points) - 2, -1, -1):
@@ -322,6 +323,26 @@ def _picture_fades(clip: Clip, offset: float = 0.0, *, alpha: bool = False) -> s
     return out
 
 
+def _speed_pts(clip: Clip, offset: str = "") -> str:
+    """The `setpts` filter that restarts a clip's picture at 0 and plays it at the clip's speed. `offset` is an extra
+    term for the timestamps (an overlay's start on the timeline)."""
+    divide = f"/{clip.speed:g}" if clip.speed != 1.0 else ""
+    return f"setpts=(PTS-STARTPTS){divide}{offset}" if divide else f"setpts=PTS-STARTPTS{offset}"
+
+
+def _tempo(clip: Clip) -> str:
+    """The `atempo` filters that play a clip's sound at its speed with the pitch kept, with a leading comma (nothing at
+    normal speed). Each `atempo` takes 0.5 to 2, so a speed outside that is a chain of two."""
+    speed = clip.speed
+    if speed == 1.0:
+        return ""
+    if speed > 2.0:
+        return f",atempo=2.0,atempo={speed / 2.0:.6f}"
+    if speed < 0.5:
+        return f",atempo=0.5,atempo={speed / 0.5:.6f}"
+    return f",atempo={speed:.6f}"
+
+
 def _sound_fades(clip: Clip) -> str:
     """The `afade` filters of the clip's fade in and out, on a stream that starts at 0."""
     fade_in, fade_out = clip.fades
@@ -421,7 +442,7 @@ def _main_picture(
     parts: list[str] = []
     crop, cw, ch = _crop(clip, infos[clip.source])
     fitted = _fit(cw, ch, width, height, clip.cropped, _clip_fit(clip, fit))
-    head = f"[{i}:v]setpts=PTS-STARTPTS,fps={fps}"
+    head = f"[{i}:v]{_speed_pts(clip)},fps={fps}"
     if project is not None and project.redactions:
         head = _redacted_head(project, clip, infos[clip.source], head, f"rm{n}", 0.0, parts)
     picture = f"{head}{crop},{fitted}{_eq(clip)}{_picture_fades(clip)}"
@@ -475,7 +496,7 @@ def _main_chain(
                 fades += f",afade=t=out:st={clip.duration - d:.3f}:d={d:.3f}"
             source = _sound_source(clip, i, infos[clip.source], parts)
             parts.append(
-                f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, floors)},atrim=0:{clip.duration:.3f},"
+                f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, floors)}{_tempo(clip)},atrim=0:{clip.duration:.3f},"
                 f"{_volume(clip)}{fades}{_sound_fades(clip)}[a{n}]"
             )
         else:
@@ -582,7 +603,7 @@ def build_plan(
                 scaled = f"scale={w}:{box_h}:force_original_aspect_ratio=increase,crop={w}:{box_h}"
             else:
                 scaled = f"scale={w}:-2"
-            head = f"[{i}:v]setpts=PTS-STARTPTS+{clip.start:.3f}/TB,fps={fps}"
+            head = f"[{i}:v]{_speed_pts(clip, f'+{clip.start:.3f}/TB')},fps={fps}"
             if project.redactions:
                 head = _redacted_head(project, clip, infos[clip.source], head, f"ro{n}", clip.start, parts)
             opacity = _opacity(clip, clip.start) or ",format=yuva420p"
@@ -618,7 +639,7 @@ def build_plan(
         source = _sound_source(clip, i, infos[clip.source], parts)
         out = f"ax{n}"
         parts.append(
-            f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, noise_floors)},atrim=0:{clip.duration:.3f},"
+            f"{source}asetpts=PTS-STARTPTS,{_fmt_audio()}{_denoise(clip, noise_floors)}{_tempo(clip)},atrim=0:{clip.duration:.3f},"
             f"{_volume(clip)}{_sound_fades(clip)},adelay={delay}|{delay}[{out}]"
         )
         if n in sidechains:
@@ -668,7 +689,7 @@ def _clip_inputs(clips: list[Clip], paths: list[str]) -> list[str]:
     """`-ss/-t/-i` arguments for each clip, reading the matching local path."""
     args: list[str] = []
     for clip, path in zip(clips, paths):
-        args += ["-ss", f"{clip.in_point:.3f}", "-t", f"{clip.duration:.3f}", "-i", path]
+        args += ["-ss", f"{clip.in_point:.3f}", "-t", f"{clip.source_span:.3f}", "-i", path]
     return args
 
 

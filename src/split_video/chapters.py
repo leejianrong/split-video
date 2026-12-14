@@ -2,13 +2,13 @@
 
 A chapter is a title at a moment of a recording (`timeline.Chapter`: an asset and a second into it). Where it
 falls in the finished video is not stored: `resolve` finds the main-track clip that shows that moment and gives
-`clip.start + (moment - clip.in_point)`. So a chapter moves with its content when clips before it are cut,
+`clip.timeline_at(moment)`. So a chapter moves with its content when clips before it are cut,
 reordered or trimmed, and an agent can pick chapters from the transcript (source times) before it has decided
 what to keep. A moment no clip shows any more (its span was cut) is `removed`: it stays in the file, so undoing
 the cut brings it back, and it is left out of the chapter list that is published (`published`).
 
-Clip speed (SPL-121) is not in the model yet; when it lands the one line that maps a source second to a timeline
-second (`_timeline_time`) is where it goes.
+A clip played faster or slower (SPL-121) keeps its chapters at the right place: `Clip.timeline_at` and `source_at`
+divide and multiply by its speed.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def _main_clips(project: Project) -> list[Clip]:
 
 
 def _timeline_time(clip: Clip, source_time: float) -> float:
-    return clip.start + (source_time - clip.in_point)
+    return clip.timeline_at(source_time)
 
 
 def _shows(clip: Clip, asset: str, source_time: float) -> bool:
@@ -74,7 +74,7 @@ def source_moment_at(project: Project, timeline_time: float) -> tuple[str, float
     """The `(asset, source second)` the finished video shows at `timeline_time`, else None (past the end, or a gap)."""
     for clip in _main_clips(project):
         if clip.start <= timeline_time < clip.end:
-            return clip.asset, clip.in_point + (timeline_time - clip.start)
+            return clip.asset, clip.source_at(timeline_time)
     return None
 
 

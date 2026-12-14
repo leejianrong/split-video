@@ -80,6 +80,7 @@ Field names are the `Clip` model's, with `in` / `out` as the one spelling of the
 | `transition` | `"cut"` (default) or `"crossfade"` | How the clip joins the one before it. Crossfades only on magnetic tracks and never on the first clip. |
 | `transition_duration` | number, default 0 | Crossfade seconds; required above 0 with `crossfade`. Must fit in the room the neighbouring clips leave. |
 | `fade_in`, `fade_out` | number 0..10, default 0 | Media clips: seconds over which the picture fades up from black (an overlay from transparent) and the sound ramps up from the clip's start, and down to its end. Together at most the clip's length (`plan.clip.fade_too_long`); a title cannot fade (`plan.clip.field_not_applicable`). Not a transition: a fade is on one clip, a crossfade joins two. |
+| `speed` | number 0.25..4, default 1 | Media clips: playback speed. The clip plays its `in`..`out` stretch this many times as fast (pitch of the sound kept), so it lasts `(out - in) / speed` on the timeline; every `start`, overlap and crossfade check uses that length. A title cannot change speed (`plan.clip.field_not_applicable`). See [Clip speed](compose.md#clip-speed). |
 | `denoise` | number 0..1, default 0 | Media clips: noise reduction strength for the clip's sound (0 = off). See [Noise reduction and audio tracks](compose.md#noise-reduction-and-audio-tracks). |
 | `audio_tracks` | array of whole numbers from 1, or `null` | Media clips: which audio streams of the source to play, mixed, numbered as in the asset's `audio_tracks`. Absent or `null`: all of them. |
 | `duck` | number 0..18, default 0 | Media clips: dB the clip's sound is lowered by, about, while the main track's sound is loud (music under speech); 0 = off, no effect on the main track. See [Loudness and ducking](compose.md#loudness-and-ducking). |
@@ -266,9 +267,9 @@ How the spans become clips, in order:
 `target.difference` is output minus target and `status` is `on_target` within the tolerance, else `over_target` or
 `under_target`; **over or under is a warning, never an error**. `totals.cut` is everything of the recording that is
 not in the output; `cut_dead` is the part of that removed from inside kept spans as dead stretches. `from` lists the
-indexes into `keep` each span came from. `sped_up` is always 0: clip speed is not in the engine yet (SPL-121), so
-dead stretches can only be cut or left in for now, and the field is there so the shape does not change when speed
-arrives. Warning codes: `condensed.over_target`, `condensed.under_target`, `condensed.span_clipped`,
+indexes into `keep` each span came from. `sped_up` is always 0: a condensed plan cuts or keeps dead stretches and does not
+speed spans up (a clip's `speed` is set separately, see [Clip speed](compose.md#clip-speed)); the field is there so the
+shape does not change if it ever does. Warning codes: `condensed.over_target`, `condensed.under_target`, `condensed.span_clipped`,
 `condensed.span_dropped`, `condensed.overlap`, `condensed.dead_unavailable`, `condensed.transition_shortened`, plus the
 plan's own.
 

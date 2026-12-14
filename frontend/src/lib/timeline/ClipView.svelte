@@ -51,8 +51,11 @@
   const name = $derived(clipName(clip));
   const tone = $derived(clipTone(lane, clip));
   const filmstrip = $derived(lane.kind === 'video' && clip.kind === 'media' && !!clip.asset);
-  const fromSource = $derived(clip.in_point + (Math.max(visibleFrom, clip.start) - clip.start));
-  const toSource = $derived(clip.in_point + (Math.min(visibleTo, clip.end) - clip.start));
+  const speed = $derived(clip.speed ?? 1);
+  const fromSource = $derived(
+    clip.in_point + (Math.max(visibleFrom, clip.start) - clip.start) * speed,
+  );
+  const toSource = $derived(clip.in_point + (Math.min(visibleTo, clip.end) - clip.start) * speed);
 </script>
 
 <div
@@ -99,7 +102,7 @@
     />
   {/if}
   {#if !audio && width >= 36}
-    <span class="label">{name}</span>
+    <span class="label">{name}{speed !== 1 ? ` · ${+speed.toFixed(2)}x` : ''}</span>
   {/if}
   {#if locked}
     <span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
