@@ -3,7 +3,7 @@
  * pointer is down, the geometry to draw. Layout maths only: the engine checks every rule (overlaps, lengths, locks) and
  * says no with a code if the clamps here missed one.
  */
-import type { AssetOut, ClipOut } from '../api/client';
+import type { AssetOut, ClipOut, TrackOut } from '../api/client';
 import type { Lane } from './lanes';
 
 /** One operation of an edit-ops document (`POST /project/ops`). */
@@ -212,4 +212,41 @@ export function splitTargets(
 /** One `split_clip` op per target: a batch, so cutting several selected clips is one revision. */
 export function splitOps(targets: readonly ClipOut[], time: number): EditOp[] {
   return targets.map((clip) => ({ op: 'split_clip', clip: clip.id, at: ms(time) }));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Adding a title (the Text tab's empty state)
+
+/** How long a new title shows, in seconds. */
+export const TITLE_SECONDS = 3;
+
+/**
+ * The ops that add a title at `time`: onto a free track that already holds only titles, else onto a new one. The engine
+ * refuses an overlap with another title (the usual edit error), so a second title goes after the first.
+ */
+export function titleOps(tracks: readonly TrackOut[], time: number): { ops: EditOp[]; id: string } {
+  const id = newTrackId('title');
+  const track = tracks.find(
+    (t) =>
+      t.kind === 'video' &&
+      !t.magnetic &&
+      !t.locked &&
+      t.clips.length > 0 &&
+      t.clips.every((c) => c.kind === 'text'),
+  );
+  const trackId = track?.id ?? newTrackId('text');
+  return {
+    id,
+    ops: [
+      ...(track ? [] : [{ op: 'add_track', id: trackId, kind: 'video' }]),
+      {
+        op: 'add_text_clip',
+        id,
+        track: trackId,
+        text: 'Title',
+        duration: TITLE_SECONDS,
+        start: Math.max(0, ms(time)),
+      },
+    ],
+  };
 }

@@ -335,6 +335,19 @@ The payload is defined in `state/dnd.ts` (with `setAssetDrag`, `hasAssetDrag`, `
 | Seek | `sourceToTimeline` | A click on a word or a timestamp moves the playhead to where that second is on the timeline; a part that was cut out says so instead. |
 | Search | `filterSegments` | A case-insensitive filter of the passages; the count is announced. |
 
+## Empty states
+
+Every panel says what is missing and offers the next step ([ux-spec, Empty states](ux-spec.md#empty-states) is the
+table; the wording lives in `shell/tabs.ts` `EMPTY_COPY`). Media, Highlights and Transcript have theirs in the tab. The
+Captions tab shows `tabs/TranscribeNotice.svelte` (the message, Transcribe, or its progress) when the recording has no
+transcript, and still lets you pick a style. `tabs/ClipListTab.svelte` is the Text and Audio tabs: the titles or audio
+clips on the timeline (click one to select it and move the playhead), or the empty state; *Add a title* sends one
+`add_text_clip` op (`titleOps` in `timeline/edits.ts`; onto a title-only free track, else a new one) and selects it, and
+*Open Media* switches tab. Effects points at the inspector and selects the first clip. The empty timeline has an Import
+button (the Media tab's import) and the inspector with nothing selected a one-line hint under the project details. A
+recording's own timeline is filled by the server whenever it is empty, so the empty timeline appears for a project with
+no clips (the e2e spec answers the timeline request without clips to show it).
+
 ## The Highlights tab
 
 `lib/tabs/highlights/` implements [ux-spec.md#left-tabs](ux-spec.md#left-tabs) (Highlights): the suggestions of *Find
