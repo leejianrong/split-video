@@ -36,7 +36,7 @@ on Linux, API token, building the image): [docs/docker.md](docs/docker.md). With
   classification: [docs/editor.md](docs/editor.md).
 - **Compose**: combine clips from several files with overlays, titles, music, crossfades, export presets and
   captions, in the editor or as `split-video compose ...`: [docs/compose.md](docs/compose.md).
-- **Let an agent find highlights and make vertical shorts** over MCP (66 tools), the CLI or the HTTP API: import,
+- **Let an agent find highlights and make vertical shorts** over MCP, the CLI or the HTTP API: import,
   report, transcribe, pick moments, plan, render. Start with the
   [agent guide](src/split_video/agent_guide/SKILL.md) (`split-video agent-guide` prints it) and
   [docs/mcp.md](docs/mcp.md).
@@ -58,7 +58,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/docker.md](docs/docker.md) | Running and building the image, `make dev` |
 | [docs/cli.md](docs/cli.md) | `split`, project commands, running without Docker |
 | [docs/editor.md](docs/editor.md) | The visual editor |
-| [docs/frontend.md](docs/frontend.md) | The new Svelte editor (scaffold at `/app/`), building it, the dev loop |
+| [docs/frontend.md](docs/frontend.md) | The Svelte editor at `/app/`, building it, the dev loop |
 | [docs/e2e.md](docs/e2e.md) | Browser end-to-end tests in CI, running them locally, the flaky-test policy |
 | [docs/compose.md](docs/compose.md) | Compose, edit plans, edit operations |
 | [docs/library.md](docs/library.md) | Library scan, proxies, thumbnails |
