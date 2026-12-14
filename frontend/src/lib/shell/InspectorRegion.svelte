@@ -56,6 +56,9 @@
             </span>{/if}
         </dd>
       </dl>
+      <p class="hint" data-testid="inspector-hint">
+        Select a clip on the timeline to change its volume, picture, speed or crop.
+      </p>
       <Button variant="secondary" onclick={() => (ui.exportOpen = true)}>Export</Button>
     </Panel>
   {/if}
@@ -72,6 +75,12 @@
   .selection {
     margin: 0;
     color: var(--color-text-muted);
+  }
+
+  .hint {
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
   }
 
   dl {

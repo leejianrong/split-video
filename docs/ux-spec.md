@@ -406,9 +406,11 @@ dialog closes):
 | Transcript tab | "Not transcribed yet." with Transcribe |
 | Captions tab, no transcript | "Captions are made from the transcript." with Transcribe |
 | Timeline, empty | "Drag material here and start to create" plus the Import button |
-| Inspector, nothing selected | Project details |
-| Render queue, empty | "Nothing rendering. Choose what to export and press Start." |
-| Placeholder tabs | "Coming later." |
+| Inspector, nothing selected | Project details and "Select a clip on the timeline to change its volume, picture, speed or crop." |
+| Text tab, no titles | "No titles yet." with Add a title (adds one at the playhead and selects it); with titles, a list that selects and seeks |
+| Audio tab, no music | "No music or sounds yet." with Open Media (drag an audio file onto the timeline); with audio clips, a list |
+| Effects tab | "Coming later." with a pointer to the inspector and Select the first clip |
+| Render queue, empty | "Nothing is rendering. Files you export show up here with their progress." |
 
 ## Shortcuts
 

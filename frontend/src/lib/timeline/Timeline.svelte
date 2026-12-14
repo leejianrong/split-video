@@ -34,6 +34,7 @@
     type Placed,
   } from './edits';
   import { buildLanes, clipName, laneAt, lanesHeight, mainTrack, type Lane } from './lanes';
+  import Button from '../ui/Button.svelte';
   import LaneHeader from './LaneHeader.svelte';
   import LaneView from './LaneView.svelte';
   import Ruler from './Ruler.svelte';
@@ -57,6 +58,14 @@
   let lanesEl: HTMLDivElement | undefined = $state();
   let scrollEl: HTMLDivElement | undefined = $state();
   let dropLaneId = $state<string | null>(null);
+  let importInput: HTMLInputElement | undefined = $state();
+
+  /** The empty timeline's Import button: the same import as the Media tab's. */
+  function chooseFiles(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    if (input.files?.length) assets.enqueue(Array.from(input.files));
+    input.value = '';
+  }
 
   // --- the view follows the window and the project's length; a new project starts fitted -----------------------
   $effect(() => {
@@ -565,7 +574,22 @@
         ></div>
       {/each}
       {#if empty}
-        <p class="empty" data-testid="timeline-empty">Drag material here and start to create</p>
+        <div class="empty" data-testid="timeline-empty">
+          <p>Drag material here and start to create</p>
+          <Button size="sm" data-testid="timeline-import" onclick={() => importInput?.click()}>
+            Import
+          </Button>
+          <input
+            bind:this={importInput}
+            class="file-input"
+            type="file"
+            multiple
+            accept="video/*,audio/*,.mkv,.ts,.m2ts"
+            tabindex="-1"
+            aria-hidden="true"
+            onchange={chooseFiles}
+          />
+        </div>
       {/if}
     </div>
   </div>
@@ -745,10 +769,24 @@
   .empty {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
     color: var(--color-text-muted);
     pointer-events: none;
+  }
+
+  .empty p {
+    margin: 0;
+  }
+
+  .empty :global(button) {
+    pointer-events: auto;
+  }
+
+  .file-input {
+    display: none;
   }
 </style>

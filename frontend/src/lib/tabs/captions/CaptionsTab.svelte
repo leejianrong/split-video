@@ -1,15 +1,42 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { announce } from '../../a11y/announce';
+  import { assets } from '../../state/assets.svelte';
   import { captions, type CaptionStyleInfo } from '../../state/captions.svelte';
+  import { project } from '../../state/project.svelte';
+  import { quickActions } from '../../state/quickActions.svelte';
+  import { selection } from '../../state/selection.svelte';
+  import { transcript } from '../../state/transcript.svelte';
   import { ui } from '../../state/ui.svelte';
   import Button from '../../ui/Button.svelte';
   import Select from '../../ui/Select.svelte';
   import Slider from '../../ui/Slider.svelte';
+  import TranscribeNotice from '../TranscribeNotice.svelte';
 
   // The Captions tab (ux-spec #left-tabs): pick the look of burned-in captions from the engine's styles and, if you
   // like, move them or change their size. The choice is remembered by the browser and used by the next export
   // (Export > Burn in captions); the words come from the recording's transcript.
   $effect(() => void captions.ensureLoaded());
+
+  // Whether there is a transcript to make captions from: no transcript is an empty state with Transcribe (ux-spec
+  // #empty-states). The Transcript tab reads the same store; the one that is open reads it.
+  $effect(() => {
+    if (assets.status === 'idle') void assets.load();
+  });
+  $effect(() => {
+    if (assets.status === 'ready' && project.id) void assets.ensure(project.id);
+  });
+  const target = $derived(assets.byId(selection.assetId) ?? assets.byPath(project.id));
+  const finished = $derived(
+    target ? quickActions.view(target.id, 'transcribe')?.state === 'done' : false,
+  );
+  $effect(() => {
+    const id = target?.id;
+    void finished; // read again once a transcription finishes
+    if (id) untrack(() => void transcript.load(id));
+    else untrack(() => transcript.reset());
+  });
+  $effect(() => () => transcript.reset());
 
   const current = $derived(captions.current);
   const position = $derived(captions.look.position || current?.position || 'bottom');
@@ -45,6 +72,9 @@
 <section class="tab" aria-label="Captions" data-testid="captions-tab">
   <h2>Caption style</h2>
   <p class="muted">Burned in when you export with captions. They are made from the transcript.</p>
+  {#if target && transcript.status === 'missing'}
+    <TranscribeNotice message="Captions are made from the transcript." />
+  {/if}
 
   {#if captions.status === 'error'}
     <p class="error" role="alert">The caption styles could not be read.</p>
