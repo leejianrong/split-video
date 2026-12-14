@@ -62,14 +62,20 @@ sent and the picture is kept as an object URL.
   every still and every chunk request, so the engine renders the output's shape (the chunk cache key already includes the
   preset). The frame box takes its ratio from the canvas at once; the old still is dropped and the new one arrives
   within the usual still delay. A canvas change drops every chunk like an edit (see below). A clip's own fit
-  (inspector) is part of the project, so it arrives with the revision; the export-wide `fit` is not sent.
+  (inspector) is part of the project, so it arrives with the revision.
+- **Fit** (SPL-113): the select in the preview header is the Export dialog's "If the shape differs" (`exports.settings.fit`,
+  one value for both). It is sent as `fit` with every still and every chunk request, so a picture of another shape is
+  cropped or letterboxed in the preview exactly as the export will do it. In the Export dialog's *Each highlight as a
+  short* mode, *Preview the vertical crop* sets the canvas to 9:16 (a stored `set_canvas` edit) and the fit to Crop to
+  fill, so the preview shows the short's frame; the short itself is queued with the same dialog (vertical 1080x1920,
+  captions with the Captions tab's style when the recording has a transcript).
 - **While it renders** the previous still stays with a small spinner (`role="status"`). A failure leaves the still and
   shows the catalogue's message and fix under it, inline, with no toast; editing carries on.
 - **Revision**: the project's revision is part of the request, so an edit (also one made by an agent, see live refresh)
   asks for a new still. The route's `ETag` hashes revision and request and its `Cache-Control` is `no-cache`, so the
   browser revalidates and an unchanged frame is a bodiless 304.
 - The previous object URL is revoked when it is replaced and when the editor is left. An empty timeline shows "Your
-  timeline shows here." and requests nothing. Fit, safe zones and captions are later cards. While a video is on screen
+  timeline shows here." and requests nothing. Safe zones and burned-in captions in the preview are later cards. While a video is on screen
   (playing, or paused on its last frame) no stills are requested; the still takes over once it has arrived for the paused
   playhead.
 
