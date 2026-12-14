@@ -141,6 +141,11 @@ elements, `state/videoSlot.ts` wraps one, `state/playbackApi.ts` talks to `POST 
    recording and a goal are both set, as the Media tab's quick action: *Split into songs* is **Find songs**, *Find
    highlights* and *Make vertical shorts* are **Find highlights**, *Start with an empty timeline* runs nothing. Once
    started the goal is fixed on this page; run the other actions from the Media tab.
+   Two goals are **templates**: they also pre-select settings (a `Template` in `firstrun.svelte.ts`; each stays
+   changeable in its panel). *Stream highlights* runs **Find highlights** and transcription, picks the Stream
+   highlight preset, the Shorts caption style, and the export mode "Each highlight as a short" with captions on.
+   *Gig clips* runs **Find songs**, picks the Gig preset, and sets the export to one file per segment as vertical
+   1080x1920 (crop, no captions). Differences: Gig clips exports the songs themselves, not shorts made by Make short.
 3. **Steps** are read from the jobs store (the page opens the event stream itself, `connectLive`): the goal's job
    ("Listening for silences and music", with the result, "3 songs found"), "Building a fast preview" (the `proxy` job
    that import already queues) and "Transcribing speech (optional, runs in the background)", which runs for shorts or

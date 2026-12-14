@@ -223,7 +223,7 @@
             >
               <span class="icon">
                 <Icon
-                  name={g.id === 'songs'
+                  name={g.id === 'songs' || g.id === 'gig'
                     ? 'scissors'
                     : g.id === 'empty'
                       ? 'plus'

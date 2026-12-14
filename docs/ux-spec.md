@@ -343,7 +343,7 @@ Shown when the editor opens with no project (and from "New project").
    work.") and a **Choose file** button. The text "Everything stays on this
    computer" is shown on the page. After a file is chosen its name and length are
    shown ("gig-full.mp4, 2 h 41 min") with "Preparing preview 72%".
-2. **What do you want to make?** Four goal cards:
+2. **What do you want to make?** Goal cards:
 
    | Goal | What happens |
    |---|---|
@@ -351,6 +351,9 @@ Shown when the editor opens with no project (and from "New project").
    | Find highlights | Suggests moments, opens the Highlights tab to review |
    | Make vertical shorts | Highlights cropped to 9:16 with captions |
    | Start with an empty timeline | The video as one clip; nothing runs |
+
+   Two more cards are templates (see docs/frontend.md#first-run): *Stream highlights* (highlights, stream preset,
+   transcription, shorts export with captions) and *Gig clips* (songs, gig preset, one vertical file per song).
 
 3. **Progress** is shown on the same page while preparing: "Listening for
    silences and music", "Building a fast preview, about 1 min left",

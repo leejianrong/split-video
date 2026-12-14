@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AssetOut, JobOut } from '../api/client';
 import type { AssetsStore } from './assets.svelte';
+import type { CaptionsStore } from './captions.svelte';
+import type { ExportStore } from './exports.svelte';
+import type { HighlightsStore } from './highlights.svelte';
 import { FirstRunStore } from './firstrun.svelte';
 import { JobsStore } from './jobs.svelte';
 import type { QuickActionsStore, RunView } from './quickActions.svelte';
@@ -42,12 +45,20 @@ function setup() {
     cancelling: false,
   }));
   const quick = { run: vi.fn(async () => true), dismiss: vi.fn(), view };
+  const highlights = { preset: null as string | null };
+  const exports = {
+    settings: { mode: 'segments', preset: 'youtube-1080p', fit: 'letterbox', captions: false },
+  };
+  const captions = { set: vi.fn() };
   const store = new FirstRunStore(
     lib as unknown as AssetsStore,
     jobs,
     quick as unknown as QuickActionsStore,
+    highlights as unknown as HighlightsStore,
+    exports as unknown as ExportStore,
+    captions as unknown as CaptionsStore,
   );
-  return { jobs, lib, quick, store, view };
+  return { jobs, lib, quick, store, view, highlights, exports, captions };
 }
 
 describe('FirstRunStore', () => {
@@ -118,5 +129,30 @@ describe('FirstRunStore', () => {
     expect(goal?.label).toBe('Listening for silences and music');
     await store.retry('analysis');
     expect(quick.dismiss).toHaveBeenCalledWith('a_1', 'songs');
+  });
+
+  it('stream highlights: finds highlights with the stream preset, transcribes, and pre-selects shorts with captions', async () => {
+    const t = setup();
+    t.store.setAsset(asset());
+    t.store.choose('stream');
+    await vi.waitFor(() => expect(t.quick.run).toHaveBeenCalledWith('highlights', asset()));
+    await vi.waitFor(() => expect(t.quick.run).toHaveBeenCalledWith('transcribe', asset()));
+    expect(t.highlights.preset).toBe('stream');
+    expect(t.captions.set).toHaveBeenCalledWith({ style: 'shorts' });
+    expect(t.exports.settings).toMatchObject({ mode: 'shorts', captions: true });
+  });
+
+  it('gig clips: splits into songs and pre-selects one vertical file per song', async () => {
+    const t = setup();
+    t.store.setAsset(asset());
+    t.store.choose('gig');
+    await vi.waitFor(() => expect(t.quick.run).toHaveBeenCalledWith('songs', asset()));
+    expect(t.quick.run).not.toHaveBeenCalledWith('transcribe', asset());
+    expect(t.highlights.preset).toBe('gig');
+    expect(t.exports.settings).toMatchObject({
+      mode: 'segments',
+      preset: 'vertical-1080',
+      fit: 'crop',
+    });
   });
 });
