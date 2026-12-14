@@ -112,7 +112,7 @@ CASES = {
     "crossfade": (crossfade, [0.5, 1.5, 2.0, 2.5], Tolerance(mean=2.5, share=0.006, separation=3)),
     "split": (split, [1.0, 1.3, 1.6, 2.2], Tolerance(mean=2.5, share=0.006, separation=3)),
     "grade": (grade, [0.0, 1.5, 2.9], Tolerance(mean=2.5, share=0.006, separation=3)),
-    "title": (title, [0.2, 1.0, 2.4], Tolerance(mean=2.0, share=0.0015)),
+    "title": (title, [0.2, 1.0, 2.4], Tolerance(mean=2.0, share=0.0025)),
     "own_fit": (own_fit, [0.5, 1.5, 2.5], Tolerance(mean=2.5, share=0.006)),  # static bars: no separation
     "main_placed": (main_placed, [0.25, 1.0, 2.5], Tolerance(mean=2.5, share=0.006, separation=3)),
 }

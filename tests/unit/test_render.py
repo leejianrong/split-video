@@ -144,6 +144,21 @@ def test_text_clip_becomes_a_drawtext_without_consuming_an_input():
     assert "drawtext=fontfile='/f/font.ttf':expansion=none:text='It'\\''s 5:30 100%'" in plan.graph
     assert "fontcolor=#ff0000@1" in plan.graph and "enable='between(t,3.000,5.000)'" in plan.graph
     assert [c.source for c in plan.clips] == ["0.mp4", "pip.mp4"]  # text has no input
+    assert "borderw=" in plan.graph
+
+
+def test_dark_text_gets_a_light_outline():
+    p, _ = _main([10])
+    p, overlay = ops.add_track(p, "video")
+    p, _ = ops.add_text_clip(p, overlay.id, "Dark", 2.0, start=0.0, color="#101010")
+    assert "bordercolor=#ffffff@1" in build_plan(p, _infos(p), 320, 240, font="/f/font.ttf").graph
+
+
+def test_light_text_gets_a_dark_outline():
+    p, _ = _main([10])
+    p, overlay = ops.add_track(p, "video")
+    p, _ = ops.add_text_clip(p, overlay.id, "Light", 2.0, start=0.0, color="#ffffff")
+    assert "bordercolor=#000000@1" in build_plan(p, _infos(p), 320, 240, font="/f/font.ttf").graph
 
 
 def test_text_clip_needs_a_font():
