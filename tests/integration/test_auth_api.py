@@ -116,7 +116,6 @@ def test_a_route_added_later_is_protected_without_doing_anything(secured):
         return {"ok": True}
 
     assert secured.get("/api/v1/added-later").status_code == 401
-    # (the static mount registered last shadows it, so with the token it is a 404, not a 401)
     assert secured.get("/api/v1/added-later", headers=AUTH).status_code != 401
 
 
@@ -132,8 +131,8 @@ def test_the_401_shape_and_whoami_with_a_valid_token(secured):
     assert me == {"id": "token", "name": "API token", "kind": "token", "auth_required": True}
 
 
-def test_the_static_page_the_schema_and_docs_stay_public(secured):
-    assert secured.get("/").status_code == 200
+def test_the_app_redirect_the_schema_and_docs_stay_public(secured):
+    assert secured.get("/", follow_redirects=False).status_code == 307
     schema = secured.get("/openapi.json")
     assert schema.status_code == 200
     assert schema.json()["components"]["securitySchemes"]["bearerAuth"] == {

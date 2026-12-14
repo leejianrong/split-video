@@ -2,6 +2,11 @@
 
 Status: accepted (2026-10-25). Board card: SPL-58. Refines 0002 (the "Frontend" bullet) and builds on 0003.
 Amended 2026-10-25 (SPL-62): the Routing section now says the hash selects one of four views, not only the project id.
+Amended 2026-12-15 (SPL-132): the legacy vanilla-JS editor (`editor/static/`, `/` and `/compose.html`) is deleted.
+`/`, `/index.html` and `/compose.html` redirect (307) to `/app/`, which stays the app's home (Vite `base` and the
+e2e suite are unchanged); a checkout without a build gets the "not built" hint at `/app/`. This is steps 1 and 2 of
+the cut-over below, with the old files removed at the same time. Statements below about the old pages describe the
+period before this amendment.
 UX contract: [docs/ux-spec.md](../ux-spec.md).
 
 ## Context

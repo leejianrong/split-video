@@ -1,4 +1,4 @@
-"""The built Svelte app is served at /app/ next to the old pages (docs/adr/0004-frontend-stack-and-structure.md)."""
+"""The built Svelte app is served at /app/ and the old page URLs redirect to it (docs/adr/0004-frontend-stack-and-structure.md)."""
 
 from pathlib import Path
 
@@ -49,13 +49,12 @@ def test_index_is_no_store_and_hashed_assets_are_immutable(built_app: Path, tmp_
     assert client.get("/app/assets/missing.js").headers["cache-control"] == "no-store"
 
 
-def test_old_pages_are_unchanged_by_the_app_mount(built_app: Path, tmp_path: Path) -> None:
+def test_old_page_urls_redirect_to_the_app(built_app: Path, tmp_path: Path) -> None:
     client = _client(tmp_path)
-    static = Path(app_module.__file__).parent / "static"
-    for url, name in (("/", "index.html"), ("/compose.html", "compose.html")):
-        response = client.get(url)
-        assert response.status_code == 200
-        assert response.content == (static / name).read_bytes()
+    for url in ("/", "/index.html", "/compose.html"):
+        response = client.get(url, follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/app/"
         assert response.headers["cache-control"] == "no-store"
 
 
@@ -71,7 +70,7 @@ def test_missing_build_returns_404_with_hint_and_writes_nothing(
         assert APP_NOT_BUILT_HINT in response.text
         assert "npm run build" in response.text
     assert not missing.exists()
-    assert client.get("/").status_code == 200  # the old pages still work
+    assert client.get("/", follow_redirects=False).status_code == 307  # and `/` leads to that hint
 
 
 def test_api_is_not_shadowed(built_app: Path, tmp_path: Path) -> None:

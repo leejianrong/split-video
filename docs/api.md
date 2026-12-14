@@ -29,7 +29,7 @@ it with `SPLIT_VIDEO_TOKEN` set and every request under `/api/`
 (including the event stream) must carry
 `Authorization: Bearer <token>`, or it gets a `401` with a `WWW-Authenticate:
 Bearer` header and the body `{"detail": "...", "error": "unauthorized"}`. The
-static page, `/openapi.json` and the docs stay public. `GET /api/v1/whoami`
+`/` (a redirect to the app), the built app, `/openapi.json` and the docs stay public. `GET /api/v1/whoami`
 returns the caller (`id`, `name`, `kind`, `auth_required`), which is an easy
 way for an agent to check its token works:
 

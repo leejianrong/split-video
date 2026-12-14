@@ -59,7 +59,7 @@ server.
 - **Frontend: Svelte 5, Vite and TypeScript**, built to static assets and
   served by FastAPI. The client is generated from `openapi.json`, so the UI
   is just another API consumer. Browser end-to-end tests run in CI. The
-  existing vanilla JS pages are ported, then removed.
+  existing vanilla JS pages were ported, then removed (SPL-132).
 
 ## Amendments to 0001
 

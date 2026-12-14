@@ -123,9 +123,8 @@ from split_video.silence import SilenceInterval
 from split_video.store import ProjectStore, SavedSegment
 from split_video.store_provider import SharedStoreProvider, StoreProvider
 
-STATIC_DIR = Path(__file__).parent / "static"
 # Output of `npm run build` in frontend/ (gitignored; built by the Docker image and the release job). Served at
-# /app/ while the old pages in static/ keep `/` (docs/adr/0004-frontend-stack-and-structure.md).
+# /app/; `/` and the old page URLs redirect there (docs/adr/0004-frontend-stack-and-structure.md).
 STATIC_APP_DIR = Path(__file__).parent / "static_app"
 APP_PREFIX = "/app"
 APP_ASSETS_PREFIX = f"{APP_PREFIX}/assets/"
@@ -265,17 +264,8 @@ def create_app(
     api = APIRouter()
     media_routes = APIRouter()
 
-    # The static frontend (index.html/*.js/*.css, mounted at the bottom of
-    # this function) has no cache-busting — no content hash or version
-    # query string in its URLs — so absent an explicit header, a browser's
-    # own heuristic caching can keep serving an old index.html or main.js
-    # for a tab that's had this origin open across a rebuild. Since that
-    # rebuild might have renamed or removed a DOM id, the result is a
-    # stale script reaching for an element that no longer exists — a
-    # `Cannot read properties of null` crash that looks like a real bug in
-    # whatever shipped, but is actually just a mismatched old/new asset
-    # pair. This is a local single-user tool on localhost; there's no
-    # meaningful cost to never caching these, so don't.
+    # index.html is the only unhashed file of the built app and names the hashed assets, so a stale copy would
+    # reach for assets that no longer exist: it is never cached. Hashed files under /app/assets/ are immutable.
     @app.middleware("http")
     async def no_store_for_static_assets(request: Request, call_next):
         response = await call_next(request)
@@ -599,21 +589,13 @@ def create_app(
 
     app.openapi = openapi  # type: ignore[method-assign]
 
-    # Mounted last: Starlette matches routes in registration order, and this
-    # catch-all static mount must not shadow the /api/* routes.
-    # The static/ directory is owned by the frontend build; if it's not
-    # populated yet, drop a placeholder so the mount doesn't error.
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
-    if not any(STATIC_DIR.iterdir()):
-        (STATIC_DIR / "index.html").write_text("<!doctype html><title>split-video editor</title><p>loading...</p>")
-    # The built Svelte app, before the "/" catch-all so it is not shadowed. No build means no mount (and no
-    # placeholder written into the directory): /app/ answers 404 with the hint instead.
+    async def to_app(request: Request) -> Response:
+        return RedirectResponse(f"{APP_PREFIX}/", status_code=307)
+
+    # The built Svelte app. No build means no mount (and nothing written into the directory): /app/ answers 404
+    # with the hint instead.
     if (STATIC_APP_DIR / "index.html").is_file():
-
-        async def app_slash(request: Request) -> Response:
-            return RedirectResponse(f"{APP_PREFIX}/", status_code=307)
-
-        app.add_route(APP_PREFIX, app_slash, include_in_schema=False)
+        app.add_route(APP_PREFIX, to_app, include_in_schema=False)
         app.mount(APP_PREFIX, StaticFiles(directory=STATIC_APP_DIR, html=True), name="static_app")
     else:
 
@@ -622,6 +604,9 @@ def create_app(
 
         app.add_route(APP_PREFIX, app_not_built, include_in_schema=False)
         app.add_route(f"{APP_PREFIX}/{{path:path}}", app_not_built, include_in_schema=False)
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+
+    # The old editor pages are gone; their URLs lead to the app.
+    for old_path in ("/", "/index.html", "/compose.html"):
+        app.add_route(old_path, to_app, include_in_schema=False)
 
     return app

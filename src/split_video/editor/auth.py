@@ -3,7 +3,7 @@
 By default (no `SPLIT_VIDEO_TOKEN`) the server is in local mode: nothing is checked and every
 request is `LOCAL_PRINCIPAL`. With a token configured every request under `/api/`
 must carry `Authorization: Bearer <token>`, or it gets a 401. The check is an ASGI middleware over
-those two prefixes (`AuthMiddleware`), so a route added later cannot forget it. The static
+those two prefixes (`AuthMiddleware`), so a route added later cannot forget it. The built
 frontend, `/openapi.json` and the docs UI stay public.
 
 Known limitation: browsers cannot attach an Authorization header to `<video src>` or
