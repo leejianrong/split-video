@@ -94,6 +94,7 @@ from split_video.editor.search import make_router as make_search_router
 from split_video.editor.secrets import make_router as make_secrets_router
 from split_video.editor.sections import make_router as make_sections_router
 from split_video.editor.splits import make_router as make_splits_router
+from split_video.editor.thumbnails import make_router as make_thumbnails_router
 from split_video.editor.time_index import make_router as make_time_index_router
 from split_video.editor.transcripts import make_router as make_transcripts_router
 from split_video.editor.uploads import make_router as make_uploads_router
@@ -572,6 +573,7 @@ def create_app(
     app.include_router(make_frames_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_preview_range_router(provider, jobs), prefix=API_PREFIX, **guard)
+    app.include_router(make_thumbnails_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_waveform_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_contact_sheet_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_plan_router(provider), prefix=API_PREFIX, **guard)

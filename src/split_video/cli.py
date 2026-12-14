@@ -38,6 +38,7 @@ from split_video import (
     search_cli,
     secret_scan_cli,
     sections_cli,
+    thumbnails_cli,
     time_index_cli,
     transcribe_cli,
 )
@@ -341,3 +342,4 @@ cleanup_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)
+app.command("thumbnails")(thumbnails_cli.thumbnails_cmd)

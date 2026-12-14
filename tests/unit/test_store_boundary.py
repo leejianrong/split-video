@@ -39,6 +39,7 @@ GUARDED = [
     "reframe.py",
     "reframe_cli.py",
     "contact_sheet_cli.py",
+    "thumbnails_cli.py",
     "plan_cli.py",
     "ops_cli.py",
     "cleanup_cli.py",
@@ -77,6 +78,7 @@ GUARDED = [
     "editor/reframe.py",
     "editor/preview.py",
     "editor/preview_range.py",
+    "editor/thumbnails.py",
     "editor/waveform.py",
     "editor/contact_sheet.py",
     "editor/plan.py",
@@ -86,6 +88,7 @@ GUARDED = [
     "cli_errors.py",
     "editor/errors.py",
     "preview_range.py",
+    "thumbnails.py",
 ]
 FORBIDDEN = re.compile(
     r"_project_path|project_path|FILE_SUFFIX|\.split-video-project\.json|\.split-video-timeline\.json"
@@ -141,6 +144,7 @@ ENGINE = [
     "reframe.py",
     "preview.py",
     "preview_range.py",
+    "thumbnails.py",
     "contact_sheet.py",
     "render.py",
     "presets.py",
@@ -184,6 +188,7 @@ ADAPTERS = [
     "editor/reframe.py",
     "editor/preview.py",
     "editor/preview_range.py",
+    "editor/thumbnails.py",
     "editor/waveform.py",
     "editor/contact_sheet.py",
     "editor/plan.py",
@@ -207,6 +212,7 @@ ADAPTERS = [
     "frames_cli.py",
     "reframe_cli.py",
     "contact_sheet_cli.py",
+    "thumbnails_cli.py",
     "plan_cli.py",
     "presets_cli.py",
     "captions_cli.py",
