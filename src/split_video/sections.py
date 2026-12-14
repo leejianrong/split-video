@@ -58,6 +58,7 @@ from split_video.media_report import STOPWORDS
 from split_video.media_store import MediaStore
 from split_video.time_index import SIGNALS as INDEX_SIGNALS
 from split_video.time_index import TimeIndex
+from split_video.timefmt import r3
 
 VERSION = 1
 STEP_SECONDS = 30.0
@@ -85,10 +86,6 @@ class SectionError(ValueError):
 
 class NoSignalsError(SectionError):
     """No transcript, screen text or scene data is stored. The message names the commands that make them."""
-
-
-def _r(value: float) -> float:
-    return round(value, 3)
 
 
 def _number(name: str, value: Any) -> float:
@@ -290,10 +287,10 @@ def find_from_index(
         n_cuts = (_bisect(cut_times, b) - _bisect(cut_times, a)) if cuts is not None else None
         novelty = taken[a][0] if a else 0.0
         parts = {
-            "speech": _r(0.4 * min(1.0, (wpm or 0.0) / 120)),
-            "screen": _r(0.25 * min(1.0, (act_mean or 0.0) / 0.3)),
-            "novelty": _r(0.2 * novelty),
-            "dead": _r(-0.5 * dead_share),
+            "speech": r3(0.4 * min(1.0, (wpm or 0.0) / 120)),
+            "screen": r3(0.25 * min(1.0, (act_mean or 0.0) / 0.3)),
+            "novelty": r3(0.2 * novelty),
+            "dead": r3(-0.5 * dead_share),
         }
         key_terms = _distinct(w_counts[k], w_counts, TERMS_SHOWN) if timed is not None else []
         screen_terms = _distinct(s_counts[k], s_counts, TERMS_SHOWN) if states is not None else []
@@ -304,11 +301,11 @@ def find_from_index(
         sections.append(
             {
                 "index": k + 1,
-                "start": _r(a),
-                "end": _r(b),
-                "duration": _r(seconds),
+                "start": r3(a),
+                "end": r3(b),
+                "duration": r3(seconds),
                 "rank": 0,
-                "score": _r(sum(parts.values())),
+                "score": r3(sum(parts.values())),
                 "score_parts": parts,
                 "title_hint": "(quiet stretch)" if dead_share > 0.5 else ", ".join((key_terms or screen_terms)[:3]),
                 "key_terms": key_terms,
@@ -332,11 +329,11 @@ def find_from_index(
         "version": VERSION,
         "asset": index.asset.id,
         "params": {
-            "min_seconds": _r(min_s),
-            "max_seconds": _r(max_s),
-            "target_seconds": _r(target),
-            "context_seconds": _r(context),
-            "min_strength": _r(strength_floor),
+            "min_seconds": r3(min_s),
+            "max_seconds": r3(max_s),
+            "target_seconds": r3(target),
+            "context_seconds": r3(context),
+            "min_strength": r3(strength_floor),
             "dead_stretches": use_dead_stretches,
             "dead_preset": dead_preset,
         },
@@ -346,7 +343,7 @@ def find_from_index(
             "used": used,
         },
         "sections": sections,
-        "total_seconds": _r(duration),
+        "total_seconds": r3(duration),
         "notes": notes,
     }
 

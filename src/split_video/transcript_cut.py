@@ -27,6 +27,7 @@ from typing import Any
 from split_video import timeline_ops, transcribe
 from split_video.media_store import MediaStore
 from split_video.render import JOIN_FADE_SECONDS
+from split_video.timefmt import r3
 from split_video.timeline import Clip, Project, TimelineError
 
 DEFAULT_PAD = 0.03  # seconds added on each side of a cut; short enough to stay inside the usual gap between words
@@ -175,10 +176,6 @@ def plan_cuts(
     return runs, warnings
 
 
-def _r(x: float) -> float:
-    return round(x, 3)
-
-
 def _main_track(project: Project, track_id: str | None) -> Any:
     if track_id is not None:
         try:
@@ -282,12 +279,12 @@ def cut_words(
                 "last_word": r.last,
                 "words": [w["word"] for w in words[r.first : r.last + 1]],
                 "text": " ".join(w["word"].strip() for w in words[r.first : r.last + 1]),
-                "source_start": _r(r.lo),
-                "source_end": _r(r.hi),
-                "source_seconds": _r(r.hi - r.lo),
-                "requested": {"start": _r(r.requested[0]), "end": _r(r.requested[1])},
-                "snap": {"start": _r(r.lo - r.requested[0]), "end": _r(r.hi - r.requested[1])},
-                "snap_seconds": _r(max(abs(r.lo - r.requested[0]), abs(r.hi - r.requested[1]))),
+                "source_start": r3(r.lo),
+                "source_end": r3(r.hi),
+                "source_seconds": r3(r.hi - r.lo),
+                "requested": {"start": r3(r.requested[0]), "end": r3(r.requested[1])},
+                "snap": {"start": r3(r.lo - r.requested[0]), "end": r3(r.hi - r.requested[1])},
+                "snap_seconds": r3(max(abs(r.lo - r.requested[0]), abs(r.hi - r.requested[1]))),
             }
         )
     after = timeline_ops.find_track(new, track.id).end
@@ -313,11 +310,11 @@ def cut_words(
         "max_snap_seconds": max((c["snap_seconds"] for c in cuts), default=0.0),
         "join_fade_seconds": JOIN_FADE_SECONDS,
         "removed_words": sum(r.last - r.first + 1 for r in runs),
-        "source_seconds": _r(sum(x["end"] - x["start"] for x in removed)),  # type: ignore[operator]
-        "output_seconds_saved": _r(before - after),
-        "duration_before": _r(before),
-        "duration_after": _r(after),
-        "dropped": [{k: (_r(v) if isinstance(v, float) else v) for k, v in d.items()} for d in dropped],
+        "source_seconds": r3(sum(x["end"] - x["start"] for x in removed)),  # type: ignore[operator]
+        "output_seconds_saved": r3(before - after),
+        "duration_before": r3(before),
+        "duration_after": r3(after),
+        "dropped": [{k: (r3(v) if isinstance(v, float) else v) for k, v in d.items()} for d in dropped],
         "warnings": [{"code": c, "message": m} for c, m in notes],
     }
     return new, report

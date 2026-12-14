@@ -59,6 +59,7 @@ from split_video import captions
 from split_video.media_store import MediaStore
 from split_video.time_index import SIGNALS as INDEX_SIGNALS
 from split_video.time_index import TimeIndex
+from split_video.timefmt import r3
 
 VERSION = 1
 DEFAULT_COUNT = 10
@@ -134,10 +135,6 @@ class ClipsError(ValueError):
 
 class NoSignalsError(ClipsError):
     """No transcript is stored. The message names the commands that make one."""
-
-
-def _r(value: float) -> float:
-    return round(value, 3)
 
 
 def _number(name: str, value: Any) -> float:
@@ -368,11 +365,11 @@ def find_from_index(
         clips.append(
             {
                 "rank": rank,
-                "start": _r(a),
-                "end": _r(b),
-                "duration": _r(b - a),
-                "score": _r(score),
-                "score_parts": {k: _r(weights[k] * v / total_weight) for k, v in parts.items()},
+                "start": r3(a),
+                "end": r3(b),
+                "duration": r3(b - a),
+                "score": r3(score),
+                "score_parts": {k: r3(weights[k] * v / total_weight) for k, v in parts.items()},
                 "title": _title(first["text"]),
                 "hook": {"text": _cut(first["text"], HOOK_CHARS), "kind": hook_kind},
                 "ending": {"text": _cut(last["text"], HOOK_CHARS, from_end=True), "kind": end_kind},
@@ -387,11 +384,11 @@ def find_from_index(
         "asset": index.asset.id,
         "params": {
             "count": count,
-            "min_seconds": _r(min_s),
-            "max_seconds": _r(max_s),
-            "target_seconds": _r(goal),
-            "start": _r(lo_t),
-            "end": _r(hi_t),
+            "min_seconds": r3(min_s),
+            "max_seconds": r3(max_s),
+            "target_seconds": r3(goal),
+            "start": r3(lo_t),
+            "end": r3(hi_t),
             "punctuated": punctuated,
         },
         "signals": {

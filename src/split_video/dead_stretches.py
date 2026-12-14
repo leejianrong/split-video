@@ -58,6 +58,7 @@ from typing import Any
 from split_video.media_store import MediaStore
 from split_video.time_index import SIGNALS as INDEX_SIGNALS
 from split_video.time_index import TimeIndex
+from split_video.timefmt import r3
 
 VERSION = 1
 SMOOTH_SECONDS = 10.0
@@ -79,10 +80,6 @@ class DeadStretchError(ValueError):
 
 class NoSignalsError(DeadStretchError):
     """Neither a transcript nor screen activity is stored. The message names the commands that make them."""
-
-
-def _r(value: float) -> float:
-    return round(value, 3)
 
 
 def _number(name: str, value: Any) -> float:
@@ -238,15 +235,15 @@ def find_from_index(
         share = None if silences is None else round(min(1.0, sum(silent[a:b]) / seconds), 3)
         out.append(
             {
-                "start": _r(s_t),
-                "end": _r(e_t),
-                "duration": _r(seconds),
-                "reason": _describe(wpm, mean, _r(seconds)),
+                "start": r3(s_t),
+                "end": r3(e_t),
+                "duration": r3(seconds),
+                "reason": _describe(wpm, mean, r3(seconds)),
                 "signals": {
                     "words_per_minute": wpm,
                     "word_count": count,
                     "activity_mean": mean,
-                    "activity_max": None if peak is None else _r(peak),
+                    "activity_max": None if peak is None else r3(peak),
                     "silence_share": share,
                 },
             }
@@ -259,11 +256,11 @@ def find_from_index(
         "asset": index.asset.id,
         "preset": preset,
         "params": {
-            "min_seconds": _r(min_s),
-            "max_words_per_minute": _r(max_wpm),
-            "max_activity": _r(max_act),
-            "start": _r(lo_t),
-            "end": _r(hi_t),
+            "min_seconds": r3(min_s),
+            "max_words_per_minute": r3(max_wpm),
+            "max_activity": r3(max_act),
+            "start": r3(lo_t),
+            "end": r3(hi_t),
             "smooth_seconds": SMOOTH_SECONDS,
         },
         "signals": {
@@ -272,7 +269,7 @@ def find_from_index(
             "used": used,
         },
         "spans": out,
-        "total_seconds": _r(sum(s["duration"] for s in out)),
+        "total_seconds": r3(sum(s["duration"] for s in out)),
         "notes": notes,
     }
 

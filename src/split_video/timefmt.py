@@ -33,3 +33,8 @@ def parse_time(text: str) -> float:
     for v in values:
         seconds = seconds * 60 + v
     return seconds
+
+
+def r3(x: float) -> float:
+    """Round to three places (a millisecond), the precision times are kept at."""
+    return round(x, 3)
