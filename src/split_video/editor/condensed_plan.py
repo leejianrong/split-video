@@ -48,6 +48,15 @@ class JoinIn(BaseModel):
     duration: float | None = None  # crossfade seconds; default: the plan's `transition_duration`
 
 
+class SilencesIn(BaseModel):
+    """Trim the stored silences like `cut_silences`; leave a field out for its default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_silence: float | None = None  # silences at least this long are cut (default 1.0)
+    keep: float | None = None  # seconds of a cut silence kept on each side (default 0.25)
+
+
 class CondensedPlanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -67,6 +76,7 @@ class CondensedPlanIn(BaseModel):
     transition: str = "cut"  # how every join between spans goes: cut | crossfade
     transition_duration: float = 0.5  # crossfade seconds
     joins: list[JoinIn] | None = None  # per-join overrides
+    silences: SilencesIn | None = None  # size the plan after trimming silences (`{}` = defaults)
 
 
 class CondensedPlanOut(BaseModel):
@@ -78,9 +88,10 @@ class CondensedPlanOut(BaseModel):
     dry_run: bool
     order: str
     target: dict[str, Any]  # {seconds, tolerance, status, difference}
-    totals: dict[str, float]  # {asset, kept, cut, cut_dead, sped_up, output}
+    totals: dict[str, float]  # {asset, kept, cut, cut_dead, cut_silence, sped_up, output}
     spans: list[dict[str, Any]]
     dropped: list[dict[str, Any]]
+    silences: dict[str, Any] | None  # {min_silence, keep, cuts, cut_seconds, output_before, output_after}
     dead_stretches: dict[str, Any]
     warnings: list[dict[str, str]]
     plan: dict[str, Any]  # the edit plan, for apply_plan
@@ -110,7 +121,8 @@ def make_router(provider: StoreProvider) -> APIRouter:
         """Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the
         recording's dead stretches out of them (`dead_mode` "cut", the default, or "keep"; `dead_stretches` replaces
         the lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.
-        Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to
+        With `silences` (`{min_silence, keep}`, `{}` for the defaults) the stored silences are trimmed out as well, and
+        the target is compared with the length after trimming. Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to
         keep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision."""
         try:
             asset = assets.get_asset(ctx.media, asset_id)
@@ -147,6 +159,7 @@ def make_router(provider: StoreProvider) -> APIRouter:
                 transition=body.transition,
                 transition_duration=body.transition_duration,
                 joins=None if body.joins is None else [_join(j) for j in body.joins],
+                silences=None if body.silences is None else body.silences.model_dump(exclude_none=True),
             )
         except edit_plan.PlanInvalidError as exc:
             return invalid_response(exc)

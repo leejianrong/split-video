@@ -1092,6 +1092,7 @@ export type CondensedPlanIn = {
      * Replace Unconditionally
      */
     replace_unconditionally?: boolean;
+    silences?: SilencesIn | null;
     /**
      * Target Seconds
      */
@@ -1166,6 +1167,12 @@ export type CondensedPlanOut = {
      * Project
      */
     project: string;
+    /**
+     * Silences
+     */
+    silences: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Spans
      */
@@ -4566,6 +4573,22 @@ export type SilenceOut = {
  * SilenceSettings
  */
 export type SilenceSettings = {
+    /**
+     * Keep
+     */
+    keep?: number | null;
+    /**
+     * Min Silence
+     */
+    min_silence?: number | null;
+};
+
+/**
+ * SilencesIn
+ *
+ * Trim the stored silences like `cut_silences`; leave a field out for its default.
+ */
+export type SilencesIn = {
     /**
      * Keep
      */

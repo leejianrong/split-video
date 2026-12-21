@@ -86,6 +86,20 @@ def plan_silence_cuts(
     return cuts, held
 
 
+def check_settings(min_silence: Any, keep: Any) -> None:
+    """Raise `CutSilencesError` (`ops.cut_silences.setting_invalid`) unless both settings are numbers in range."""
+    for name, value, low, high in (
+        ("min_silence", min_silence, MIN_SILENCE, MAX_MIN_SILENCE),
+        ("keep", keep, 0.0, MAX_KEEP),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+            raise CutSilencesError("ops.cut_silences.setting_invalid", f"{name} must be a number", "", name)
+        if not low <= value <= high:
+            raise CutSilencesError(
+                "ops.cut_silences.setting_invalid", f"{name} must be from {low:g} to {high:g} seconds", "", name
+            )
+
+
 def cut_silences(
     media: MediaStore,
     project: Project,
@@ -101,16 +115,7 @@ def cut_silences(
     magnetic), leaving `keep` seconds on each side. `asset` limits it to one asset; default every asset the track
     plays (one without a stored scan is skipped with a warning). Returns the new project and the report. Raises
     `CutSilencesError`; `timeline.TimelineError` for a rule of the timeline (locked track). Writes nothing."""
-    for name, value, low, high in (
-        ("min_silence", min_silence, MIN_SILENCE, MAX_MIN_SILENCE),
-        ("keep", keep, 0.0, MAX_KEEP),
-    ):
-        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-            raise CutSilencesError("ops.cut_silences.setting_invalid", f"{name} must be a number", "", name)
-        if not low <= value <= high:
-            raise CutSilencesError(
-                "ops.cut_silences.setting_invalid", f"{name} must be from {low:g} to {high:g} seconds", "", name
-            )
+    check_settings(min_silence, keep)
     try:
         track = _main_track(project, track_id)
     except CutWordsError as exc:

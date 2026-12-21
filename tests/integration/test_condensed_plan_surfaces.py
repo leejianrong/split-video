@@ -77,7 +77,15 @@ def test_a_dry_run_reports_and_writes_nothing(clip, tmp_path):
     # 2-9 + 8-12 merge into 2-12, minus the dead 4-6 -> 2-4, 6-12; 16-19; 30-40 is past the 20 s asset
     assert [(s["source_start"], s["source_end"]) for s in doc["spans"]] == [(2, 4), (6, 12), (16, 19)]
     assert [(s["output_start"], s["output_end"]) for s in doc["spans"]] == [(0, 2), (2, 8), (8, 11)]
-    assert doc["totals"] == {"asset": 20, "kept": 11, "cut": 9, "cut_dead": 2, "sped_up": 0, "output": 11}
+    assert doc["totals"] == {
+        "asset": 20,
+        "kept": 11,
+        "cut": 9,
+        "cut_dead": 2,
+        "cut_silence": 0,
+        "sped_up": 0,
+        "output": 11,
+    }
     assert doc["target"]["difference"] == -1 and doc["target"]["status"] == "under_target"
     assert doc["dry_run"] is True and doc["applied"] is None and doc["dropped"][0]["reason"] == "outside_asset"
     assert not LocalProjectStore(root).timeline_exists("reel")
@@ -252,3 +260,42 @@ def test_apply_plan_takes_a_video_on_cli_and_mcp(clip, tmp_path):
     result = anyio.run(go)
     assert not result.is_error, result.content
     assert result.structured_content["dry_run"] is True and result.structured_content["revision"] == 2
+
+
+def test_silences_size_the_plan_identically_on_http_cli_and_mcp(clip, tmp_path):
+    import anyio
+
+    root, asset = workspace(clip, tmp_path, "ws")
+    media = LocalMediaStore(root)
+    media.save_cache(assets.get_asset(media, asset).path, "silence", {"-35.0": [[7.0, 11.0]]})
+    http = TestClient(create_app(root, DEFAULTS))
+    got = http.post(
+        f"/api/v1/assets/{asset}/condensed-plan", json={**BODY, "silences": {"min_silence": 1.0, "keep": 0.25}}
+    )
+    assert got.status_code == 200, got.text
+    doc = got.json()
+    assert doc["silences"]["cut_seconds"] == pytest.approx(3.5) and doc["totals"]["cut_silence"] == pytest.approx(3.5)
+    assert doc["totals"]["output"] == pytest.approx(7.5) and doc["target"]["difference"] == pytest.approx(-4.5)
+
+    out = cli(
+        root,
+        asset,
+        "--dead-file",
+        str(dead_file(tmp_path)),
+        "--trim-silences",
+        "--min-silence",
+        "1",
+        "--silence-keep",
+        "0.25",
+    )
+    assert out.exit_code == 0, out.output
+    assert json.loads(out.stdout) == doc
+    result = anyio.run(lambda: mcp_call(root, asset, silences={"min_silence": 1.0, "keep": 0.25}))
+    assert not result.is_error and result.structured_content == doc
+
+    missing = workspace(clip, tmp_path, "bare")[0]
+    bare = TestClient(create_app(missing, DEFAULTS)).post(
+        f"/api/v1/assets/{asset}/condensed-plan", json={**BODY, "silences": {}}
+    )
+    assert bare.status_code == 422 and "no stored silence scan" in bare.text
+    assert cli(root, asset, "--min-silence", "1").exit_code != 0
