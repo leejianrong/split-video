@@ -115,12 +115,30 @@ def condense_cmd(
         help="Override one join: SPAN:cut or SPAN:crossfade[:SECONDS], the join before span SPAN of the report "
         "(from 1). Repeatable.",
     ),
+    trim_silences: bool = typer.Option(
+        False,
+        "--trim-silences",
+        help="Also trim the stored silences (as cleanup does) and report the length after trimming against the target.",
+    ),
+    min_silence: float | None = typer.Option(
+        None, "--min-silence", help="With --trim-silences: silences this long or longer are cut (default 1.0)."
+    ),
+    silence_keep: float | None = typer.Option(
+        None, "--silence-keep", help="With --trim-silences: seconds of a cut silence kept each side (default 0.25)."
+    ),
     apply: bool = typer.Option(False, "--apply", help="Create the timeline. Without it nothing is written."),
     as_json: bool = _Json,
 ) -> None:
     """Build a condensed edit plan from the spans to keep and report it against a target length (a dry run)."""
     if (project is None) == (video is None):
         raise typer.BadParameter("give exactly one of --project and --video")
+    if (min_silence is not None or silence_keep is not None) and not trim_silences:
+        raise typer.BadParameter("--min-silence and --silence-keep need --trim-silences")
+    silences = (
+        {k: v for k, v in (("min_silence", min_silence), ("keep", silence_keep)) if v is not None}
+        if trim_silences
+        else None
+    )
     media = LocalMediaStore(root.resolve())
     spans = [_pair(k) for k in keep]
     if keep_file is not None:
@@ -150,6 +168,7 @@ def condense_cmd(
             transition=transition,
             transition_duration=transition_duration,
             joins=[_join(j) for j in join],
+            silences=silences,
             target=ops_target,
         )
     except edit_plan.PlanInvalidError as exc:
@@ -168,7 +187,7 @@ def condense_cmd(
         )
     cli_errors.say(
         f"[bold]{tot['output']:g} s[/bold] against a {t['seconds']:g} s target ({t['difference']:+g} s, {t['status']}); "
-        f"kept {tot['kept']:g}, cut {tot['cut']:g} (dead {tot['cut_dead']:g}), sped up {tot['sped_up']:g}"
+        f"kept {tot['kept']:g}, cut {tot['cut']:g} (dead {tot['cut_dead']:g}, silence {tot['cut_silence']:g}), sped up {tot['sped_up']:g}"
     )
     for w in result["warnings"]:
         cli_errors.say(f"[yellow]warning:[/yellow] {escape(w['message'])}")

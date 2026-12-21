@@ -809,6 +809,7 @@ export type {
   SilenceIntervalOut,
   SilenceOut,
   SilenceSettings,
+  SilencesIn,
   SpanIn,
   SpanOut,
   SpeechOut,

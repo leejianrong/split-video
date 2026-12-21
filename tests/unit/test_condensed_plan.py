@@ -189,3 +189,56 @@ def test_a_target_replaces_the_videos_own_timeline_in_one_undoable_edit(waits):
     assert [(c.in_point, c.out_point) for c in clips] == [(10, 20), (30, 45)]
     store.step_history("split", "waits.mp4", "undo", 1)
     assert len(target.load().tracks[0].clips) == 1  # one apply is one undo step
+
+
+# --- sizing the plan after silence trimming (SPL-188) ------------------------------------------------------------
+
+
+def clip_ranges(store, name="reel"):
+    return [(c.in_point, c.out_point) for c in store.load_timeline(name).tracks[0].clips]
+
+
+def test_silences_are_trimmed_and_the_target_is_judged_after_trimming(waits):
+    plain, _ = condense(waits, [span(0, 400)], target=300.0)
+    out, _ = condense(waits, [span(0, 400)], target=300.0, silences={})
+    assert plain["silences"] is None and plain["totals"]["cut_silence"] == 0 and plain["totals"]["output"] == 400
+    sil = out["silences"]
+    assert (sil["min_silence"], sil["keep"]) == (1.0, 0.25) and sil["cuts"] >= 2
+    assert out["totals"]["cut_silence"] == sil["cut_seconds"] > 140
+    assert out["totals"]["output"] == sil["output_after"] == pytest.approx(400 - sil["cut_seconds"])
+    assert sil["output_before"] == pytest.approx(400)
+    assert out["target"]["difference"] == pytest.approx(out["totals"]["output"] - 300.0)
+    assert len(out["spans"]) > len(plain["spans"]) and all(s["from"] == [0] for s in out["spans"])
+    assert out["plan_check"]["duration"] == out["totals"]["output"]
+
+
+def test_keeping_more_of_each_silence_trims_less(waits):
+    short, _ = condense(waits, [span(0, 400)], silences={"min_silence": 1.0, "keep": 0.25})
+    long, _ = condense(waits, [span(0, 400)], silences={"keep": 2.0})
+    assert long["totals"]["cut_silence"] < short["totals"]["cut_silence"]
+
+
+def test_applying_matches_condensing_then_cutting_silences(waits):
+    media, asset = waits
+    keep = [span(0, 120), span(180, 400)]
+    out, trimmed = condense(waits, keep, silences={"min_silence": 1.0, "keep": 0.25}, apply=True)
+    assert out["applied"] is not None
+    _, plain_store = condense(waits, keep, apply=True)
+    from split_video import timeline_service
+
+    timeline_service.cut_silences(plain_store, media, "reel", min_silence=1.0, keep=0.25)
+    assert clip_ranges(trimmed) == clip_ranges(plain_store)
+    assert trimmed.load_timeline("reel").duration == pytest.approx(out["totals"]["output"], abs=0.01)
+
+
+def test_silences_settings_are_checked_and_a_missing_scan_is_an_error(waits):
+    with pytest.raises(condensed_plan.CondensedPlanError, match="min_silence"):
+        condense(waits, [span(0, 100)], silences={"min_silence": 0.1})
+    with pytest.raises(condensed_plan.CondensedPlanError, match="silences must be an object"):
+        condense(waits, [span(0, 100)], silences={"bogus": 1})
+    bare = make_store("memory", None, duration=fw.DURATION, path="bare.mp4")
+    asset = assets.register_path(bare, "bare.mp4")
+    with pytest.raises(condensed_plan.CondensedPlanError, match="no stored silence scan"):
+        condensed_plan.build_condensed_plan(
+            bare, InMemoryProjectStore(), asset.id, [span(0, 100)], 50.0, "reel", dead_stretches=[], silences={}
+        )

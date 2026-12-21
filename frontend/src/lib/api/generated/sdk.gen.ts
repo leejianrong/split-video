@@ -603,7 +603,8 @@ export const getClipsApiV1AssetsAssetIdClipsGet = <ThrowOnError extends boolean 
  * Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the
  * recording's dead stretches out of them (`dead_mode` "cut", the default, or "keep"; `dead_stretches` replaces
  * the lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.
- * Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to
+ * With `silences` (`{min_silence, keep}`, `{}` for the defaults) the stored silences are trimmed out as well, and
+ * the target is compared with the length after trimming. Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to
  * keep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision.
  */
 export const postCondensedPlanApiV1AssetsAssetIdCondensedPlanPost = <

@@ -1734,6 +1734,16 @@
             "title": "Replace Unconditionally",
             "type": "boolean"
           },
+          "silences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SilencesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "target_seconds": {
             "title": "Target Seconds",
             "type": "number"
@@ -1832,6 +1842,18 @@
             "title": "Project",
             "type": "string"
           },
+          "silences": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silences"
+          },
           "spans": {
             "items": {
               "additionalProperties": true,
@@ -1877,6 +1899,7 @@
           "totals",
           "spans",
           "dropped",
+          "silences",
           "dead_stretches",
           "warnings",
           "plan",
@@ -7532,6 +7555,36 @@
         "title": "SilenceSettings",
         "type": "object"
       },
+      "SilencesIn": {
+        "additionalProperties": false,
+        "description": "Trim the stored silences like `cut_silences`; leave a field out for its default.",
+        "properties": {
+          "keep": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          },
+          "min_silence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Silence"
+          }
+        },
+        "title": "SilencesIn",
+        "type": "object"
+      },
       "SpanIn": {
         "additionalProperties": true,
         "properties": {
@@ -9842,7 +9895,7 @@
     },
     "/api/v1/assets/{asset_id}/condensed-plan": {
       "post": {
-        "description": "Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the\nrecording's dead stretches out of them (`dead_mode` \"cut\", the default, or \"keep\"; `dead_stretches` replaces\nthe lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.\nOver or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to\nkeep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision.",
+        "description": "Build an edit plan from the `keep` spans (merged and clipped to the asset, in source order), cutting the\nrecording's dead stretches out of them (`dead_mode` \"cut\", the default, or \"keep\"; `dead_stretches` replaces\nthe lookup), and report kept, cut and sped-up time against `target_seconds`. A dry run unless `apply` is true.\nWith `silences` (`{min_silence, keep}`, `{}` for the defaults) the stored silences are trimmed out as well, and\nthe target is compared with the length after trimming. Over or under the target is a warning, not an error. 404 unknown asset; 422 bad arguments, nothing left to\nkeep (`plan.empty`) or an invalid plan (every problem listed, as `apply_plan` does); 409 stale revision.",
         "operationId": "post_condensed_plan_api_v1_assets__asset_id__condensed_plan_post",
         "parameters": [
           {

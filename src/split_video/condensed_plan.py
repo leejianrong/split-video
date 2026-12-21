@@ -31,6 +31,15 @@ Rules, in order
    The edit plan the report carries has `transition` / `transition_duration` on the clips that crossfade, which is
    what the render shows.
 
+7. Silences (optional, `silences={"min_silence": 1.0, "keep": 0.25}`, `{}` takes the defaults). The stored silences of
+   the recording (the scan `report --prepare` makes; the same rules and defaults as `cut_silences`) are trimmed out of
+   the kept pieces, after dead stretches, so `target`, `totals.output` and the report's spans are the length AFTER
+   trimming and an agent can size its `keep` to hit the target in one pass. Applying gives the same clips as building
+   the plan without `silences`, applying it, and running `cut_silences` (the `silences` of `apply_cleanup`) on the
+   timeline. A piece a trim leaves under `MIN_CLIP` is dropped (`too_short`). The pieces one span is split into join as
+   plain cuts (as `cut_silences` leaves them), and `joins[].at` counts the report's spans, split ones included. No
+   stored silence scan is an error (`CondensedPlanError`), as for `cut_silences`.
+
 The plan does not speed spans up (a clip's `speed` is set separately, SPL-121), so `totals.sped_up` is always 0 (it is
 in the report so the shape will not change if it ever does).
 
@@ -39,13 +48,16 @@ The report (version 1)
     {"version": 1, "asset": "a_...", "project": "reel", "dry_run": true, "order": "source",
      "target": {"seconds": 900.0, "tolerance": 45.0, "status": "over_target",       # or on_target, under_target
                 "difference": 63.5},                                                 # output - target
-     "totals": {"asset": 3600.0, "kept": 963.5, "cut": 2636.5, "cut_dead": 40.0, "sped_up": 0.0, "output": 963.5},
+     "totals": {"asset": 3600.0, "kept": 963.5, "cut": 2636.5, "cut_dead": 40.0, "cut_silence": 0.0, "sped_up": 0.0,
+                "output": 963.5},
      "spans": [{"index": 0, "source_start": 120.0, "source_end": 300.0, "duration": 180.0,
                 "output_start": 0.0, "output_end": 180.0, "from": [2, 0],       # `from`: indexes into `keep`
                 "transition": "cut", "transition_duration": 0.0}],              # how it joins the span before
      "dropped": [{"from": [3], "start": 10.0, "end": 10.05, "duration": 0.05, "reason": "too_short"}],
      "dead_stretches": {"mode": "cut", "source": "found", "spans": [{"start", "end", "duration", "reason"}],
                         "cut_seconds": 40.0, "left_in_seconds": 0.0},
+     "silences": null,                                    # with `silences`: {min_silence, keep, cuts, cut_seconds,
+                                                          #   output_before, output_after}; output_after is `totals.output`
      "warnings": [{"code": "condensed.over_target", "message": "...", "hint": "..."}],
      "plan": {...}, "plan_check": {"clips", "duration", "revision", "action", "plan_hash", "warnings"},
      "applied": null}                                                                # apply_plan's result with apply=True
@@ -58,7 +70,7 @@ import json
 import math
 from typing import TYPE_CHECKING, Any
 
-from split_video import assets, edit_plan, timeline
+from split_video import assets, edit_plan, silence_cut, timeline, transcribe
 from split_video import dead_stretches as dead
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
@@ -164,6 +176,37 @@ def _join_overrides(joins: list[dict[str, Any]] | None, default_seconds: float) 
     return out
 
 
+def _silence_settings(silences: dict[str, Any] | None) -> tuple[float, float] | None:
+    """`(min_silence, keep)` from the `silences` argument (`None` = no trimming, `{}` = the defaults)."""
+    if silences is None:
+        return None
+    if not isinstance(silences, dict) or set(silences) - {"min_silence", "keep"}:
+        raise CondensedPlanError(
+            "silences must be an object with min_silence and keep (seconds), or {} for the defaults"
+        )
+    min_silence = silences.get("min_silence", silence_cut.DEFAULT_MIN_SILENCE)
+    keep = silences.get("keep", silence_cut.DEFAULT_KEEP)
+    try:
+        silence_cut.check_settings(min_silence, keep)
+    except silence_cut.CutSilencesError as exc:
+        raise CondensedPlanError(f"silences: {exc}") from None
+    return float(min_silence), float(keep)
+
+
+def _silence_ranges(media: MediaStore, asset_id: str, min_silence: float, keep: float) -> list[tuple[float, float]]:
+    """The source ranges `cut_silences` would cut from this asset, merged and in order."""
+    stored = silence_cut.stored_silences(media, asset_id)
+    if not stored:
+        raise CondensedPlanError(
+            f"asset {asset_id} has no stored silence scan, so the silences cannot be sized into the plan: "
+            "make one first (`split-video report --prepare`, media_report with prepare in MCP) or leave `silences` out"
+        )
+    transcript = transcribe.load(media, asset_id)
+    words = [w for seg in transcript["segments"] for w in seg["words"]] if transcript else []
+    cuts, _ = silence_cut.plan_silence_cuts(stored, words, min_silence=min_silence, keep=keep)
+    return [(s, e) for s, e, _ in _merge([(lo, hi, []) for lo, hi, _, _ in cuts])]
+
+
 def build_condensed_plan(
     media: MediaStore,
     store: ProjectStore,
@@ -184,6 +227,7 @@ def build_condensed_plan(
     transition: str = "cut",
     transition_duration: float = DEFAULT_TRANSITION_SECONDS,
     joins: list[dict[str, Any]] | None = None,
+    silences: dict[str, Any] | None = None,
     target: OpsTarget | None = None,
 ) -> dict[str, Any]:
     """The condensed plan and its report (see the module docstring). Writes nothing unless `apply`.
@@ -208,6 +252,7 @@ def build_condensed_plan(
     if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
         raise CondensedPlanError("tolerance_seconds must be a number, 0 or more")
 
+    silence_settings = _silence_settings(silences)
     default_join = _transition("transition", transition, transition_duration)
     overrides = _join_overrides(joins, transition_duration)
 
@@ -303,6 +348,41 @@ def build_condensed_plan(
             )
         else:
             kept.append((s, e, src))
+    # 5. silences: trim the stored ones out of the kept pieces, as `cut_silences` would on the finished timeline
+    inner: list[bool] = [False] * len(kept)  # a piece that continues the span before it (joins as a plain cut)
+    silence_report: dict[str, Any] | None = None
+    cut_silence = 0.0
+    if silence_settings is not None and kept:
+        ranges = _silence_ranges(media, asset.id, *silence_settings)
+        untrimmed = kept
+        trimmed: list[tuple[float, float, list[int]]] = []
+        inner = []
+        for s, e, src in kept:
+            parts, removed = _subtract(s, e, ranges)
+            cut_silence += removed
+            first = True
+            for a, b in parts:
+                if r3(b - a) < MIN_CLIP - _EPS:
+                    dropped.append(
+                        {"from": src, "start": r3(a), "end": r3(b), "duration": r3(b - a), "reason": "too_short"}
+                    )
+                    warn(
+                        "condensed.span_dropped",
+                        f"a piece of keep {src} ({r3(a):g}-{r3(b):g}) is {r3(b - a):g} s after trimming silences, "
+                        f"under the {MIN_CLIP:g} s a clip needs",
+                        "widen the span or leave it out",
+                    )
+                    continue
+                trimmed.append((a, b, src))
+                inner.append(not first)
+                first = False
+        kept = trimmed
+        silence_report = {
+            "min_silence": silence_settings[0],
+            "keep": silence_settings[1],
+            "cuts": sum(1 for lo, hi in ranges if any(lo < e and hi > s for s, e, _ in untrimmed)),
+            "cut_seconds": r3(cut_silence),
+        }
     if not kept:
         raise EmptyPlanError(
             "nothing is left to keep: every span was outside the asset, cut away as dead time or too short "
@@ -322,7 +402,7 @@ def build_condensed_plan(
     for k, (s, e, src) in enumerate(kept):
         s, e = r3(s), r3(e)
         length = r3(e - s)
-        style, wanted = ("cut", 0.0) if k == 0 else overrides.get(k, default_join)
+        style, wanted = ("cut", 0.0) if k == 0 else overrides.get(k, ("cut", 0.0) if inner[k] else default_join)
         overlap = 0.0
         if style == "crossfade":
             before = report_spans[-1]
@@ -355,6 +435,9 @@ def build_condensed_plan(
         cursor = start + length
         kept_seconds += length
     total = r3(cursor)
+    if silence_report is not None:
+        silence_report["output_before"] = r3(total + cut_silence)
+        silence_report["output_after"] = total
 
     difference = r3(total - target_seconds)
     if abs(difference) <= tolerance + _EPS:
@@ -413,11 +496,13 @@ def build_condensed_plan(
             "kept": r3(kept_seconds),
             "cut": r3(max(0.0, duration - kept_seconds)),
             "cut_dead": r3(cut_dead),
+            "cut_silence": r3(cut_silence),
             "sped_up": 0.0,  # the plan does not speed spans up (clip speed, SPL-121, is a clip property)
             "output": total,
         },
         "spans": report_spans,
         "dropped": dropped,
+        "silences": silence_report,
         "dead_stretches": {
             "mode": dead_mode,
             "source": dead_source,

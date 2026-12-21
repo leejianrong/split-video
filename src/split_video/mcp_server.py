@@ -1651,6 +1651,7 @@ def create_server(
         transition_duration: float = 0.5,
         joins: list[dict[str, Any]] | None = None,
         video: str | None = None,
+        silences: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Build a condensed edit plan for the library asset `asset` from the spans YOU chose to keep (`keep`:
         `[{start, end}]` seconds, e.g. suggest_highlights candidates) and report it against `target_seconds`. By
@@ -1674,7 +1675,12 @@ def create_server(
         (warning condensed.transition_shortened). Instead of `project`, `video` (a path, as for list_videos) makes the plan
         against that recording's OWN timeline, the one the editor shows: the dry run reports the result and `apply=true`
         replaces its clips in one undoable edit; `base_revision` is then the timeline's revision (show_timeline with
-        `video`; stale: revision_conflict), and `mode` and `replace_unconditionally` are ignored."""
+        `video`; stale: revision_conflict), and `mode` and `replace_unconditionally` are ignored. `silences`
+        (`{min_silence, keep}`, `{}` for the defaults 1.0 and 0.25, as cut_silences / apply_cleanup take) trims the
+        recording's stored silences out of the kept spans too, so `target`, `totals.output` and `spans` are the length
+        AFTER trimming (`totals.cut_silence` and `silences` say how much went): size `keep` to hit the target in one pass.
+        Applying gives the same clips as the plan followed by apply_cleanup with `silences`. It needs a stored silence
+        scan (media_report with prepare), else a tool error; `joins[].at` counts the trimmed spans."""
 
         def build() -> dict[str, Any]:
             return condensed_engine.build_condensed_plan(
@@ -1696,6 +1702,7 @@ def create_server(
                 transition=transition,
                 transition_duration=transition_duration,
                 joins=joins,
+                silences=silences,
                 target=None if video is None else project_module.video_ops_target(store, media, resolve(video)),
             )
 

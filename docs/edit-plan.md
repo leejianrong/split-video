@@ -261,12 +261,22 @@ How the spans become clips, in order:
 5. Nothing left is the error `plan.empty` (HTTP 422, CLI exit 1).
 6. Every join between two spans (a jump cut, including the two sides of a cut dead stretch) is a plain cut unless
    you choose otherwise: see "Transitions at the joins" below.
+7. Silences (optional): `silences` (`{"min_silence": 1.0, "keep": 0.25}`, `{}` for those defaults; CLI
+   `--trim-silences [--min-silence S] [--silence-keep S]`) also trims the recording's stored silences out of the kept
+   pieces, with the rules of `cut_silences`. `target`, `totals.output` and `spans` are then the length after trimming, so
+   a plan can be sized to hit the target without a second pass; the report's `silences` says how much went
+   (`{min_silence, keep, cuts, cut_seconds, output_before, output_after}`, otherwise `null`) and `totals.cut_silence`
+   adds it up. Applying gives the same clips as a plan without `silences` followed by `apply_cleanup` /
+   `cut_silences`; a span the trim splits joins as plain cuts, and `joins[].at` counts the trimmed spans. It needs a
+   stored silence scan (`report --prepare`), otherwise it is a 422 / exit 1 / tool error.
 
 ```json
 {
   "version": 1, "asset": "a_...", "project": "reel", "dry_run": true, "order": "source",
   "target": {"seconds": 900, "tolerance": 45, "status": "over_target", "difference": 63.5},
-  "totals": {"asset": 3600, "kept": 963.5, "cut": 2636.5, "cut_dead": 40, "sped_up": 0, "output": 963.5},
+  "totals": {"asset": 3600, "kept": 963.5, "cut": 2636.5, "cut_dead": 40, "cut_silence": 0, "sped_up": 0,
+             "output": 963.5},
+  "silences": null,
   "spans": [{"index": 0, "source_start": 120, "source_end": 300, "duration": 180,
              "output_start": 0, "output_end": 180, "from": [2, 0],
              "transition": "cut", "transition_duration": 0}],
