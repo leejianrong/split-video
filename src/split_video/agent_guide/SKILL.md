@@ -225,7 +225,9 @@ title and description:
 **8. Shorts.** `find_clips()` returns clips that start and end on sentence boundaries, with a `hook`, an `ending` and an
 `excerpt`; read them, keep the ones you approve and pass them as returned (they carry `start`, `end` and `title`) to the
 batch export. It returns at once with a `batch_id`; poll `render_queue_status()` as above. The files are in
-`<video name>_shorts/`, named after the titles:
+`<video name>_shorts/`, named after the titles. Where `analyze_audio`, the loudness curve (`media_report` with `prepare`)
+and sections exist, clips with laughter, applause, loud or fast delivery or a fresh topic rank higher and `reason` says
+so; `notes` names any analysis that was missing:
 
 ```call find_clips
 {"asset": "a_0123456789abcdef", "count": 6, "min_seconds": 20, "max_seconds": 45}
