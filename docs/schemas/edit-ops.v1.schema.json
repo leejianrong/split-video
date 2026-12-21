@@ -581,7 +581,7 @@
       "description": "Delete a chapter (`chapters.remove_chapter`).",
       "properties": {
         "chapter": {
-          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch).",
+          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch). `id` is accepted as an alias, like add_chapter takes it.",
           "type": "string"
         },
         "op": {
@@ -625,7 +625,7 @@
       "description": "Delete a marker (`markers.remove_marker`).",
       "properties": {
         "marker": {
-          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch).",
+          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch). `id` is accepted as an alias, like add_marker takes it.",
           "type": "string"
         },
         "op": {
@@ -650,7 +650,7 @@
           "type": "string"
         },
         "redaction": {
-          "description": "Id of the redaction (from show_timeline, or the `id` of an earlier op in this batch).",
+          "description": "Id of the redaction (from show_timeline, or the `id` of an earlier op in this batch). `id` is accepted as an alias, like add_redaction takes it.",
           "type": "string"
         }
       },
@@ -740,7 +740,7 @@
           "type": "number"
         },
         "chapter": {
-          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch).",
+          "description": "Id of the chapter (from show_timeline, or the `id` of an earlier op in this batch). `id` is accepted as an alias, like add_chapter takes it.",
           "type": "string"
         },
         "op": {
@@ -1122,7 +1122,7 @@
           "type": "number"
         },
         "marker": {
-          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch).",
+          "description": "Id of the marker (from show_timeline, or the `id` of an earlier op in this batch). `id` is accepted as an alias, like add_marker takes it.",
           "type": "string"
         },
         "name": {

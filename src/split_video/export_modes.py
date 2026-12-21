@@ -455,7 +455,9 @@ def _camera_regions(
         raise ExportError("camera is a region {x, y, w, h} or a hint {corner, width} (either key may be left out)")
     if set(camera) & set(_CAMERA_REGION):
         if set(_CAMERA_REGION) - set(camera):
-            raise ExportError("camera region needs x, y, w and h (fractions of the frame)")
+            raise ExportError(
+                'camera region needs x, y, w and h, fractions of the frame (0 to 1), not pixels, e.g. {"x": 0.7, "y": 0.6, "w": 0.3, "h": 0.4}'
+            )
         try:
             box = timeline_ops.check_crop(*(camera[k] for k in _CAMERA_REGION))
         except timeline_ops.RuleViolation as exc:

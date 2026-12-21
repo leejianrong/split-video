@@ -10,7 +10,6 @@ summary goes to stderr. `plan-schema` prints the plan's JSON Schema.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +29,7 @@ console = Console()
 
 def _read(plan: str) -> Any:
     try:
-        text = sys.stdin.read() if plan == "-" else Path(plan).read_text()
+        text = cli_errors.json_input_text(plan)
     except OSError as exc:
         raise typer.BadParameter(f"can't read {plan}: {exc.strerror or exc}") from None
     try:
@@ -40,7 +39,7 @@ def _read(plan: str) -> Any:
 
 
 def apply_plan_cmd(
-    plan: str = typer.Argument(..., help="The plan: a JSON file, or - for stdin."),
+    plan: str = typer.Argument(..., help="The plan: inline JSON, a JSON file, or - for stdin."),
     root: Path = typer.Option(
         Path("."), "--root", exists=True, file_okay=False, help="Directory holding the videos and project files."
     ),

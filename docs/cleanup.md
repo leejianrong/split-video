@@ -67,6 +67,7 @@ Drop the candidates you want to keep, then send the rest:
 ```
 split-video cleanup-candidates a_0123... --json > found.json     # edit found.json, delete what stays
 split-video apply-cleanup talk --selection found.json --silences --min-silence 1.0 --keep 0.25 --dry-run --json
+split-video apply-cleanup talk --selection '[{"first_word": 1, "last_word": 2}]' --dry-run   # inline JSON works too
 split-video apply-cleanup talk --selection found.json --silences --base-revision 7
 ```
 

@@ -127,14 +127,16 @@ clip ranges of the [plan](edit-plan.md#clip).
 | `set_canvas` | `ratio` (`16:9`, `9:16` or `1:1`) | The project's output ratio, saved in the project file. Clips are kept. A render, preview frame or preview range that names no preset or size uses the canvas's preset (`youtube-1080p`, `vertical-1080`, `square-1080`); a project that never chose one keeps the first clip's size. The timeline view (`canvas`: `ratio`, `preset`, `needs_reframe`) lists the main-track clips whose picture, after their crop, is not the canvas's shape: they get letterboxed or cropped by the export's `fit`. |
 | `set_loudness` | `target` (required: LUFS from -40 to -5, or `null`) | Normalise the export's sound to that integrated loudness, saved in the project file; `null` removes it. A target out of range is `ops.field.range`. See [Loudness and ducking](compose.md#loudness-and-ducking). |
 | `add_chapter` | `id`, `title` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows one recording) | A chapter of the finished video. It is stored as a moment of the recording, so it follows its content when clips are cut, trimmed or moved. |
-| `set_chapter` | `chapter`, any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
-| `remove_chapter` | `chapter` | Delete a chapter. |
+| `set_chapter` | `chapter` (or `id`, the alias `add_chapter`'s field suggests; both only if equal), any of `title`, `at`, `source_at` (+ `asset`) | Retitle a chapter or move it. |
+| `remove_chapter` | `chapter` (or `id`) | Delete a chapter. |
 | `add_marker` | `id`, `name` (required, at most 100 characters), then **one of** `at` (seconds in the finished video, inside a main-track clip) or `source_at` (a second of the recording, with `asset` unless the main track shows only one) | Add a named marker (a flag for "fix this", "good take"). Markers are not exported. |
-| `set_marker` | `marker`, any of `name`, `at`, `source_at` (+ `asset`) | Rename a marker or move it. |
-| `remove_marker` | `marker` | Delete a marker. |
+| `set_marker` | `marker` (or `id`), any of `name`, `at`, `source_at` (+ `asset`) | Rename a marker or move it. |
+| `remove_marker` | `marker` (or `id`) | Delete a marker. |
 | `add_redaction` | `id`, `asset`, `start`, `end` (seconds into the recording), `kind` (`blur`, `box`, `mute`, `bleep`), `region` (`{x, y, w, h}`, required for `blur` and `box`, not allowed for `mute` and `bleep`) | Hide a span of a recording in every render and preview. See [redactions](redactions.md). |
-| `remove_redaction` | `redaction` | Delete a redaction. |
+| `remove_redaction` | `redaction` (or `id`) | Delete a redaction. |
 | `stack_layout` | `clip` (a main-track media clip), `bottom` (a crop `{x,y,w,h}`), optional `top` (crop, default the whole frame), `top_share` (0.2..0.8), `track` (an existing video track for the bottom region), `id` (of the new bottom clip) | A stacked 9:16 short from one clip: sets the canvas to 9:16, crops and places `clip` as the upper region and adds the same span as a muted clip on an overlay track, cropped to `bottom` and placed below. Each region is trimmed around its centre to its box's shape. Results: `ids.clip`, `ids.bottom_clip`, `ids.track`. See compose.md, "Webcam in a screen recording". Errors: `ops.stack.not_main_clip` (the clip is not a media clip on the main track), `ops.stack.invalid` (`top_share` out of range), `plan.clip.crop_invalid`. |
+
+Regions (`crop`, a redaction `region`, a `camera`) are fractions of the frame from 0 to 1, never pixels; the error hint says so and gives an example. An op that changes a chapter, marker or redaction names it with `chapter` / `marker` / `redaction`, or with `id` as the `add_` ops do (both only if equal; different values are `ops.field.conflict`).
 | `set_track_flags` | `track`, `locked`, `hidden`, `muted` (at least one) | The timeline's lane toggles. A **locked** track refuses every edit of its clips (`ops.track.locked`) until unlocked; a **hidden** video track is left out of the preview and the export (not the main track, not audio tracks); a **muted** track is silent. Only the flags you give change. The flags are saved with the track and are not part of an edit plan. |
 
 `render` and project creation are not edits and are not ops.
@@ -308,6 +310,7 @@ describes them); field-level problems use the `ops.field.*` family.
 | `ops.schema_version.unsupported` | Newer than the server supports, or older than the oldest migration. Nothing else is judged. |
 | `ops.schema_version.migration_failed` | A migration raised. |
 | `ops.field.unknown` | Unknown field; the hint lists the allowed ones. |
+| `ops.field.conflict` | `id` and `chapter` / `marker` / `redaction` both given in a `set_`/`remove_` op with different values (see the alias note under the op table). |
 | `ops.field.required` | A required field is missing. |
 | `ops.field.type` | Wrong JSON type (also `NaN` / infinity; a boolean is not a number). |
 | `ops.field.value` | A field that must have one fixed value does not. |

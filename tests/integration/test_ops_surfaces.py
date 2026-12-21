@@ -302,3 +302,13 @@ async def test_set_canvas_shows_the_same_canvas_on_every_surface(media_dir, tmp_
         bad.exit_code == 1 and json.loads(bad.stdout)["code"] == "timeline.invalid" and "16:9, 9:16, 1:1" in bad.stdout
     )
     assert LocalProjectStore(root).load_timeline(NAME).canvas == "9:16"
+
+
+def test_cli_takes_inline_json_like_a_file_or_stdin(media_dir, tmp_path):  # noqa: F811
+    root, ids = seeded(media_dir, tmp_path, "inline")
+    doc = ops_for(ids, root)
+    out = runner.invoke(app, ["apply-ops", json.dumps(doc), "--root", str(root), "--dry-run", "--json"])
+    assert out.exit_code == 0, out.output
+    assert json.loads(out.stdout)["applied"] == 6
+    bad = runner.invoke(app, ["apply-ops", "{not json", "--root", str(root)])
+    assert bad.exit_code != 0

@@ -14,7 +14,7 @@ central contract between an agent and the editor, so it is versioned, strict and
 | Surface | Call |
 | --- | --- |
 | HTTP | `PUT /api/v1/compose/projects/{name}/plan[?dry_run=true]`, body = the plan, optional `If-Match: "<revision>"`. `GET /api/v1/schemas/edit-plan` serves the schema. |
-| CLI | `split-video apply-plan <plan.json or -> [--root DIR] [--base-revision N] [--dry-run] [--json]` (`-` reads stdin). `split-video plan-schema` prints the schema. |
+| CLI | `split-video apply-plan <plan.json or -> [--root DIR] [--base-revision N] [--dry-run] [--json]` (`-` reads stdin; inline JSON starting with `[` or `{` works too, as for every CLI option that takes JSON: `--selection`, `--keep-file`, `--dead-file`, `--clips`, `apply-ops`, `compose render-many`). `split-video plan-schema` prints the schema. |
 | MCP | `apply_plan(plan, dry_run, base_revision)`, `get_edit_plan_schema()` |
 | Python | `edit_plan.validate_plan(media, plan, store=None) -> PlanReport`, `edit_plan.build_timeline(media, plan) -> Project`, `edit_plan.apply_plan(media, store, plan, dry_run=False, base_revision=None) -> dict`, `edit_plan.migrate_plan(doc)`, `edit_plan.highlights_to_plan(result, project=...)` |
 
