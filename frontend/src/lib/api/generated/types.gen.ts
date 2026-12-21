@@ -1597,7 +1597,10 @@ export type ExportOut = {
  * (`RenderRequest`); `output` applies to mode timeline.
  */
 export type ExportRequest = {
-    camera?: ExportCamera | null;
+    /**
+     * Camera
+     */
+    camera?: ExportCamera | 'none' | null;
     /**
      * Caption Font Size
      */

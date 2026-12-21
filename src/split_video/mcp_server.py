@@ -2268,7 +2268,7 @@ def create_server(
         project: str | None = None,
         timelines: list[str] | None = None,
         clips: list[dict[str, Any]] | None = None,
-        camera: dict[str, Any] | None = None,
+        camera: dict[str, Any] | str | None = None,
         only: list[int] | None = None,
         output: str | None = None,
         output_dir: str | None = None,
@@ -2300,7 +2300,7 @@ def create_server(
         first words of `text` / `excerpt`, else clip-N), safe for a filename and unique within the call. For a screen recording
         with a camera tile, mode `clips` stacks the screen above the camera (the stack_layout layout, fit letterbox): the tile
         is found like find_overlay_region does, or give `camera` as its region {x, y, w, h} (fractions of the frame) or a
-        hint {corner, width} (its width as a share of the frame). With no camera the shorts are a centre crop and the result
+        hint {corner, width} (its width as a share of the frame), or the text "none" to skip the detection and centre crop without a warning. With no camera the shorts are a centre crop and the result
         has `warnings` [{code: export.camera_not_found, message, fix}]: a centre crop of a screen recording can be unreadable,
         so look at a frame and pass `camera`. The result also has `layout` (stacked | crop) and `camera`. Render options are those of
         render_timeline; `output` names the timeline file, `output_dir` a folder in the root. Returns the same
