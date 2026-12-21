@@ -18,7 +18,8 @@ uv run python scripts/export_edit_plan_schema.py --check
 uv run python scripts/export_edit_ops_schema.py --check
 uv run python scripts/export_error_catalogue.py --check
 
-# Cheap frontend gate (a few seconds), only for contributors who installed the frontend dependencies.
+# Cheap frontend gate (a few seconds), including the generated API client drift check (`npm run api:generate`, then
+# `git diff` of src/lib/api/generated). Skipped with a message when the frontend dependencies are not installed.
 if [ -d frontend/node_modules ]; then
     echo "pre-push: running frontend lint and check..."
     (cd frontend && npm run lint && npm run check)
@@ -33,6 +34,8 @@ if [ -d frontend/node_modules ]; then
             exit 1
         fi
     )
+else
+    echo "pre-push: SKIPPED frontend lint/check and the generated API client drift check (frontend/node_modules is missing; run 'npm ci' in frontend/ to enable them). CI still runs the drift check." >&2
 fi
 
 echo "pre-push: running unit tests..."
