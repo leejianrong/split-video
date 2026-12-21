@@ -26,8 +26,12 @@ project's canvas when no size or preset is given; preset `original` renders at t
 
 `clips` (a recording and a list of `{start, end, title?}`; the `clips` of `find_clips` work as returned): each span of
 `video` as a vertical short in `<video>_shorts/` (or `output_dir`), with the highlights' defaults (preset
-`vertical-1080`, fit `crop`, `shorts` captions when there is a transcript). No timeline is stored: each short is a
-one-clip timeline made for the render. A file is named after its content: the clip's `title`, else the first words
+`vertical-1080`, `shorts` captions when there is a transcript). No timeline is stored: each short is a timeline made
+for the render. When the recording has a camera tile (`camera`: a region `{x,y,w,h}` or a hint `{corner, width}`; else
+`reframe.find_overlay_region` looks for one, SPL-189) each short is the stacked layout (`reframe.stack_layout`: the
+screen above, the camera below, fit `letterbox`); without a camera it is a centre crop (fit `crop`) and the result
+carries the warning `export.camera_not_found`, because a centre crop of a screen recording can be unreadable. The
+result of every mode has `layout` (`stacked`, `crop` or null), `camera` (the region used, or null) and `warnings`. A file is named after its content: the clip's `title`, else the first words
 of its `text` / `excerpt`, else `clip-N`, made safe for a filename (lower case, ASCII letters, digits and hyphens, at
 most `MAX_NAME_CHARS` characters); two clips that would get the same name get `-2`, `-3`, so one call never overwrites
 itself. One call queues all clips (at most `MAX_BATCH`); each is a render job with its own progress.
@@ -51,13 +55,14 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from split_video import captions, project, timeline_service, transcribe
+from split_video import assets, captions, project, reframe, timeline_ops, timeline_service, transcribe
 from split_video.errors import ProjectError
-from split_video.ffmpeg import extract_segment
+from split_video.ffmpeg import ExtractError, FfmpegNotFoundError, extract_segment
+from split_video.frames import FrameError
 from split_video.identity import LOCAL_PRINCIPAL, Principal
 from split_video.job_work import RENDER_STEPS, render_work
 from split_video.jobs import RENDER, JobCancelledError, JobContext, JobQueue
-from split_video.media_store import MediaStore
+from split_video.media_store import MediaError, MediaStore
 from split_video.naming import build_manifest, manifest_text
 from split_video.presets import resolve_export
 from split_video.render_queue import MAX_BATCH, _info_of, batch_status
@@ -72,6 +77,7 @@ NAME_WORDS = 6
 ORIGINAL = "original"  # preset value: no canvas, the recording's own shape (segments stay a stream copy)
 SHORT_PRESET = "vertical-1080"
 SHORT_FIT = "crop"
+STACKED_FIT = "letterbox"  # the stacked layout sizes each part itself; a cover fit would stretch it over the canvas
 SHORT_CAPTIONS = "shorts"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpg", ".mpeg", ".ts")
 
@@ -429,6 +435,71 @@ def _number(spec: dict[str, Any], key: str, number: int) -> float:
     return float(value)
 
 
+_CAMERA_REGION = ("x", "y", "w", "h")
+_CAMERA_HINT = ("corner", "width")
+
+
+def _camera_regions(
+    media: MediaStore, asset_id: str, camera: dict[str, Any] | None
+) -> tuple[dict[str, float] | None, dict[str, float] | None, list[dict[str, Any]]]:
+    """`(screen, camera_box, warnings)` for the stacked layout: the camera box from the explicit `camera` region, else
+    from `find_overlay_region` (with `camera` as its hint `{corner, width}`). `(None, None, [warning])` when there is none."""
+    camera = camera or {}
+    unknown = set(camera) - set(_CAMERA_REGION) - set(_CAMERA_HINT)
+    if unknown or (set(camera) & set(_CAMERA_REGION) and set(camera) & set(_CAMERA_HINT)):
+        raise ExportError("camera is a region {x, y, w, h} or a hint {corner, width} (either key may be left out)")
+    if set(camera) & set(_CAMERA_REGION):
+        if set(_CAMERA_REGION) - set(camera):
+            raise ExportError("camera region needs x, y, w and h (fractions of the frame)")
+        try:
+            box = timeline_ops.check_crop(*(camera[k] for k in _CAMERA_REGION))
+        except timeline_ops.RuleViolation as exc:
+            raise ExportError(f"camera: {exc}") from None
+        return reframe.screen_region_for(box), box, []
+    reframe.check_hint(camera.get("corner"), camera.get("width"))
+    try:
+        found = reframe.find_overlay_region(
+            media, asset_id, hint_corner=camera.get("corner"), hint_width=camera.get("width")
+        )
+    except (TimelineError, MediaError, ExtractError, FfmpegNotFoundError, FrameError) as exc:
+        reason = f"looking for it failed: {exc}"
+    else:
+        if found["found"]:
+            return found["screen_region"], found["overlay"], []
+        reason = "none was found in the recording"
+    return None, None, [
+        {
+            "code": "export.camera_not_found",
+            "message": f"No camera tile ({reason}), so the shorts are a centre crop of the recording: on a screen "
+            "recording that can cut the screen off and be unreadable.",
+            "fix": "Look at a frame (get_frame), then pass camera as the tile's region {x, y, w, h} or a hint "
+            "{corner, width}; find_overlay_region shows what is detected.",
+        }
+    ]  # fmt: skip
+
+
+def _stacked_short(one: Clip, layout: dict[str, Any], redactions: tuple[Redaction, ...]) -> Project:
+    """The short as a 9:16 timeline: the screen on the main track, the camera (muted) on a track above it."""
+
+    def part(clip: Clip, spec: dict[str, Any], **extra: Any) -> Clip:
+        crop = spec["crop"]
+        return replace(
+            clip, crop_x=crop["x"], crop_y=crop["y"], crop_w=crop["w"], crop_h=crop["h"],
+            x=spec["x"], y=spec["y"], scale=spec["scale"], **extra,
+        )  # fmt: skip
+
+    return Project(
+        tracks=(
+            Track(id="main", kind="video", clips=(part(one, layout["top"]),), magnetic=True),
+            Track(
+                id="camera", kind="video", clips=(part(one, layout["bottom"], id="camera", muted=True),), magnetic=False
+            ),
+        ),
+        canvas=layout["canvas"]["ratio"],
+        redactions=redactions,
+    )
+
+
 def _clip_items(
     store: ProjectStore,
     media: MediaStore,
@@ -437,7 +508,8 @@ def _clip_items(
     output_dir: str | None,
     overwrite: bool,
     options: RenderOptions,
-) -> list[_Item]:
+    camera: dict[str, Any] | None = None,
+) -> tuple[list[_Item], dict[str, Any]]:
     if not isinstance(specs, list | tuple) or not specs or not all(isinstance(c, dict) for c in specs):
         raise ExportError(
             "mode clips needs clips: a list of {start, end, title?} spans of the video "
@@ -451,10 +523,17 @@ def _clip_items(
     if template is None:
         raise ExportError(f"{media.name(video)} has no media clip to cut shorts from")
     limit = timeline_service.source_duration(media, template.source)
+    screen, cam_box, warnings = _camera_regions(media, template.asset, camera)
+    layout = None
+    if screen is not None and cam_box is not None:
+        found = assets.get_asset(media, template.asset)
+        if not found.width or not found.height:
+            raise ExportError(f"{media.name(video)} has no known picture size to lay out a camera on")
+        layout = reframe.stack_layout(found.width, found.height, screen, cam_box)
     shorts = replace(
         options,
         preset=options.preset if options.preset is not None else SHORT_PRESET,
-        fit=options.fit if options.fit is not None else SHORT_FIT,
+        fit=options.fit if options.fit is not None else (SHORT_FIT if layout is None else STACKED_FIT),
     )
     folder = _directory(media, output_dir, media.join(posixpath.dirname(video), f"{_stem(video)}_shorts"))
     if options.captions is None:
@@ -490,13 +569,19 @@ def _clip_items(
             crop_w=1.0,
             crop_h=1.0,
         )
+        short = (
+            _single_clip(one, redactions=timeline.redactions)
+            if layout is None
+            else _stacked_short(one, layout, timeline.redactions)
+        )
         items.append(
             _render_item(
-                filename, _single_clip(one, redactions=timeline.redactions), media, media.join(folder, filename), filename, shorts, caption_value,
+                filename, short, media, media.join(folder, filename), filename, shorts, caption_value,
                 overwrite, claimed, {video, template.source},
             )
         )  # fmt: skip
-    return items
+    report = {"layout": "crop" if layout is None else "stacked", "camera": cam_box, "warnings": warnings}
+    return items, report
 
 
 def submit_export(
@@ -509,6 +594,7 @@ def submit_export(
     project_name: str | None = None,
     timelines: list[str] | None = None,
     clips: list[dict[str, Any]] | None = None,
+    camera: dict[str, Any] | None = None,
     only: list[int] | None = None,
     output: str | None = None,
     output_dir: str | None = None,
@@ -521,11 +607,15 @@ def submit_export(
 ) -> dict[str, Any]:
     """Queue the export and return the batch's status (`render_queue.batch_status` plus `mode`), one job per file in
     output order. `video` is the recording's media id (already resolved); `project_name` a timeline's name;
-    `timelines` the accepted highlights' timeline names; `clips` (mode clips) the `{start, end, title?}` spans of `video`. A file that cannot be written (it exists, an unknown
+    `timelines` the accepted highlights' timeline names; `clips` (mode clips) the `{start, end, title?}` spans of `video`, `camera` (mode clips) the camera tile's region
+    `{x, y, w, h}` or hint `{corner, width}` (default: detect it). The status also has `layout`, `camera` and `warnings`. A file that cannot be written (it exists, an unknown
     timeline, bad caption tracks) is already `failed` with `{code, message, fix}`; the others carry on. Raises
     `ExportError` (code `export.invalid`) or the usual `TimelineError`/`ProjectError`/`PresetError`/`CaptionError`
     when the request itself is wrong, before anything is queued."""
     options = options or RenderOptions()
+    report: dict[str, Any] = {"layout": None, "camera": None, "warnings": []}
+    if camera is not None and mode != "clips":
+        raise ExportError("camera applies to mode clips only")
     if mode not in MODES:
         raise ExportError(f"unknown export mode {mode!r}; valid modes: {', '.join(MODES)}")
     original = options.preset == ORIGINAL and mode not in ("highlights", "clips")
@@ -550,7 +640,7 @@ def submit_export(
     elif mode == "clips":
         if video is None:
             raise ExportError("mode clips needs video (the recording the clips are cut from)")
-        items = _clip_items(store, media, video, clips, output_dir, overwrite, options)
+        items, report = _clip_items(store, media, video, clips, output_dir, overwrite, options, camera)
     else:
         items = _highlight_items(store, media, list(timelines or []), output_dir, overwrite, options)
     if len(items) > MAX_BATCH:
@@ -573,4 +663,4 @@ def submit_export(
         else:
             jobs.submit(RENDER, item.work, label=item.label, total=RENDER_STEPS, owner=owner, group=batch_id)
     status = batch_status(jobs, batch_id, LOCAL_PRINCIPAL if principal is None else principal)
-    return {**status, "mode": mode}
+    return {**status, "mode": mode, **report}

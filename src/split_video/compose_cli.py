@@ -1052,6 +1052,12 @@ def _print_summary(status: dict[str, Any], as_json: bool) -> None:
     if as_json:
         typer.echo(json.dumps(status, indent=2))
     else:
+        for warning in status.get("warnings") or []:
+            console.print(
+                f"[yellow]Warning[/yellow] {escape(warning['code'])}: {escape(warning['message'])}", highlight=False
+            )
+            if warning.get("fix"):
+                console.print(f"    [yellow]Fix:[/yellow] {escape(warning['fix'])}", highlight=False)
         counts = status["counts"]
         console.print(
             f"{counts['done']} done, {counts['failed']} failed, {counts['cancelled']} cancelled "
@@ -1073,6 +1079,19 @@ def _clips_file(path: str) -> list[dict[str, Any]]:
     if not isinstance(doc, list):
         raise TimelineError(f"{path} must hold a list of {{start, end, title}} clips (or an object with clips)")
     return doc
+
+
+def _camera_option(region: str | None, corner: str | None, width: float | None) -> dict[str, Any] | None:
+    if region is not None and (corner is not None or width is not None):
+        raise ValueError("--camera-region replaces --camera-corner and --camera-width: give one or the other")
+    if region is not None:
+        try:
+            x, y, w, h = (float(v) for v in region.split(","))
+        except ValueError:
+            raise ValueError("--camera-region must be four numbers x,y,w,h (fractions of the frame)") from None
+        return {"x": x, "y": y, "w": w, "h": h}
+    hint = {k: v for k, v in (("corner", corner), ("width", width)) if v is not None}
+    return hint or None
 
 
 def export_cmd(
@@ -1110,6 +1129,17 @@ def export_cmd(
         None, "--format", help="segments without render options: force a container/codec (re-encodes)."
     ),
     manifest: bool = typer.Option(False, "--manifest/--no-manifest", help="segments: also write manifest.json."),
+    camera_region: str | None = typer.Option(
+        None,
+        "--camera-region",
+        help="clips: the camera tile as x,y,w,h (fractions of the frame); default: detect it (stacked layout).",
+    ),
+    camera_corner: str | None = typer.Option(
+        None, "--camera-corner", help="clips: where the camera tile is (hint for the detection), e.g. bottom-right."
+    ),
+    camera_width: float | None = typer.Option(
+        None, "--camera-width", help="clips: the camera tile's width as a share of the frame (hint), e.g. 0.2."
+    ),
     size: str | None = typer.Option(None, "--size", help="Frame size WxH (renders)."),
     preset: str | None = typer.Option(
         None,
@@ -1138,6 +1168,7 @@ def export_cmd(
     try:
         width, height = parse_size(size)
         only_numbers = [int(n) for n in only.split(",") if n.strip()] if only else None
+        camera = _camera_option(camera_region, camera_corner, camera_width)
         limit = render_concurrency_from_env() if concurrency is None else check_render_concurrency(concurrency)
     except ValueError as exc:
         raise _fail(TimelineError(str(exc)), as_json)
@@ -1159,6 +1190,7 @@ def export_cmd(
             project_name=project,
             timelines=[t.strip() for t in timelines.split(",") if t.strip()] if timelines else None,
             clips=_clips_file(clips) if clips else None,
+            camera=camera,
             only=only_numbers,
             output=output,
             output_dir=output_dir,
@@ -1168,7 +1200,8 @@ def export_cmd(
             manifest=manifest,
             options=export_modes.RenderOptions(width=width, height=height, preset=preset, fit=fit, captions=captions),
         )
-        status = {**_wait_and_report(jobs, status, as_json), "mode": mode}
+        decided = {k: status[k] for k in ("layout", "camera", "warnings")}
+        status = {**_wait_and_report(jobs, status, as_json), "mode": mode, **decided}
     except (ProjectError, MediaOutsideRootError, *_EXPECTED_ERRORS) as exc:
         raise _fail(exc, as_json)
     finally:
