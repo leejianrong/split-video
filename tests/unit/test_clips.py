@@ -120,3 +120,58 @@ def test_a_limit_nothing_fits_says_so(planted):
     media, asset, _ = planted
     found = clips.find_clips(media, asset.id, min_seconds=1, max_seconds=2)
     assert found["clips"] == [] and found["notes"]
+
+
+# --- engagement signals (SPL-192) ---------------------------------------------------------------
+
+
+def _store_classes(media, asset, laugh: tuple[float, float]):
+    import math
+
+    from split_video.editor import classify
+    from split_video.editor.cache import ClassificationCache
+
+    buckets = list(classify.BUCKET_LABELS)
+    frames = []
+    for i in range(math.ceil(fc.DURATION * classify.SAMPLE_RATE / classify.HOP_SAMPLES)):
+        t = i * classify.HOP_SAMPLES / classify.SAMPLE_RATE
+        winner = "laughter" if laugh[0] <= t < laugh[1] else "speech"
+        frames.append({b: (0.9 if b == winner else 0.05) for b in buckets})
+    regions = classify.rethreshold(frames, dict(classify.DEFAULT_THRESHOLDS), fc.DURATION)
+    ClassificationCache(media, asset.path).store_result(frames, fc.DURATION, regions)
+
+
+def _store_loudness(media, asset, loud: tuple[int, int]):
+    db = [-12.0 if loud[0] <= k < loud[1] else -30.0 for k in range(int(fc.DURATION))]
+    media.save_cache(
+        asset.path, "waveform", {"buckets": [[-0.1, 0.1]] * 10, "loudness": {"window_seconds": 1.0, "db": db}}
+    )
+
+
+def test_missing_analyses_are_named_in_notes_and_never_fail(planted):
+    media, asset, _ = planted
+    found = clips.find_clips(media, asset.id)
+    assert found["clips"]
+    text = " ".join(found["notes"])
+    assert "no loudness curve" in text and "no audio classification" in text and "analyze" in text
+    assert found["signals"]["used"] == ["speech"]
+    assert not {"energy", "reaction"} & {k for c in found["clips"] for k in c["score_parts"]}
+
+
+def test_laughter_and_loud_delivery_raise_the_clip_and_the_reason_says_so(planted):
+    media, asset, _ = planted
+    before = clips.find_clips(media, asset.id, count=50)
+    target = before["clips"][len(before["clips"]) // 2]
+    mid = (target["start"] + target["end"]) / 2
+    _store_classes(media, asset, (mid - 6, mid + 6))
+    _store_loudness(media, asset, (int(target["start"]), int(target["end"])))
+    after = clips.find_clips(media, asset.id, count=50)
+    assert {"audio", "loudness"} <= set(after["signals"]["used"])
+    assert not any("no loudness" in n or "no audio classification" in n for n in after["notes"])
+    hit = next(c for c in after["clips"] if c["start"] <= mid - 6 and mid + 6 <= c["end"])
+    assert hit["score_parts"]["reaction"] > 0 and hit["score_parts"]["energy"] > 0
+    assert "laughter or applause" in hit["reason"] and "loud delivery" in hit["reason"]
+    other = next(c for c in after["clips"] if c["end"] < target["start"] - 40 or c["start"] > target["end"] + 40)
+    assert other["score_parts"]["reaction"] == 0
+    assert abs(sum(hit["score_parts"].values()) - hit["score"]) < 0.01
+    assert set(hit) == set(before["clips"][0])  # same shape: only score_parts and reason change

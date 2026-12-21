@@ -214,6 +214,11 @@ MCP: `find_clips(asset, count?, min_seconds?, max_seconds?, target_seconds?, sta
 - `score` (0 to 1) is a sorting aid made of the parts in `score_parts`: hook, ending, self-containedness, speech
   density, closeness to `target_seconds` and screen activity. It does not predict how a clip will perform. The hook
   and opener lists are English.
+- Engagement parts (only when the analysis is stored; `signals.used` lists them): `pace` (the speaker's words per second
+  against the recording's own, not counting not-speaker spans), `energy` (loudness against the recording's median
+  speech level), `reaction` (share of the clip classified as laughter or applause, singing counts half) and `topic`
+  (the clip opens within 20 s of a new section). A part that raised a clip a lot is named in its `reason` ("raised by
+  laughter or applause"). A missing analysis never fails the call: `notes` names it and the command that stores it.
 - Approve, then render in one call: pass the clips you keep to `compose export clips`
   ([export modes](render-queue.md#export-modes-segments-timeline-highlights-clips)).
 
