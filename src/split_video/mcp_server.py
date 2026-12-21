@@ -808,7 +808,12 @@ def create_server(
 
     @server.tool(annotations=_READ_ONLY)
     async def find_overlay_region(
-        asset: str, start: float | None = None, end: float | None = None, samples: int = reframe.SAMPLES
+        asset: str,
+        start: float | None = None,
+        end: float | None = None,
+        samples: int = reframe.SAMPLES,
+        hint_corner: str | None = None,
+        hint_width: float | None = None,
     ) -> dict[str, Any]:
         """Propose where a webcam (or other overlay) is baked into the screen recording `asset`: looks at `samples`
         frames (2..12) between `start` and `end` seconds (default: the middle 90 %) for a bordered box that stays put
@@ -816,9 +821,15 @@ def create_server(
         recording without it), both as crops `{x,y,w,h}` (fractions of the source frame) you can pass to
         set_clip_crop or the stack_layout edit op, plus `evidence` (a score per corner) and `times`. It only
         proposes: confirm with get_frame (source "original") before applying it. `found: false` is a normal answer;
-        then look at a frame and give the region yourself."""
+        then look at a frame and give the region yourself. A camera tile with a margin or no border is found by its
+        motion (`method: "activity"`); if nothing is found, look at a frame and retry with `hint_corner`
+        (top-left, top-right, bottom-left, bottom-right) and `hint_width` (the tile's width as a share of the frame,
+        0.05..0.6, e.g. 0.2), which limit the search to that corner and size."""
         try:
-            return await run(reframe.find_overlay_region, media, asset, start=start, end=end, samples=samples)
+            return await run(
+                reframe.find_overlay_region, media, asset, start=start, end=end, samples=samples,
+                hint_corner=hint_corner, hint_width=hint_width,
+            )  # fmt: skip
         except (reframe.RegionError, frames.FrameError) as exc:
             raise ToolError(str(exc)) from None
 
