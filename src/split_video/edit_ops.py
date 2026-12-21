@@ -1247,12 +1247,19 @@ def _op_move_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
     )
 
 
+def _warn_chapters_moved(run: _Run, op: _Op, before: Project, after: Project) -> None:
+    slid = chapters.moved(before, after)
+    if slid:
+        run.report.warn(op.path, "ops.chapters_moved", chapters.moved_note(slid), "")
+
+
 def _op_remove_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     track, _ = _clip(project, op)
     try:
         new = timeline_ops.remove_clip(project, op.raw["clip"], op.raw.get("ripple"))
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
+    _warn_chapters_moved(run, op, project, new)
     return (
         new,
         f"removed clip {op.raw['clip']}",
@@ -1272,6 +1279,7 @@ def _op_delete_range(run: _Run, project: Project, op: _Op) -> tuple[Project, str
         )
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
+    _warn_chapters_moved(run, op, project, new)
     track_id = track.id if track else timeline_ops.main_track_id(new)
     return new, f"deleted {float(raw['start']):g}s..{float(raw['end']):g}s of track {track_id}", {"track": track_id}
 
