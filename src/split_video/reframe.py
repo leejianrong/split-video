@@ -141,11 +141,23 @@ def _screen_region(box: dict[str, float], corner: str) -> dict[str, float]:
     return max((beside, above), key=lambda r: r["w"] * r["h"])
 
 
+def corner_of(box: dict[str, float]) -> str:
+    """The corner of the frame nearest the centre of `box`."""
+    right, below = box["x"] + box["w"] / 2 > 0.5, box["y"] + box["h"] / 2 > 0.5
+    return f"{'bottom' if below else 'top'}-{'right' if right else 'left'}"
+
+
+def screen_region_for(box: dict[str, float]) -> dict[str, float]:
+    """The larger rectangle of the frame clear of a camera `box` (a crop in fractions, flush with a corner or not)."""
+    corner = corner_of(box)
+    return _r6(_screen_region(_flush(box, corner), corner))
+
+
 def _r6(box: dict[str, float]) -> dict[str, float]:
     return {k: round(v, 6) + 0.0 for k, v in box.items()}
 
 
-def _check_hint(hint_corner: str | None, hint_width: float | None) -> None:
+def check_hint(hint_corner: str | None, hint_width: float | None) -> None:
     if hint_corner is not None and hint_corner not in CORNERS:
         raise RegionError(f"hint_corner must be one of {', '.join(CORNERS)}")
     if hint_width is not None and not HINT_WIDTH_RANGE[0] <= hint_width <= HINT_WIDTH_RANGE[1]:
@@ -217,7 +229,7 @@ def _flush(box: dict[str, float], corner: str) -> dict[str, float]:
 
 def detect(frames: np.ndarray, hint_corner: str | None = None, hint_width: float | None = None) -> dict[str, Any]:
     """The pure half of `find_overlay_region`: `frames` is (n, h, w) grey. Returns the answer without asset fields."""
-    _check_hint(hint_corner, hint_width)
+    check_hint(hint_corner, hint_width)
     n, h, w = frames.shape
     hinted = hint_corner is not None or hint_width is not None
     vert = (np.abs(np.diff(frames, axis=2)) > EDGE_STRENGTH).sum(axis=0) >= PERSISTENCE * n  # (h, w-1)
@@ -302,7 +314,7 @@ def find_overlay_region(
     asset = assets.get_asset(media, asset_id)
     if not asset.has_video:
         raise FrameAudioOnlyError(f"asset {asset.id} is audio-only: it has no picture to look at")
-    _check_hint(hint_corner, hint_width)
+    check_hint(hint_corner, hint_width)
     times = _times(asset.duration, start, end, samples)
     result = detect(_gray_frames(media, asset, times, cancel), hint_corner, hint_width)
     result = {"asset": asset.id, **result, "times": times}

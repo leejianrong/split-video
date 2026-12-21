@@ -2329,6 +2329,80 @@
         "title": "EvidenceOut",
         "type": "object"
       },
+      "ExportCamera": {
+        "additionalProperties": false,
+        "description": "The camera tile of a screen recording, for mode clips: its region (all of x, y, w, h: fractions of the frame) or a\nhint for the detection (`corner`, `width`: its width as a share of the frame). Empty means detect it.",
+        "properties": {
+          "corner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corner"
+          },
+          "h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "H"
+          },
+          "w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "title": "ExportCamera",
+        "type": "object"
+      },
       "ExportClip": {
         "description": "One short of `POST /compose/export` mode `clips`: a span of the video and what names its file (`title`, else\nthe first words of `text` or `excerpt`, else `clip-N`). Other keys, such as those `find_clips` returns, are ignored.",
         "properties": {
@@ -2381,9 +2455,111 @@
         "title": "ExportClip",
         "type": "object"
       },
+      "ExportOut": {
+        "description": "`POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera"
+          },
+          "concurrency": {
+            "title": "Concurrency",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RenderQueueCounts"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderQueueJobOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExportWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "concurrency",
+          "total",
+          "counts",
+          "finished",
+          "jobs"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "ExportRequest": {
         "description": "`POST /compose/export`: one export operation with a mode. The render options are those of a single render\n(`RenderRequest`); `output` applies to mode timeline.",
         "properties": {
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportCamera"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "caption_font_size": {
             "anyOf": [
               {
@@ -2634,6 +2810,35 @@
           "mode"
         ],
         "title": "ExportRequest",
+        "type": "object"
+      },
+      "ExportWarning": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ExportWarning",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -15115,7 +15320,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RenderQueueOut"
+                  "$ref": "#/components/schemas/ExportOut"
                 }
               }
             },

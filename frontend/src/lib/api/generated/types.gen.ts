@@ -1482,6 +1482,39 @@ export type EvidenceOut = {
 };
 
 /**
+ * ExportCamera
+ *
+ * The camera tile of a screen recording, for mode clips: its region (all of x, y, w, h: fractions of the frame) or a
+ * hint for the detection (`corner`, `width`: its width as a share of the frame). Empty means detect it.
+ */
+export type ExportCamera = {
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    /**
+     * H
+     */
+    h?: number | null;
+    /**
+     * W
+     */
+    w?: number | null;
+    /**
+     * Width
+     */
+    width?: number | null;
+    /**
+     * X
+     */
+    x?: number | null;
+    /**
+     * Y
+     */
+    y?: number | null;
+};
+
+/**
  * ExportClip
  *
  * One short of `POST /compose/export` mode `clips`: a span of the video and what names its file (`title`, else
@@ -1511,12 +1544,60 @@ export type ExportClip = {
 };
 
 /**
+ * ExportOut
+ *
+ * `POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).
+ */
+export type ExportOut = {
+    /**
+     * Batch Id
+     */
+    batch_id: string | null;
+    /**
+     * Camera
+     */
+    camera?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Concurrency
+     */
+    concurrency: number;
+    counts: RenderQueueCounts;
+    /**
+     * Finished
+     */
+    finished: boolean;
+    /**
+     * Jobs
+     */
+    jobs: Array<RenderQueueJobOut>;
+    /**
+     * Layout
+     */
+    layout?: string | null;
+    /**
+     * Mode
+     */
+    mode?: string | null;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Warnings
+     */
+    warnings?: Array<ExportWarning>;
+};
+
+/**
  * ExportRequest
  *
  * `POST /compose/export`: one export operation with a mode. The render options are those of a single render
  * (`RenderRequest`); `output` applies to mode timeline.
  */
 export type ExportRequest = {
+    camera?: ExportCamera | null;
     /**
      * Caption Font Size
      */
@@ -1606,6 +1687,24 @@ export type ExportRequest = {
      * Width
      */
     width?: number | null;
+};
+
+/**
+ * ExportWarning
+ */
+export type ExportWarning = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Fix
+     */
+    fix?: string | null;
+    /**
+     * Message
+     */
+    message: string;
 };
 
 /**
@@ -8576,7 +8675,7 @@ export type ExportModesRouteApiV1ComposeExportPostResponses = {
     /**
      * Successful Response
      */
-    200: RenderQueueOut;
+    200: ExportOut;
 };
 
 export type ExportModesRouteApiV1ComposeExportPostResponse = ExportModesRouteApiV1ComposeExportPostResponses[keyof ExportModesRouteApiV1ComposeExportPostResponses];
