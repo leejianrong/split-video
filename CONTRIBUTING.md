@@ -12,7 +12,9 @@ uv run pytest
 ```
 
 The full run takes about 10 minutes and needs `ffmpeg`; `uv run pytest tests/unit`
-is the quick layer. A few tests exercise real YAMNet inference and skip
+is the quick layer, and `make test-quick` (about 1 minute) is the faster
+edit-loop tier: unit tests minus the files marked `slow` in `tests/conftest.py`,
+plus a handful of API/CLI/MCP surface smoke tests. A few tests exercise real YAMNet inference and skip
 automatically if you haven't run `make fetch-model`. Set
 `SPLIT_VIDEO_LONG_TESTS=1` to also run the 3-hour classification check.
 
