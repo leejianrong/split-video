@@ -37,11 +37,18 @@ class RegionEvidence(BaseModel):
     analysis_size: list[int]
 
 
+class OverlayHint(BaseModel):
+    corner: str | None = None
+    width: float | None = None
+
+
 class OverlayRegionOut(BaseModel):
     asset: str
     found: bool
     corner: str | None = None
     confidence: float
+    method: str | None = None
+    hint: OverlayHint | None = None
     overlay: RegionBox | None = None
     screen_region: RegionBox | None = None
     evidence: RegionEvidence
@@ -59,12 +66,22 @@ def make_router(provider: StoreProvider) -> APIRouter:
         start: float | None = None,
         end: float | None = None,
         samples: int = reframe.SAMPLES,
+        hint_corner: str | None = None,
+        hint_width: float | None = None,
         ctx: RequestContext = ctx_dep,
     ) -> OverlayRegionOut:
         """Propose the box of a baked-in overlay (webcam) and the recording without it, as crops (fractions of
         the frame). `found: false` is a normal answer; confirm a proposal with the asset's frame first."""
         try:
-            found = reframe.find_overlay_region(ctx.media, asset_id, start=start, end=end, samples=samples)
+            found = reframe.find_overlay_region(
+                ctx.media,
+                asset_id,
+                start=start,
+                end=end,
+                samples=samples,
+                hint_corner=hint_corner,
+                hint_width=hint_width,
+            )
         except AssetNotFoundError as exc:
             raise api_error(404, exc) from None
         except (TimelineError, MediaError, frames.FrameError, ExtractError) as exc:

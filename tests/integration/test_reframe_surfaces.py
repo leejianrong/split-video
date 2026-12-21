@@ -94,6 +94,87 @@ def test_a_recording_without_an_overlay_is_found_false(tmp_path):
     assert "give the region yourself" in result["next"]
 
 
+def _tile_recording(root, margin_color):
+    """A 1280x720 screen recording with the camera as a noisy tile in the bottom-right, inside a margin and with no
+    border: the tile is x 1040-1256, y 580-700, the margin x 1024-1280, y 568-720 (SPL-191)."""
+    graph = (
+        "color=c=0x2a3a4a:size=1280x720:rate=10:duration=6,drawbox=x=40:y=40:w=500:h=60:color=white:t=fill,"
+        f"drawbox=x=1024:y=568:w=256:h=152:color={margin_color}:t=fill[bg];"
+        "color=c=gray:size=216x120:rate=10:duration=6,noise=alls=60:allf=t[cam];"
+        "[bg][cam]overlay=x=1040:y=580"
+    )
+    _ffmpeg("-f", "lavfi", "-i", graph, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(root / "tile.mp4"))
+    return root
+
+
+@pytest.fixture(scope="module")
+def tile_workspace(tmp_path_factory):  # a dark margin: its edge may be what is found
+    return _tile_recording(tmp_path_factory.mktemp("tile"), "0x101010")
+
+
+@pytest.fixture(scope="module")
+def flat_tile_workspace(tmp_path_factory):  # a margin in the screen colour: only the tile's motion shows
+    return _tile_recording(tmp_path_factory.mktemp("flat"), "0x2a3a4a")
+
+
+def _tile_asset(root):
+    media = LocalMediaStore(root.resolve())
+    return media, assets.register_path(media, "tile.mp4")
+
+
+def _check_tile(result):
+    assert result["found"] is True and result["corner"] == "bottom-right"
+    box = result["overlay"]  # the tile itself or its margin: between x 1024 and 1040, y 568 and 580, to the far edge
+    assert 1024 / 1280 - 0.03 <= box["x"] <= 1040 / 1280 + 0.03 and 568 / 720 - 0.03 <= box["y"] <= 580 / 720 + 0.03
+    assert box["x"] + box["w"] <= 1.0 + 1e-6 and box["x"] + box["w"] >= 1256 / 1280 - 0.03
+    assert result["screen_region"]["x"] == 0.0 and result["screen_region"]["w"] <= 1040 / 1280 + 0.03
+
+
+def test_a_camera_tile_with_a_margin_is_found_with_and_without_a_hint(tile_workspace):
+    media, asset = _tile_asset(tile_workspace)
+    _check_tile(reframe.find_overlay_region(media, asset.id))
+    hinted = reframe.find_overlay_region(media, asset.id, hint_corner="bottom-right", hint_width=0.17)
+    _check_tile(hinted)
+    assert hinted["hint"] == {"corner": "bottom-right", "width": 0.17}
+    wrong = reframe.find_overlay_region(media, asset.id, hint_corner="top-left")
+    assert wrong["found"] is False and "hint_corner" in wrong["next"]
+    with pytest.raises(reframe.RegionError):
+        reframe.find_overlay_region(media, asset.id, hint_corner="centre")
+
+
+def test_a_tile_with_no_edge_at_all_is_found_by_its_motion(flat_tile_workspace):
+    media, asset = _tile_asset(flat_tile_workspace)
+    got = reframe.find_overlay_region(media, asset.id)
+    _check_tile(got)
+    assert got["method"] == "activity"
+    assert reframe.find_overlay_region(media, asset.id, hint_corner="top-right")["found"] is False
+
+
+@pytest.mark.anyio
+async def test_hint_gives_the_same_json_on_api_cli_and_mcp(tile_workspace):
+    media, asset = _tile_asset(tile_workspace)
+    api = TestClient(create_app(tile_workspace, DEFAULTS))
+    params = {"hint_corner": "bottom-right", "hint_width": 0.17}
+    r = api.get(f"/api/v1/assets/{asset.id}/overlay-region", params=params)
+    assert r.status_code == 200
+    _check_tile(r.json())
+    cli = runner.invoke(
+        app,
+        ["overlay-region", asset.id, "--root", str(tile_workspace), "--json",
+         "--hint-corner", "bottom-right", "--hint-width", "0.17"],
+    )  # fmt: skip
+    assert cli.exit_code == 0, cli.output
+    assert json.loads(cli.output) == r.json()
+    async with Client(create_server(tile_workspace)) as client:
+        result = await client.call_tool("find_overlay_region", {"asset": asset.id, **params})
+        assert not result.is_error
+        assert result.structured_content == r.json()
+        bad = await client.call_tool("find_overlay_region", {"asset": asset.id, "hint_corner": "centre"})
+        assert bad.is_error
+    assert api.get(f"/api/v1/assets/{asset.id}/overlay-region", params={"hint_corner": "centre"}).status_code == 422
+    assert api.get(f"/api/v1/assets/{asset.id}/overlay-region", params={"hint_width": 0.9}).status_code == 422
+
+
 def test_bad_arguments_and_audio_only(workspace):
     media, asset = _asset(workspace)
     song = assets.register_path(media, "song.mp3")

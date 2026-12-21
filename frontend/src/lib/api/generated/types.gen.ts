@@ -2583,6 +2583,20 @@ export type OpsResultOut = {
 };
 
 /**
+ * OverlayHint
+ */
+export type OverlayHint = {
+    /**
+     * Corner
+     */
+    corner?: string | null;
+    /**
+     * Width
+     */
+    width?: number | null;
+};
+
+/**
  * OverlayRegionOut
  */
 export type OverlayRegionOut = {
@@ -2603,6 +2617,11 @@ export type OverlayRegionOut = {
      * Found
      */
     found: boolean;
+    hint?: OverlayHint | null;
+    /**
+     * Method
+     */
+    method?: string | null;
     /**
      * Next
      */
@@ -6834,6 +6853,14 @@ export type OverlayRegionApiV1AssetsAssetIdOverlayRegionGetData = {
          * Samples
          */
         samples?: number;
+        /**
+         * Hint Corner
+         */
+        hint_corner?: string | null;
+        /**
+         * Hint Width
+         */
+        hint_width?: number | null;
     };
     url: '/api/v1/assets/{asset_id}/overlay-region';
 };
