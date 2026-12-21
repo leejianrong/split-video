@@ -426,3 +426,91 @@ def test_clips_mode_needs_a_video_and_a_list_within_the_batch_limit(store, media
     many = [{"start": 0.0, "end": 1.0}] * 51
     with pytest.raises(export_modes.ExportError, match="at most 50"):
         export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=many)
+
+
+# --- mode clips with a camera tile: the stacked layout (SPL-189) ---------------------------------------------------
+
+CAMERA_BOX = {"x": 0.75, "y": 0.667, "w": 0.25, "h": 0.333}
+SCREEN = {"x": 0.0, "y": 0.0, "w": 0.75, "h": 1.0}
+
+
+def _spy_timelines(monkeypatch):
+    seen = []
+    real = export_modes.render_work
+
+    def spy(timeline, *args, **kwargs):
+        seen.append((timeline, args))
+        return real(timeline, *args, **kwargs)
+
+    monkeypatch.setattr(export_modes, "render_work", spy)
+    return seen
+
+
+def _found(box=CAMERA_BOX, screen=SCREEN, seen_hints=None):
+    def find(media, asset_id, **kwargs):
+        if seen_hints is not None:
+            seen_hints.append(kwargs)
+        if box is None:
+            return {"found": False, "overlay": None, "screen_region": None}
+        return {"found": True, "overlay": box, "screen_region": screen}
+
+    return find
+
+
+def test_a_found_camera_stacks_the_screen_above_it(store, media, jobs, fakes, monkeypatch):
+    hints = []
+    monkeypatch.setattr(export_modes.reframe, "find_overlay_region", _found(seen_hints=hints))
+    seen = _spy_timelines(monkeypatch)
+    clips = [{"start": 1.0, "end": 5.0, "title": "One"}]
+    batch = export_modes.submit_export(
+        jobs, store, media, "clips", video="gig.mp4", clips=clips, camera={"corner": "bottom-right", "width": 0.25}
+    )
+    assert (batch["layout"], batch["camera"], batch["warnings"]) == ("stacked", CAMERA_BOX, [])
+    assert hints == [{"hint_corner": "bottom-right", "hint_width": 0.25}]
+    timeline, (_, _, _, _, _, preset, fit, *_) = seen[0]
+    assert timeline.canvas == "9:16" and [t.id for t in timeline.tracks] == ["main", "camera"]
+    top, bottom = timeline.tracks[0].clips[0], timeline.tracks[1].clips[0]
+    assert top.cropped and bottom.cropped and bottom.muted and not top.muted and top.y < 0.5 < bottom.y
+    assert (bottom.in_point, bottom.out_point) == (1.0, 5.0) and fit == "letterbox" and preset == "vertical-1080"
+    assert _states(_wait(jobs, batch)) == ["done"]
+
+
+def test_an_explicit_camera_region_skips_the_detection(store, media, jobs, fakes, monkeypatch):
+    def boom(*args, **kwargs):
+        raise AssertionError("must not detect")
+
+    monkeypatch.setattr(export_modes.reframe, "find_overlay_region", boom)
+    seen = _spy_timelines(monkeypatch)
+    clips = [{"start": 1.0, "end": 5.0}]
+    batch = export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=clips, camera=CAMERA_BOX)
+    assert batch["layout"] == "stacked" and batch["camera"] == pytest.approx(CAMERA_BOX) and len(seen[0][0].tracks) == 2
+    _wait(jobs, batch)
+
+
+def test_no_camera_keeps_the_centre_crop_and_warns(store, media, jobs, fakes, monkeypatch):
+    monkeypatch.setattr(export_modes.reframe, "find_overlay_region", _found(box=None))
+    seen = _spy_timelines(monkeypatch)
+    batch = export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=[{"start": 1.0, "end": 5.0}])
+    assert (batch["layout"], batch["camera"]) == ("crop", None)
+    (warning,) = batch["warnings"]
+    assert warning["code"] == "export.camera_not_found" and "unreadable" in warning["message"] and warning["fix"]
+    assert len(seen[0][0].tracks) == 1 and seen[0][1][6] == "crop"
+    done = _wait(jobs, batch)
+    assert done["jobs"][0]["result"]["fit"] == "crop"
+    other = export_modes.submit_export(jobs, store, media, "timeline", project_name="clip1")
+    assert (other["layout"], other["camera"], other["warnings"]) == (None, None, [])
+    _wait(jobs, other)
+
+
+def test_bad_camera_arguments_are_export_errors(store, media, jobs, fakes):
+    clips = [{"start": 1.0, "end": 5.0}]
+    for bad in (
+        {"x": 0.5},
+        {"x": 0.9, "y": 0.9, "w": 0.5, "h": 0.5},
+        {"colour": "red"},
+        {**CAMERA_BOX, "corner": "top-left"},
+    ):
+        with pytest.raises(export_modes.ExportError, match="camera"):
+            export_modes.submit_export(jobs, store, media, "clips", video="gig.mp4", clips=clips, camera=bad)
+    with pytest.raises(export_modes.ExportError, match="camera"):
+        export_modes.submit_export(jobs, store, media, "timeline", project_name="clip1", camera=CAMERA_BOX)

@@ -405,6 +405,20 @@ class ExportClip(BaseModel):
     excerpt: str | None = None
 
 
+class ExportCamera(BaseModel):
+    """The camera tile of a screen recording, for mode clips: its region (all of x, y, w, h: fractions of the frame) or a
+    hint for the detection (`corner`, `width`: its width as a share of the frame). Empty means detect it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float | None = None
+    y: float | None = None
+    w: float | None = None
+    h: float | None = None
+    corner: str | None = None
+    width: float | None = None
+
+
 class ExportRequest(RenderRequest):
     """`POST /compose/export`: one export operation with a mode. The render options are those of a single render
     (`RenderRequest`); `output` applies to mode timeline."""
@@ -415,6 +429,7 @@ class ExportRequest(RenderRequest):
     timelines: list[str] | None = None  # highlights: the accepted highlights' timeline names
     # clips: spans of `video` to render as shorts; the `clips` of GET /assets/{id}/clips work as they are (extra keys ignored)
     clips: list[ExportClip] | None = None
+    camera: ExportCamera | None = None  # clips: the camera tile (stacked layout); default: detect it
     only: list[int] | None = None  # segments: segment numbers to write (overrides the include flags)
     output_dir: str | None = None  # a folder in the root; default <video>_split for segments, else beside the video
     precise: bool = False  # segments without render options: re-encode for frame-accurate cuts
@@ -430,6 +445,20 @@ class RenderQueueOut(BaseModel):
     counts: RenderQueueCounts
     finished: bool  # nothing is queued or running any more
     jobs: list[RenderQueueJobOut]  # in request order
+
+
+class ExportWarning(BaseModel):
+    code: str
+    message: str
+    fix: str | None = None
+
+
+class ExportOut(RenderQueueOut):
+    """`POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout)."""
+
+    layout: str | None = None  # clips: "stacked" (screen above camera) or "crop" (centre crop); null for other modes
+    camera: dict[str, float] | None = None  # clips: the camera region used
+    warnings: list[ExportWarning] = []
 
 
 class RenderStartOut(BaseModel):
@@ -861,8 +890,8 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         except render_queue.RenderQueueError as exc:
             raise queue_http(exc) from None
 
-    @router.post("/compose/export", response_model=RenderQueueOut)
-    def export_modes_route(request: ExportRequest, ctx: RequestContext = ctx_dep) -> RenderQueueOut:
+    @router.post("/compose/export", response_model=ExportOut)
+    def export_modes_route(request: ExportRequest, ctx: RequestContext = ctx_dep) -> ExportOut:
         """Export with one of three modes and return the render queue's batch (poll and cancel it with
         `/compose/render-queue/{batch_id}`): `segments` writes each included segment of `video` as its own file,
         `timeline` renders the whole timeline as one `<project>.mp4`, `highlights` renders each timeline in
@@ -888,7 +917,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                 caption_position=request.caption_position,
                 caption_tracks=request.caption_tracks,
             )
-            return RenderQueueOut(
+            return ExportOut(
                 **export_modes.submit_export(
                     jobs,
                     ctx.store,
@@ -898,6 +927,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                     project_name=request.project,
                     timelines=request.timelines,
                     clips=None if request.clips is None else [c.model_dump(exclude_none=True) for c in request.clips],
+                    camera=None if request.camera is None else request.camera.model_dump(exclude_none=True),
                     only=request.only,
                     output=request.output,
                     output_dir=request.output_dir,
