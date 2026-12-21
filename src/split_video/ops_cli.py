@@ -30,7 +30,7 @@ console = Console()
 
 
 def apply_ops_cmd(
-    ops: str = typer.Argument(..., help="The ops document: a JSON file, or - for stdin."),
+    ops: str = typer.Argument(..., help="The ops document: inline JSON, a JSON file, or - for stdin."),
     root: Path = typer.Option(
         Path("."), "--root", exists=True, file_okay=False, help="Directory holding the videos and project files."
     ),

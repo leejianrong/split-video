@@ -491,6 +491,10 @@ CROP_ERROR = (
     f"crop must have x and y between 0 and 1, w and h between {CROP_MIN:g} and 1, "
     "and x+w and y+h at most 1 (fractions of the source frame, origin top-left)"
 )
+CROP_HINT = (
+    "regions are fractions of the frame (0 to 1), not pixels: divide pixels by the frame width and height; "
+    'the bottom-right quarter is {"x": 0.5, "y": 0.5, "w": 0.5, "h": 0.5}; crop_for_aspect computes one'
+)
 
 
 def check_crop(x: object, y: object, w: object, h: object) -> dict[str, float]:

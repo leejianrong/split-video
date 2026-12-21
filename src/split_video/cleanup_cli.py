@@ -97,7 +97,7 @@ def apply_cleanup_cmd(
     selection: str = typer.Option(
         "",
         "--selection",
-        help="The candidates to remove: a JSON file (or - for stdin) holding the candidates list or the whole "
+        help="The candidates to remove: inline JSON, a JSON file or - for stdin holding the candidates list or the whole "
         "`cleanup-candidates --json` answer.",
     ),
     silences: bool = typer.Option(False, "--silences", help="Also cut the stored silences."),

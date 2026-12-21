@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -82,3 +84,13 @@ def seconds(text: str | None) -> float | None:
         return parse_time(text)
     except ValueError as exc:
         raise fail(exc, exit_code=2) from None
+
+
+def json_input_text(value: str) -> str:
+    """The text of a JSON option: `-` is stdin, a value that starts with `[` or `{` is the JSON itself (inline), and
+    anything else is a file. Raises `OSError` when the file can't be read; the caller reports bad JSON."""
+    if value == "-":
+        return sys.stdin.read()
+    if value.lstrip().startswith(("[", "{")):
+        return value
+    return Path(value).read_text()

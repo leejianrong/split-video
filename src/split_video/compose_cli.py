@@ -17,7 +17,6 @@ made before asset ids existed links its clips automatically; the first edit (or
 from __future__ import annotations
 
 import json
-import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -972,9 +971,9 @@ def preview_range_cmd(
 
 
 def render_queue_cmd(
-    spec: typer.FileText = typer.Argument(
+    spec: str = typer.Argument(
         ...,
-        help='JSON file (or - for stdin): a list of render requests, or {"renders": [...]}. Each request is '
+        help='JSON file, inline JSON or - for stdin: a list of render requests, or {"renders": [...]}. Each request is '
         "{project, output, overwrite, width, height, preset, fit, captions, caption_range, ...}, the options of "
         "`compose render` plus the project name.",
     ),
@@ -995,7 +994,9 @@ def render_queue_cmd(
     {batch_id, concurrency, total, counts, finished, jobs: [{index, job_id, output, state, progress, error, result}]}."""
     root = root.resolve()
     try:
-        renders = json.load(spec)
+        renders = json.loads(cli_errors.json_input_text(spec))
+    except OSError as exc:
+        raise _fail(TimelineError(f"can't read {spec}: {exc.strerror or exc}"), as_json)
     except json.JSONDecodeError as exc:
         raise _fail(TimelineError(f"the render list is not valid JSON: {exc}"), as_json)
     if isinstance(renders, dict):
@@ -1069,7 +1070,7 @@ def _print_summary(status: dict[str, Any], as_json: bool) -> None:
 
 def _clips_file(path: str) -> list[dict[str, Any]]:
     try:
-        doc = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
+        doc = json.loads(cli_errors.json_input_text(path))
     except OSError as exc:
         raise TimelineError(f"can't read {path}: {exc.strerror or exc}") from None
     except json.JSONDecodeError as exc:
@@ -1088,7 +1089,9 @@ def _camera_option(region: str | None, corner: str | None, width: float | None) 
         try:
             x, y, w, h = (float(v) for v in region.split(","))
         except ValueError:
-            raise ValueError("--camera-region must be four numbers x,y,w,h (fractions of the frame)") from None
+            raise ValueError(
+                "--camera-region must be four numbers x,y,w,h, fractions of the frame (0 to 1), not pixels, e.g. 0.7,0.6,0.3,0.4"
+            ) from None
         return {"x": x, "y": y, "w": w, "h": h}
     hint = {k: v for k, v in (("corner", corner), ("width", width)) if v is not None}
     return hint or None
@@ -1109,7 +1112,7 @@ def export_cmd(
     clips: str | None = typer.Option(
         None,
         "--clips",
-        help="clips: JSON file (or - for stdin) with the spans to render: a list of {start, end, title}, or an object "
+        help="clips: JSON (inline, a file, or - for stdin) with the spans to render: a list of {start, end, title}, or an object "
         "with `clips`, so `clips --json` output works as it is.",
     ),
     only: str | None = typer.Option(

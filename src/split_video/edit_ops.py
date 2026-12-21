@@ -93,12 +93,16 @@ def _id_field(kind: str) -> Field:
     )
 
 
+_ID_ALIAS_KINDS = ("chapter", "marker", "redaction")  # ops that change one of these accept `id` for the ref field
+
+
 def _ref(name: str, required: bool = True, extra: str = "") -> Field:
     kind = name if name in ("clip", "chapter", "marker", "redaction") else "track"
     return Field(
         name,
         "string",
-        f"Id of the {kind} (from show_timeline, or the `id` of an earlier op in this batch){extra}.",
+        f"Id of the {kind} (from show_timeline, or the `id` of an earlier op in this batch){extra}."
+        + (" `id` is accepted as an alias, like add_" + kind + " takes it." if kind in _ID_ALIAS_KINDS else ""),
         required=required,
     )
 
@@ -801,9 +805,29 @@ def _check_ops(ops: list[Any], report: OpsReport) -> list[_Op]:
                 )
             else:
                 op.spec = OPS[name]
+                _alias_id(op, report)
                 _check_fields(op, report, claimed)
         op.ok = len(report.errors) == before
     return parsed
+
+
+def _alias_id(op: _Op, report: OpsReport) -> None:
+    """`set_chapter` names the chapter in `chapter` but `add_chapter` creates it with `id`: both work in an op that
+    changes a chapter, marker or redaction (`id` is moved to the real field; the caller's op is not modified)."""
+    spec, raw = op.spec, op.raw
+    assert spec is not None
+    refs = [r for r in spec.refs if r in _ID_ALIAS_KINDS]
+    if spec.creates or len(refs) != 1 or "id" not in raw:
+        return
+    target = refs[0]
+    if target in raw and raw[target] != raw["id"]:
+        report.error(
+            op.path + "/id",
+            "ops.field.conflict",
+            f"`id` and `{target}` name different things ({raw['id']!r} and {raw[target]!r})",
+            f"give only `{target}`; `id` is an alias of it here",
+        )
+    op.raw = {**{k: v for k, v in raw.items() if k != "id"}, target: raw["id"]}
 
 
 def _check_fields(op: _Op, report: OpsReport, claimed: dict[tuple[str, str], str]) -> None:
@@ -897,7 +921,7 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
     "crop_invalid": (
         "plan.clip.crop_invalid",
         "crop",
-        "use x,y in 0..1, w,h from 0.02 to 1, x+w and y+h at most 1; crop_for_aspect computes one",
+        timeline_ops.CROP_HINT,
     ),
     "crop_not_applicable": (
         "plan.clip.field_not_applicable",
@@ -988,7 +1012,10 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
     "redaction_region": (
         "ops.redaction.region",
         "region",
-        "blur and box need a region {x, y, w, h} of the source frame; mute and bleep take none",
+        (
+            "blur and box need a region {x, y, w, h} of the source frame, as fractions (0 to 1), not pixels, e.g. "
+            '{"x": 0.7, "y": 0.6, "w": 0.3, "h": 0.4}; mute and bleep take none'
+        ),
     ),
     "redaction_kind": ("ops.redaction.kind", "kind", "one of blur, box, mute, bleep"),
     "redaction_not_found": ("ops.redaction.not_found", "redaction", "redaction ids come from show_timeline"),

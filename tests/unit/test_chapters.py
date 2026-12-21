@@ -272,3 +272,30 @@ def test_removing_source_ranges_slides_chapters_but_leaves_already_removed_ones(
     by_id = {c.id: c for c in new.chapters}
     assert by_id["x"].at == 12 and by_id["y"].at == 40
     assert [m["id"] for m in chapters.moved(t, new)] == ["x"]
+
+
+def test_id_is_an_alias_of_chapter_in_ops_that_change_one(world):
+    seed(world)
+    ops(world, {"op": "add_chapter", "id": "x", "title": "One", "at": 5})
+    op = {"op": "set_chapter", "id": "x", "title": "Renamed"}
+    ops(world, op)
+    assert op == {"op": "set_chapter", "id": "x", "title": "Renamed"}  # the caller's op is left as it was
+    assert chapter_view(world)["x"]["title"] == "Renamed"
+    ops(world, {"op": "set_chapter", "id": "x", "chapter": "x", "title": "Same"})
+    with pytest.raises(OpsInvalidError) as caught:
+        ops(world, {"op": "set_chapter", "id": "y", "chapter": "x", "title": "Clash"})
+    assert [e.code for e in caught.value.report.errors] == ["ops.field.conflict"]
+    ops(world, {"op": "remove_chapter", "id": "x"})
+    assert chapter_view(world) == {}
+    with pytest.raises(OpsInvalidError) as caught:
+        ops(world, {"op": "remove_chapter", "id": "gone"})
+    assert [e.code for e in caught.value.report.errors] == ["ops.chapter.not_found"]
+
+
+def test_a_pixel_crop_says_regions_are_fractions(world):
+    seed(world)
+    clip = world.store.load_timeline(NAME).tracks[0].clips[0].id
+    with pytest.raises(OpsInvalidError) as caught:
+        ops(world, {"op": "set_clip_properties", "clip": clip, "crop": {"x": 100, "y": 50, "w": 640, "h": 360}})
+    hint = caught.value.report.errors[0].hint
+    assert "fractions" in hint and "not pixels" in hint and '"x": 0.5' in hint

@@ -1099,7 +1099,7 @@ def _compile_clip(
             except timeline_ops.RuleViolation as exc:
                 report.error(
                     path + "/crop", "plan.clip.crop_invalid", str(exc),
-                    "use x,y in 0..1, w,h from 0.02 to 1, x+w and y+h at most 1; crop_for_aspect computes one",
+                    timeline_ops.CROP_HINT,
                 )  # fmt: skip
 
     transition = spec.get("transition", "cut")

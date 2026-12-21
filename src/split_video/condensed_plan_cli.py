@@ -10,7 +10,6 @@ Over or under the target is a warning (exit 0); nothing left to keep exits 1 wit
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +54,7 @@ def _pair(text: str) -> dict[str, float]:
 
 def _spans_file(path: str, keys: tuple[str, ...]) -> list[dict[str, Any]]:
     try:
-        doc = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
+        doc = json.loads(cli_errors.json_input_text(path))
     except OSError as exc:
         raise typer.BadParameter(f"can't read {path}: {exc.strerror or exc}") from None
     except json.JSONDecodeError as exc:
@@ -82,7 +81,9 @@ def condense_cmd(
     target: str = _Target,
     root: Path = _Root,
     keep: list[str] = typer.Option([], "--keep", help="A span to keep, START-END (seconds or 1:23:45). Repeatable."),
-    keep_file: str | None = typer.Option(None, "--keep-file", help="JSON spans to keep (a file, or - for stdin)."),
+    keep_file: str | None = typer.Option(
+        None, "--keep-file", help="JSON spans to keep (inline, a file, or - for stdin)."
+    ),
     target_length: str = typer.Option(..., "--target-length", help="The length to aim for (seconds or 15:00)."),
     project: str | None = typer.Option(None, "--project", help="Name of the timeline project to create."),
     video: str | None = typer.Option(
@@ -93,7 +94,9 @@ def condense_cmd(
     ),
     dead: str = typer.Option("cut", "--dead", help="Dead stretches inside the kept spans: cut (default) or keep."),
     dead_file: str | None = typer.Option(
-        None, "--dead-file", help="JSON dead stretches to use instead of looking them up (a file, or - for stdin)."
+        None,
+        "--dead-file",
+        help="JSON dead stretches to use instead of looking them up (inline, a file, or - for stdin).",
     ),
     dead_preset: str = typer.Option(
         dead_stretches.DEFAULT_PRESET, "--dead-preset", help="Preset for the lookup: default, stream, lecture."
