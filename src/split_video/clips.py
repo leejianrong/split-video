@@ -28,6 +28,16 @@ Method (deterministic: the same stored signals give the same answer)
    density (0.15)        words per second over 2.5 (capped at 1), times the share of the clip that is not silent
    length (0.10)         how close the duration is to `target_seconds` (default 40, clamped to the limit)
    screen (0.05)         mean screen activity over 0.3 (capped); left out, with the rest renormalised, without scene data
+   Engagement parts (SPL-192), each left out (the rest renormalised, and `notes` names the analysis to run) when the
+   analysis it reads is not stored, so a recording with only a transcript is scored as before:
+   pace (0.06)           words per second of the speaker (words in not-speaker spans are not counted) against the
+                         recording's own rate: 0.5 at the same pace, 1.0 at one and a half times it
+   energy (0.06)         mean loudness of the clip against the recording's median speech level: 0.5 at the median, 1.0
+                         at 6 dB above it
+   reaction (0.08)       share of the clip the audio classification files as laughter or applause/crowd (singing counts
+                         half), over 15 % of the clip for the full part
+   topic (0.05)          the clip opens within 20 s of a new section (`sections.py`): a fresh topic, 1.0 at the start,
+                         falling to 0 at 20 s
 5. Greedy selection: the best candidate first, then the next best that does not overlap a pick, until `count`.
 
 The result (version 1)
@@ -55,7 +65,7 @@ import re
 from bisect import bisect_right
 from typing import Any
 
-from split_video import captions
+from split_video import captions, sections
 from split_video.media_store import MediaStore
 from split_video.time_index import SIGNALS as INDEX_SIGNALS
 from split_video.time_index import TimeIndex
@@ -76,7 +86,32 @@ EXCERPT_CHARS = 240
 HOOK_CHARS = 160
 TITLE_CHARS = 70
 SHORT_HOOK_WORDS = 12
-WEIGHTS = {"hook": 0.30, "ending": 0.25, "self_contained": 0.15, "density": 0.15, "length": 0.10, "screen": 0.05}
+WEIGHTS = {
+    "hook": 0.30,
+    "ending": 0.25,
+    "self_contained": 0.15,
+    "density": 0.15,
+    "length": 0.10,
+    "screen": 0.05,
+    "pace": 0.06,
+    "energy": 0.06,
+    "reaction": 0.08,
+    "topic": 0.05,
+}
+OPTIONAL_PARTS = ("screen", "pace", "energy", "reaction", "topic")
+REACTION_BUCKETS = {"laughter": 1.0, "applause_crowd": 1.0, "singing": 0.5}
+REACTION_FULL_SHARE = 0.15
+ENERGY_FULL_DB = 6.0
+PACE_FULL_RATIO = 1.5
+TOPIC_WINDOW = 20.0
+SPEECH_FLOOR_DB = -50.0
+RAISED_AT = 0.75
+_RAISED = {
+    "pace": "fast pace",
+    "energy": "loud delivery",
+    "reaction": "laughter or applause",
+    "topic": "opens on a new topic",
+}
 _EPS = 1e-9
 _OPENERS = (
     "here's",
@@ -293,7 +328,68 @@ def find_from_index(
             min(duration, words[last][1] + min(TAIL_PAD, max(0.0, after) / 2)),
         )
 
-    weights = {k: v for k, v in WEIGHTS.items() if k != "screen" or activity is not None}
+    # Engagement signals (SPL-192): each is judged only when the analysis behind it is stored.
+    engagement_notes: list[str] = []
+    how = {item["signal"]: item["how"] for item in index.missing}
+    speaker = index.speaker_words or []
+    span_words = [(s, e) for s, e, w in speaker if w.strip()]
+    w_starts = [s for s, _ in span_words]
+    base_rate = (
+        len(span_words) / (span_words[-1][1] - span_words[0][0])
+        if len(span_words) > 1 and span_words[-1][1] > span_words[0][0]
+        else 0.0
+    )
+    curve, step = index.loudness_db, index.loudness_window_seconds
+    speech_db = sorted(v for v in curve or [] if v > SPEECH_FLOOR_DB)
+    median_db = speech_db[len(speech_db) // 2] if speech_db else None
+    class_regions = index.class_regions
+    reaction_regions = [
+        (r.start, r.end, REACTION_BUCKETS[r.bucket]) for r in class_regions or [] if r.bucket in REACTION_BUCKETS
+    ]
+    topic_starts: list[float] | None = None
+    try:
+        topic_starts = sorted(sec["start"] for sec in sections.find_from_index(index)["sections"] if sec["start"] > 0)
+    except sections.SectionError as exc:
+        engagement_notes.append(f"topic change not judged: {exc}")
+
+    def pace(a: float, b: float) -> float:
+        n = bisect_right(w_starts, b) - bisect_right(w_starts, a - _EPS)
+        return min(1.0, max(0.0, 0.5 + (n / (b - a) / base_rate - 1.0) / (2 * (PACE_FULL_RATIO - 1.0))))
+
+    def energy(a: float, b: float) -> float:
+        assert curve is not None and step and median_db is not None
+        chunk = [v for v in curve[int(a // step) : max(int(a // step) + 1, math.ceil(b / step))] if v > SPEECH_FLOOR_DB]
+        mean = sum(chunk) / len(chunk) if chunk else median_db
+        return min(1.0, max(0.0, 0.5 + (mean - median_db) / (2 * ENERGY_FULL_DB)))
+
+    def reaction(a: float, b: float) -> float:
+        covered = sum(max(0.0, min(e, b) - max(s, a)) * w for s, e, w in reaction_regions)
+        return min(1.0, covered / (b - a) / REACTION_FULL_SHARE)
+
+    def topic(a: float) -> float:
+        assert topic_starts is not None
+        i = bisect_right(topic_starts, a + LEAD_PAD)
+        return max(0.0, 1.0 - abs(a - topic_starts[i - 1]) / TOPIC_WINDOW) if i else 0.0
+
+    judged = {
+        "screen": activity is not None,
+        "pace": base_rate > 0,
+        "energy": median_db is not None,
+        "reaction": class_regions is not None,
+        "topic": bool(topic_starts),
+    }
+    if base_rate <= 0:
+        engagement_notes.append("pace not judged: too few words outside not-speaker spans")
+    if median_db is None:
+        engagement_notes.append(f"energy not judged: no loudness curve stored; {how.get('loudness', '')}".rstrip("; "))
+    if class_regions is None:
+        engagement_notes.append(
+            f"laughter, applause and singing not judged: no audio classification; {how.get('audio', '')}"
+        )
+    if topic_starts is not None and not topic_starts:
+        engagement_notes.append("topic change not judged: the recording is one section")
+    notes.extend(engagement_notes)
+    weights = {k: v for k, v in WEIGHTS.items() if k not in OPTIONAL_PARTS or judged[k]}
     total_weight = sum(weights.values())
     pool: list[tuple[float, float, float, int, int, dict[str, float], str, str]] = []
     for i, first in enumerate(sentences):
@@ -326,8 +422,16 @@ def find_from_index(
                 "density": min(1.0, n_words / span / 2.5) * (1 - silent_share(a, b)),
                 "length": max(0.0, 1 - abs(span - goal) / max(max_s - min_s, 1.0)),
             }
-            if activity is not None:
+            if judged["screen"]:
                 parts["screen"] = screen(a, b)
+            if judged["pace"]:
+                parts["pace"] = pace(a, b)
+            if judged["energy"]:
+                parts["energy"] = energy(a, b)
+            if judged["reaction"]:
+                parts["reaction"] = reaction(a, b)
+            if judged["topic"]:
+                parts["topic"] = topic(a)
             score = sum(weights[k] * v for k, v in parts.items()) / total_weight
             pool.append((score, a, b, i, j, parts, hook_kind, last["kind"]))
 
@@ -362,6 +466,7 @@ def find_from_index(
             "statement": "opens with a statement",
             "dependent": "opens mid-thought (it starts with a connective)",
         }[hook_kind]
+        raised = "".join(f"; raised by {_RAISED[k]}" for k in _RAISED if parts.get(k, 0.0) >= RAISED_AT)
         clips.append(
             {
                 "rank": rank,
@@ -374,7 +479,7 @@ def find_from_index(
                 "hook": {"text": _cut(first["text"], HOOK_CHARS), "kind": hook_kind},
                 "ending": {"text": _cut(last["text"], HOOK_CHARS, from_end=True), "kind": end_kind},
                 "excerpt": _cut(text, EXCERPT_CHARS),
-                "reason": f"{opens}; ends on {stop}{pause}; {n_words} words in {b - a:.1f} s",
+                "reason": f"{opens}; ends on {stop}{pause}; {n_words} words in {b - a:.1f} s{raised}",
                 "sentences": j - i + 1,
                 "words": n_words,
             }
@@ -394,7 +499,14 @@ def find_from_index(
         "signals": {
             "available": {key: index.available[key] for key in INDEX_SIGNALS},
             "missing": index.missing,
-            "used": ["speech", *(["silence"] if silences is not None else []), *(["scenes"] if activity else [])],
+            "used": [
+                "speech",
+                *(["silence"] if silences is not None else []),
+                *(["scenes"] if activity else []),
+                *(["loudness"] if judged["energy"] else []),
+                *(["audio"] if judged["reaction"] else []),
+                *(["sections"] if judged["topic"] else []),
+            ],
         },
         "clips": clips,
         "notes": notes,
