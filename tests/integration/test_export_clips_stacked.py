@@ -188,3 +188,35 @@ async def test_mcp_returns_the_same_decisions(ws):
             "export_project", {"mode": "clips", "video": "screen.mp4", "clips": CLIPS, "camera": {"x": 0.5}}
         )
         assert bad.is_error and "export.invalid" in bad.content[0].text
+
+
+def _check_none(status):
+    assert (status["layout"], status["camera"], status["warnings"]) == ("crop", None, [])
+
+
+async def test_camera_none_centre_crops_without_detection_or_warning_on_every_surface(ws):
+    with TestClient(create_app(ws, DEFAULTS, render_concurrency=2)) as client:
+        body = {"mode": "clips", "video": "screen.mp4", "clips": CLIPS, "camera": "none"}
+        http = client.post("/api/v1/compose/export", json=body)
+        assert http.status_code == 200, http.text
+        _check_none(http.json())
+        assert _poll(client, http.json()["batch_id"])["counts"]["done"] == 1
+        assert client.post("/api/v1/compose/export", json={**body, "camera": "off"}).status_code == 422
+    base = ["compose", "export", "--root", str(ws), "--json", "clips", "--clips", "-", "--video", "screen.mp4"]
+    cli = RUNNER.invoke(app, [*base, "--no-camera", "--overwrite"], input=json.dumps(CLIPS))
+    assert cli.exit_code == 0, cli.output
+    cli_status = json.loads(cli.output)
+    _check_none(cli_status)
+    clash = RUNNER.invoke(app, [*base, "--no-camera", "--camera-corner", "top-left"], input=json.dumps(CLIPS))
+    assert clash.exit_code == 1
+    jobs = InProcessJobQueue(max_workers=3, kind_limits={"render": 2})
+    async with Client(create_server(ws, jobs=jobs)) as mcp:
+        out = await mcp.call_tool(
+            "export_project",
+            {"mode": "clips", "video": "screen.mp4", "clips": CLIPS, "camera": "none", "overwrite": True},
+        )
+        assert not out.is_error, out.content
+        _check_none(out.structured_content)
+        assert {k: out.structured_content[k] for k in ("mode", "layout", "camera", "warnings")} == {
+            k: cli_status[k] for k in ("mode", "layout", "camera", "warnings")
+        }

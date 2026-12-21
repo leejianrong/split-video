@@ -10,7 +10,7 @@ and the CLI/MCP can edit the same project.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
@@ -429,7 +429,8 @@ class ExportRequest(RenderRequest):
     timelines: list[str] | None = None  # highlights: the accepted highlights' timeline names
     # clips: spans of `video` to render as shorts; the `clips` of GET /assets/{id}/clips work as they are (extra keys ignored)
     clips: list[ExportClip] | None = None
-    camera: ExportCamera | None = None  # clips: the camera tile (stacked layout); default: detect it
+    # clips: the camera tile (stacked layout); default: detect it; "none": centre crop, no detection, no warning
+    camera: ExportCamera | Literal["none"] | None = None
     only: list[int] | None = None  # segments: segment numbers to write (overrides the include flags)
     output_dir: str | None = None  # a folder in the root; default <video>_split for segments, else beside the video
     precise: bool = False  # segments without render options: re-encode for frame-accurate cuts
@@ -927,7 +928,9 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
                     project_name=request.project,
                     timelines=request.timelines,
                     clips=None if request.clips is None else [c.model_dump(exclude_none=True) for c in request.clips],
-                    camera=None if request.camera is None else request.camera.model_dump(exclude_none=True),
+                    camera=request.camera
+                    if request.camera is None or isinstance(request.camera, str)
+                    else request.camera.model_dump(exclude_none=True),
                     only=request.only,
                     output=request.output,
                     output_dir=request.output_dir,

@@ -1081,7 +1081,13 @@ def _clips_file(path: str) -> list[dict[str, Any]]:
     return doc
 
 
-def _camera_option(region: str | None, corner: str | None, width: float | None) -> dict[str, Any] | None:
+def _camera_option(
+    region: str | None, corner: str | None, width: float | None, no_camera: bool = False
+) -> dict[str, Any] | str | None:
+    if no_camera:
+        if region is not None or corner is not None or width is not None:
+            raise ValueError("--no-camera replaces --camera-region, --camera-corner and --camera-width: give one")
+        return export_modes.NO_CAMERA
     if region is not None and (corner is not None or width is not None):
         raise ValueError("--camera-region replaces --camera-corner and --camera-width: give one or the other")
     if region is not None:
@@ -1140,6 +1146,9 @@ def export_cmd(
     camera_width: float | None = typer.Option(
         None, "--camera-width", help="clips: the camera tile's width as a share of the frame (hint), e.g. 0.2."
     ),
+    no_camera: bool = typer.Option(
+        False, "--no-camera", help="clips: no stacked layout: skip the camera detection, centre crop, no warning."
+    ),
     size: str | None = typer.Option(None, "--size", help="Frame size WxH (renders)."),
     preset: str | None = typer.Option(
         None,
@@ -1168,7 +1177,7 @@ def export_cmd(
     try:
         width, height = parse_size(size)
         only_numbers = [int(n) for n in only.split(",") if n.strip()] if only else None
-        camera = _camera_option(camera_region, camera_corner, camera_width)
+        camera = _camera_option(camera_region, camera_corner, camera_width, no_camera)
         limit = render_concurrency_from_env() if concurrency is None else check_render_concurrency(concurrency)
     except ValueError as exc:
         raise _fail(TimelineError(str(exc)), as_json)
