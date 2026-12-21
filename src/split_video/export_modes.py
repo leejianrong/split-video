@@ -27,7 +27,7 @@ project's canvas when no size or preset is given; preset `original` renders at t
 `clips` (a recording and a list of `{start, end, title?}`; the `clips` of `find_clips` work as returned): each span of
 `video` as a vertical short in `<video>_shorts/` (or `output_dir`), with the highlights' defaults (preset
 `vertical-1080`, `shorts` captions when there is a transcript). No timeline is stored: each short is a timeline made
-for the render. When the recording has a camera tile (`camera`: a region `{x,y,w,h}` or a hint `{corner, width}`; else
+for the render. When the recording has a camera tile (`camera`: a region `{x,y,w,h}` or a hint `{corner, width}`, or `"none"` to skip this and centre crop without a warning; else
 `reframe.find_overlay_region` looks for one, SPL-189) each short is the stacked layout (`reframe.stack_layout`: the
 screen above, the camera below, fit `letterbox`); without a camera it is a centre crop (fit `crop`) and the result
 carries the warning `export.camera_not_found`, because a centre crop of a screen recording can be unreadable. The
@@ -437,13 +437,18 @@ def _number(spec: dict[str, Any], key: str, number: int) -> float:
 
 _CAMERA_REGION = ("x", "y", "w", "h")
 _CAMERA_HINT = ("corner", "width")
+NO_CAMERA = "none"  # camera value: skip the detection and the stacked layout
 
 
 def _camera_regions(
-    media: MediaStore, asset_id: str, camera: dict[str, Any] | None
+    media: MediaStore, asset_id: str, camera: dict[str, Any] | str | None
 ) -> tuple[dict[str, float] | None, dict[str, float] | None, list[dict[str, Any]]]:
     """`(screen, camera_box, warnings)` for the stacked layout: the camera box from the explicit `camera` region, else
     from `find_overlay_region` (with `camera` as its hint `{corner, width}`). `(None, None, [warning])` when there is none."""
+    if camera == NO_CAMERA:
+        return None, None, []  # asked for: no detection, no warning, centre crop
+    if isinstance(camera, str):
+        raise ExportError(f'camera as text can only be "{NO_CAMERA}" (centre crop, no detection)')
     camera = camera or {}
     unknown = set(camera) - set(_CAMERA_REGION) - set(_CAMERA_HINT)
     if unknown or (set(camera) & set(_CAMERA_REGION) and set(camera) & set(_CAMERA_HINT)):
@@ -508,7 +513,7 @@ def _clip_items(
     output_dir: str | None,
     overwrite: bool,
     options: RenderOptions,
-    camera: dict[str, Any] | None = None,
+    camera: dict[str, Any] | str | None = None,
 ) -> tuple[list[_Item], dict[str, Any]]:
     if not isinstance(specs, list | tuple) or not specs or not all(isinstance(c, dict) for c in specs):
         raise ExportError(
@@ -594,7 +599,7 @@ def submit_export(
     project_name: str | None = None,
     timelines: list[str] | None = None,
     clips: list[dict[str, Any]] | None = None,
-    camera: dict[str, Any] | None = None,
+    camera: dict[str, Any] | str | None = None,
     only: list[int] | None = None,
     output: str | None = None,
     output_dir: str | None = None,
@@ -608,7 +613,7 @@ def submit_export(
     """Queue the export and return the batch's status (`render_queue.batch_status` plus `mode`), one job per file in
     output order. `video` is the recording's media id (already resolved); `project_name` a timeline's name;
     `timelines` the accepted highlights' timeline names; `clips` (mode clips) the `{start, end, title?}` spans of `video`, `camera` (mode clips) the camera tile's region
-    `{x, y, w, h}` or hint `{corner, width}` (default: detect it). The status also has `layout`, `camera` and `warnings`. A file that cannot be written (it exists, an unknown
+    `{x, y, w, h}` or hint `{corner, width}` (default: detect it), or `"none"` (centre crop, no detection, no warning). The status also has `layout`, `camera` and `warnings`. A file that cannot be written (it exists, an unknown
     timeline, bad caption tracks) is already `failed` with `{code, message, fix}`; the others carry on. Raises
     `ExportError` (code `export.invalid`) or the usual `TimelineError`/`ProjectError`/`PresetError`/`CaptionError`
     when the request itself is wrong, before anything is queued."""
