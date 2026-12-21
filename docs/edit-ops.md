@@ -430,6 +430,13 @@ not to a time in the finished video; `start` is worked out from the main-track c
 cutting, trimming or moving clips re-times the chapters with no further edit. A chapter whose moment no clip shows
 any more has `status: "removed"` and `start: null`: it stays in the file (undoing the cut brings it back) and is left
 out of what is published. Pick chapters from the transcript by `source_at`, before or after deciding what to keep.
+When a cut (`cut_words`, `cut_silences` and so `apply_cleanup`, `delete_range`, `remove_clip`) takes out the exact
+second a chapter points at, the chapter moves to the next kept moment of the same recording instead of being
+dropped: its `source_at` becomes the next second a main-track clip of that asset starts at. A chapter with nothing
+after the cut keeps `status: "removed"`. `cut_words` and `cut_silences` list the moved chapters as `chapters_moved`
+(`id`, `title`, `asset`, `from`, `to`, seconds of the recording) in their `detail`, and every such cut adds a
+`ops.cut_words.chapters_moved`, `ops.cut_silences.chapters_moved` or `ops.chapters_moved` warning, so a dry run shows
+it before anything is written.
 Replacing a project with a plan (`"mode": "replace"`) keeps its chapters. Clip speed is not in the model yet; when it
 lands the chapter times follow it.
 

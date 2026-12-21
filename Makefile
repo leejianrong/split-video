@@ -2,7 +2,7 @@ IMAGE := split-video
 PORT  ?= 8765
 DIR   ?= $(PWD)
 
-.PHONY: help build dev test fetch-model frontend frontend-dev api-client openapi schemas errors
+.PHONY: help build dev test fetch-model frontend frontend-dev api-client test-quick openapi schemas errors
 
 .DEFAULT_GOAL := help
 
@@ -30,6 +30,11 @@ api-client: ## Regenerate the TypeScript API client from openapi.json (run after
 
 test: ## Run the test suite locally via uv
 	uv run pytest
+
+QUICK_SURFACES := $(addprefix tests/integration/test_,api_versioning agent_guide_surfaces ops_surfaces cleanup_surfaces condensed_plan_surfaces mcp_server)
+
+test-quick: ## Fast edit-loop tests: unit tests minus the slow files, plus surface smoke (about 1 minute on a quiet machine)
+	uv run pytest tests/unit $(addsuffix .py,$(QUICK_SURFACES)) -m "not slow" -q
 
 openapi: ## Regenerate openapi.json (the committed /api/v1 schema)
 	uv run python scripts/export_openapi.py

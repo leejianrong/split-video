@@ -92,6 +92,24 @@ def resolve(project: Project) -> list[ResolvedChapter]:
     return shown + removed
 
 
+def moved(before: Project, after: Project) -> list[dict[str, Any]]:
+    """The chapters a cut moved to the next kept moment of their recording (`timeline_ops.slide_chapters`):
+    `{id, title, asset, from, to}`, seconds of the recording. What a dry run reports as `chapters_moved`."""
+    was = {c.id: c for c in before.chapters}
+    return [
+        {"id": c.id, "title": c.title, "asset": c.asset, "from": ms(was[c.id].at), "to": ms(c.at)}
+        for c in after.chapters
+        if c.id in was and was[c.id].at != c.at
+    ]
+
+
+def moved_note(items: list[dict[str, Any]]) -> str:
+    return (
+        f"{len(items)} chapter(s) pointed at cut seconds and moved to the next kept moment of their recording: "
+        + ", ".join(f"{m['title']!r} {m['from']:g}s to {m['to']:g}s" for m in items)
+    )
+
+
 def published(project: Project) -> list[ResolvedChapter]:
     """The chapters that are in the finished video, in order: what a chapter list is made from."""
     return [r for r in resolve(project) if r.status == STATUS_OK]

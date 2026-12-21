@@ -50,6 +50,7 @@ dev = [
 timeout = 300
 timeout_method = "signal"
 markers = [
+    "slow: a unit file of 10 s or more, left out of `make test-quick` (listed in tests/conftest.py)",
     "real_model: runs the real faster-whisper model; skipped without the `transcribe` extra and a downloaded model",
 ]
 

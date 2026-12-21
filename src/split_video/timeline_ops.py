@@ -140,6 +140,39 @@ def _with_clips(project: Project, track: Track, clips: list[Clip]) -> Project:
     return _replace_track(project, normalize_track(replace(track, clips=tuple(clips))))
 
 
+def _shown_on_main(project: Project, asset: str, source_time: float) -> bool:
+    return any(
+        c.kind == "media" and c.asset == asset and c.in_point <= source_time < c.out_point
+        for t in project.tracks
+        if t.id == _main_id(project)
+        for c in t.clips
+    )
+
+
+def slide_chapters(before: Project, after: Project) -> Project:
+    """`after` (a cut made to `before`) with each chapter whose moment the cut removed moved to the next kept moment
+    of the same recording: the earliest second after it that a main-track clip of that asset still starts at (SPL-187).
+    A chapter with nothing after it stays where it is (it is then `removed`, as before), and so does one that
+    was not shown before the cut, so undoing an earlier cut still brings its chapter back."""
+    if not after.chapters:
+        return after
+    main = _main_id(after)
+    starts: dict[str, list[float]] = {}
+    for t in after.tracks:
+        if t.id == main:
+            for c in t.clips:
+                if c.kind == "media":
+                    starts.setdefault(c.asset, []).append(c.in_point)
+    moved = []
+    for ch in after.chapters:
+        if _shown_on_main(before, ch.asset, ch.at) and not _shown_on_main(after, ch.asset, ch.at):
+            later = [x for x in starts.get(ch.asset, []) if x > ch.at]
+            if later:
+                ch = replace(ch, at=min(later))
+        moved.append(ch)
+    return replace(after, chapters=tuple(moved))
+
+
 # --- operations -------------------------------------------------------------
 
 
@@ -235,7 +268,7 @@ def remove_clip(project: Project, clip_id: str, ripple: bool | None = None) -> P
     gone = clips.pop(i)
     if ripple and not track.magnetic:
         clips = [replace(c, start=c.start - gone.duration) if c.start >= gone.end - 1e-9 else c for c in clips]
-    return _with_clips(project, track, clips)
+    return slide_chapters(project, _with_clips(project, track, clips))
 
 
 def delete_range(
@@ -290,7 +323,7 @@ def delete_range(
             clips.append(piece)
     if not touched:
         raise RuleViolation("range_empty", f"no clip of track {track.id} is playing between {start:g}s and {end:g}s")
-    return _with_clips(project, track, clips)
+    return slide_chapters(project, _with_clips(project, track, clips))
 
 
 def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip]:
@@ -384,7 +417,7 @@ def remove_source_ranges(
                         fade_in=0.0, fade_out=fade_out, export_name=None,
                     )
                 )  # fmt: skip
-    return _with_clips(project, track, clips), removed, dropped
+    return slide_chapters(project, _with_clips(project, track, clips)), removed, dropped
 
 
 def set_transition(project: Project, clip_id: str, transition: str, duration: float = 0.0) -> Project:
