@@ -66,6 +66,7 @@ async def test_exposes_the_documented_tools(root):
         "find_sections",
         "find_clips",
         "condensed_plan",
+        "highlights_video",
         "find_cleanup_candidates",
         "apply_cleanup",
         "get_highlight_reviews",

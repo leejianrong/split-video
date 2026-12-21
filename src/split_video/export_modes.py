@@ -507,6 +507,21 @@ def _stacked_short(one: Clip, layout: dict[str, Any], redactions: tuple[Redactio
     )
 
 
+def clips_layout(
+    media: MediaStore, asset_id: str, camera: dict[str, Any] | str | None, name: str = "the recording"
+) -> tuple[dict[str, Any] | None, dict[str, float] | None, list[dict[str, Any]]]:
+    """`(stack layout or None, camera box or None, warnings)` that mode `clips` would use for the asset: the stacked
+    9:16 layout when a camera tile is given or found, else None (a centre crop) with the `export.camera_not_found`
+    warning. Reads one frame at most; writes nothing."""
+    screen, cam_box, warnings = _camera_regions(media, asset_id, camera)
+    if screen is None or cam_box is None:
+        return None, cam_box, warnings
+    found = assets.get_asset(media, asset_id)
+    if not found.width or not found.height:
+        raise ExportError(f"{name} has no known picture size to lay out a camera on")
+    return reframe.stack_layout(found.width, found.height, screen, cam_box), cam_box, warnings
+
+
 def _clip_items(
     store: ProjectStore,
     media: MediaStore,
@@ -530,13 +545,7 @@ def _clip_items(
     if template is None:
         raise ExportError(f"{media.name(video)} has no media clip to cut shorts from")
     limit = timeline_service.source_duration(media, template.source)
-    screen, cam_box, warnings = _camera_regions(media, template.asset, camera)
-    layout = None
-    if screen is not None and cam_box is not None:
-        found = assets.get_asset(media, template.asset)
-        if not found.width or not found.height:
-            raise ExportError(f"{media.name(video)} has no known picture size to lay out a camera on")
-        layout = reframe.stack_layout(found.width, found.height, screen, cam_box)
+    layout, cam_box, warnings = clips_layout(media, template.asset, camera, media.name(video))
     shorts = replace(
         options,
         preset=options.preset if options.preset is not None else SHORT_PRESET,

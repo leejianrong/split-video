@@ -1764,6 +1764,186 @@ export type HighlightsOut = {
 };
 
 /**
+ * HighlightsVideoIn
+ */
+export type HighlightsVideoIn = {
+    /**
+     * Base Revision
+     */
+    base_revision?: number | null;
+    /**
+     * Camera
+     */
+    camera?: {
+        [key: string]: unknown;
+    } | string | null;
+    /**
+     * Chapters
+     */
+    chapters?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
+     * Cleanup
+     */
+    cleanup?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
+     * Clips
+     */
+    clips?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
+     * Dead Mode
+     */
+    dead_mode?: string;
+    /**
+     * Dead Preset
+     */
+    dead_preset?: string;
+    /**
+     * Dry Run
+     */
+    dry_run?: boolean;
+    /**
+     * Intro Title
+     */
+    intro_title?: string | null;
+    /**
+     * Keep
+     */
+    keep: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Mode
+     */
+    mode?: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Render
+     */
+    render?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Replace Unconditionally
+     */
+    replace_unconditionally?: boolean;
+    /**
+     * Shorts
+     */
+    shorts?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Silences
+     */
+    silences?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Target Seconds
+     */
+    target_seconds: number;
+    /**
+     * Tolerance Seconds
+     */
+    tolerance_seconds?: number | null;
+};
+
+/**
+ * HighlightsVideoOut
+ *
+ * `highlights_video.highlights_video` (version 1); documented in docs/agent-workflow.md.
+ */
+export type HighlightsVideoOut = {
+    /**
+     * Applied
+     */
+    applied: boolean;
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Chapters
+     */
+    chapters: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Cleanup
+     */
+    cleanup: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Duration
+     */
+    duration: {
+        [key: string]: unknown;
+    };
+    /**
+     * Next
+     */
+    next: string;
+    /**
+     * Plan
+     */
+    plan: {
+        [key: string]: unknown;
+    };
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Render
+     */
+    render: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Shorts
+     */
+    shorts: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Shorts Batch
+     */
+    shorts_batch: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Stopped
+     */
+    stopped: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Warnings
+     */
+    warnings: Array<{
+        [key: string]: unknown;
+    }>;
+};
+
+/**
  * HistoryOut
  */
 export type HistoryOut = {
@@ -6666,6 +6846,60 @@ export type GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses = {
 };
 
 export type GetHighlightsApiV1AssetsAssetIdHighlightsGetResponse = GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses[keyof GetHighlightsApiV1AssetsAssetIdHighlightsGetResponses];
+
+export type PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostData = {
+    body: HighlightsVideoIn;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/highlights-video';
+};
+
+export type PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostError = PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostErrors[keyof PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostErrors];
+
+export type PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: HighlightsVideoOut;
+};
+
+export type PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostResponse = PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostResponses[keyof PostHighlightsVideoApiV1AssetsAssetIdHighlightsVideoPostResponses];
 
 export type GetNotSpeakerSpansApiV1AssetsAssetIdNotSpeakerSpansGetData = {
     body?: never;
