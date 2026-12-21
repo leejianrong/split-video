@@ -237,6 +237,24 @@ so; `notes` names any analysis that was missing:
 {"mode": "clips", "video": "stream.mp4", "clips": [{"start": 412.3, "end": 440.9, "title": "Why the migration failed"}]}
 ```
 
+**Steps 4 to 8 in one call.** Once YOU have read the sections and chosen the topics, `highlights_video()` runs the rest
+from the same inputs: `condensed_plan`, `apply_cleanup`, the chapters, the long-form render and the shorts. It is a dry
+run until you say `dry_run` false, so read its `duration` (the length after trimming and cleanup against the target),
+the `chapters` with their `problems` and the `shorts` layout first. It stops, writing and rendering nothing, when the
+chapters break YouTube's rules (`stopped`). Then repeat the call with `dry_run` false and poll the two batch ids it
+returns (`render` and `shorts_batch`) with `render_queue_status()`:
+
+```call highlights_video
+{"asset": "a_0123456789abcdef", "project": "longform", "target_seconds": 900,
+ "keep": [{"start": 300, "end": 620}, {"start": 840, "end": 1100}, {"start": 1200, "end": 1500}],
+ "silences": {}, "cleanup": [{"first_word": 2410, "last_word": 2410}],
+ "chapters": [{"source_at": 305, "title": "Setting up the database"}, {"source_at": 845, "title": "Shipping the release"},
+              {"source_at": 1205, "title": "Recording a podcast"}],
+ "intro_title": "Intro",
+ "clips": [{"start": 412.3, "end": 440.9, "title": "Why the migration failed"}], "camera": "none",
+ "render": {"output": "longform.mp4", "preset": "youtube-1080p"}, "dry_run": true}
+```
+
 ### Pitfalls of this workflow
 
 - **Read each section's opening before keeping it.** `score` and `rank` are a sorting aid; a high-scoring section can

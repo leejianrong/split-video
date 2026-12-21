@@ -23,12 +23,15 @@ from split_video import (
     chapters,
     condensed_plan,
     edit_ops,
+    highlights_video,
     sections,
     speech_cleanup,
     timeline_service,
     transcribe,
 )
+from split_video.clips import find_clips
 from split_video.ffmpeg import probe_media
+from split_video.jobs import RENDER, InProcessJobQueue
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.mcp_server import create_server
@@ -218,3 +221,85 @@ def test_the_whole_workflow_over_mcp_matches_the_engine_and_renders(recording, t
         short = probe_media(root / "talk_shorts" / job["output"])
         assert short.height > short.width
         assert abs(short.duration - (clip["end"] - clip["start"])) < 1.5
+
+
+def highlights_args(media, asset, found, *, titles=None):
+    """What an agent hands `highlights_video` once it has read the sections: spans, fillers, chapters and two shorts."""
+    keep = choose_spans(found, TARGET)
+    candidates = speech_cleanup.find_candidates(media, asset.id)["candidates"]
+    fillers = [
+        c
+        for c in candidates
+        if c["kind"] == "filler" and any(k["start"] <= c["start"] and c["end"] <= k["end"] for k in keep)
+    ]
+    chapters_in = [{"source_at": k["start"], "title": t} for k, t in zip(keep, titles or "ABCD", strict=False)]
+    clips = find_clips(media, asset.id, count=2, min_seconds=15, max_seconds=40)["clips"]
+    return {
+        "keep": keep, "target_seconds": TARGET, "project": "hv", "cleanup": fillers, "chapters": chapters_in,
+        "intro_title": "Intro", "clips": clips[:2], "camera": "none",
+    }  # fmt: skip
+
+
+def test_highlights_video_dry_run_stops_on_bad_chapters_and_matches_across_surfaces(recording, tmp_path):
+    root, media, store, asset = workspace(recording, tmp_path, "hv")
+    found = sections.find_sections(media, asset.id, target_seconds=60, min_seconds=30)
+    args = highlights_args(media, asset, found)
+    jobs = InProcessJobQueue(max_workers=1, kind_limits={RENDER: 1})
+    try:
+        dry = highlights_video.highlights_video(media, store, jobs, asset.id, **args)
+        assert dry["dry_run"] and not dry["applied"] and dry["stopped"] is None
+        assert not store.timeline_exists("hv") and dry["render"] is None and dry["shorts_batch"] is None
+        assert dry["cleanup"]["output_seconds_saved"] > 0
+        assert abs(dry["duration"]["after_cleanup"] - TARGET) <= TOLERANCE
+        assert dry["duration"]["after_cleanup"] < dry["duration"]["planned"]
+        assert dry["chapters"]["ok"], dry["chapters"]["problems"]
+        assert dry["shorts"]["layout"] == "crop" and len(dry["shorts"]["clips"]) == 2
+
+        # two chapters are not a YouTube list: it stops and writes and renders nothing, even when asked to
+        bad = {**args, "chapters": args["chapters"][:2], "intro_title": None}
+        stopped = highlights_video.highlights_video(media, store, jobs, asset.id, **bad, dry_run=False)
+        assert stopped["stopped"]["code"] == "chapters.invalid" and not stopped["applied"]
+        assert any(p["code"] == "chapters.too_few" for p in stopped["chapters"]["problems"])
+        assert not store.timeline_exists("hv") and stopped["render"] is None and stopped["shorts_batch"] is None
+        assert not list(root.glob("*.mp4.part")) and not (root / "talk_shorts").exists()
+    finally:
+        jobs.shutdown()
+
+    async def over_mcp():
+        async with Client(create_server(root)) as mcp:
+            result = await mcp.call_tool("highlights_video", {"asset": asset.id, **args})
+            assert not result.is_error, result.content
+            return result.structured_content
+
+    assert anyio.run(over_mcp) == dry
+
+
+def test_highlights_video_renders_the_long_form_cut_and_the_shorts(recording, tmp_path):
+    root, media, store, asset = workspace(recording, tmp_path, "hv-render")
+    found = sections.find_sections(media, asset.id, target_seconds=60, min_seconds=30)
+    args = highlights_args(media, asset, found)
+
+    async def agent():
+        async with Client(create_server(root)) as mcp:
+            sent = {
+                "asset": asset.id, **args, "dry_run": False,
+                "render": {"output": "hv.mp4", "preset": "draft-720"},
+            }  # fmt: skip
+            result = await mcp.call_tool("highlights_video", sent)
+            assert not result.is_error, result.content
+            done = result.structured_content
+            assert done["applied"] and done["stopped"] is None and store.timeline_exists("hv")
+            long_form = await settle(mcp, done["render"], "the long-form render")
+            shorts = await settle(mcp, done["shorts_batch"], "the shorts")
+            return done, long_form, shorts
+
+    done, long_form, shorts = anyio.run(agent)
+    info = probe_media(root / "hv.mp4")
+    assert abs(info.duration - done["duration"]["after_cleanup"]) < 1.0
+    assert abs(info.duration - TARGET) <= TOLERANCE
+    project = timeline_service.load_existing(store, "hv", media)
+    assert chapters.export(project, "Intro")["ok"] and len(done["chapters"]["chapters"]) == 4
+    assert len(shorts["jobs"]) == 2
+    for job in shorts["jobs"]:
+        short = probe_media(root / "talk_shorts" / job["output"])
+        assert short.height > short.width

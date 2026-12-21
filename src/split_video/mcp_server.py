@@ -80,6 +80,7 @@ from split_video import captions as captions_module
 from split_video import chapter_cards as chapter_cards_module
 from split_video import clips as clips_engine
 from split_video import condensed_plan as condensed_engine
+from split_video import highlights_video as highlights_video_engine
 from split_video import preview_range as preview_range_module
 from split_video import project as project_module
 from split_video.editor.cache import ClassificationCache
@@ -1718,6 +1719,71 @@ def create_server(
             )
 
         return await run(build)
+
+    @server.tool(annotations=_REPLACES_PROJECT)
+    async def highlights_video(
+        asset: str,
+        keep: list[dict[str, Any]],
+        target_seconds: float,
+        project: str,
+        silences: dict[str, Any] | None = None,
+        cleanup: list[dict[str, Any]] | None = None,
+        chapters: list[dict[str, Any]] | None = None,
+        intro_title: str | None = None,
+        clips: list[dict[str, Any]] | None = None,
+        camera: dict[str, Any] | str | None = None,
+        render: dict[str, Any] | None = None,
+        shorts: dict[str, Any] | None = None,
+        dead_mode: str = "cut",
+        dead_preset: str = dead_stretches.DEFAULT_PRESET,
+        tolerance_seconds: float | None = None,
+        mode: str = "create",
+        base_revision: int | None = None,
+        replace_unconditionally: bool = False,
+        dry_run: bool = True,
+    ) -> dict[str, Any]:
+        """The steps AFTER you have read the sections and chosen the topics, in one call: condensed_plan, apply_cleanup,
+        chapters, the long-form render and the shorts. It does not choose for you: `keep` (`[{start, end}]` of the
+        asset), `chapters` (`[{source_at, title}]`, moments of the recording; one whose moment was cut slides to the
+        next kept one), `cleanup` (the find_cleanup_candidates entries you kept) and `clips` (`[{start, end, title}]`,
+        e.g. from find_clips) are yours. `silences` (`{min_silence, keep}`, `{}` for the defaults) trims the stored
+        silences and is sized into the plan, so `duration` is the length after trimming and cleanup against
+        `target_seconds`. `intro_title` adds a chapter at 0:00 when the first one starts later. `dry_run` is TRUE by
+        default: nothing is written or rendered, and the result is the plan (`plan`, `duration`), the `chapters` with
+        YouTube's `problems`, the `cleanup` saving and the `shorts` layout (stacked screen over camera when a camera
+        tile is found or given as `camera` {x, y, w, h} / {corner, width} / "none", else a centre crop with a warning).
+        Read it, then call again with `dry_run` false: it creates the timeline `project` (`mode` create or replace, as
+        condensed_plan), applies the cleanup and chapters, queues the long-form render (`render`: output, preset,
+        captions, chapter_cards, ... as queue_renders) and the shorts (`shorts`: output_dir, preset, captions, ...
+        as export_project) and returns `render` and `shorts_batch` with the `batch_id`s to poll with
+        render_queue_status. It STOPS when the chapters break YouTube's rules: nothing is written, `stopped` {code,
+        message, fix} says so and `applied` is false. Over or under the target is only a warning."""
+        return await run(
+            lambda: highlights_video_engine.highlights_video(
+                media,
+                store,
+                jobs,
+                asset,
+                keep,
+                target_seconds,
+                project,
+                silences=silences,
+                cleanup=cleanup,
+                chapters=chapters,
+                intro_title=intro_title,
+                clips=clips,
+                camera=camera,
+                render=render,
+                shorts=shorts,
+                dead_mode=dead_mode,
+                dead_preset=dead_preset,
+                tolerance_seconds=tolerance_seconds,
+                mode=mode,
+                base_revision=base_revision,
+                replace_unconditionally=replace_unconditionally,
+                dry_run=dry_run,
+            )
+        )
 
     @server.tool(annotations=_READ_ONLY)
     async def get_edit_plan_schema() -> dict[str, Any]:

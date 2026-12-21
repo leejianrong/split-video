@@ -25,6 +25,7 @@ from split_video import (
     frames_cli,
     highlight_review_cli,
     highlights_cli,
+    highlights_video_cli,
     library_cli,
     media_report_cli,
     not_speaker_cli,
@@ -333,6 +334,7 @@ dead_stretches_cli.register(app)
 sections_cli.register(app)
 clips_cli.register(app)
 condensed_plan_cli.register(app)
+highlights_video_cli.register(app)
 highlight_review_cli.register(app)
 publish_metadata_cli.register(app)
 not_speaker_cli.register(app)
