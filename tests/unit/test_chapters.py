@@ -5,7 +5,7 @@ import json
 import pytest
 from test_edit_plan import World
 
-from split_video import chapters, edit_ops, edit_plan, timeline, timeline_service
+from split_video import chapters, edit_ops, edit_plan, timeline, timeline_ops, timeline_service
 from split_video.edit_ops import OpsInvalidError
 
 NAME = "reel"
@@ -231,3 +231,44 @@ def test_hour_long_videos_use_hours_everywhere():
     assert chapters.timestamp(75, hours=False) == "1:15"
     assert chapters.timestamp(75, hours=True) == "0:01:15"
     assert chapters.timestamp(3725.9, hours=True) == "1:02:05"
+
+
+# --- chapters slide through cuts (SPL-187) ---------------------------------------------------------------------
+
+
+def test_a_chapter_on_a_deleted_range_moves_to_the_next_kept_moment_and_the_dry_run_says_so(world):
+    seed(world, keys=("a",))
+    ops(world, {"op": "add_chapter", "id": "x", "title": "Mid", "asset": world.ids["a"], "source_at": 10})
+    cut = {"op": "delete_range", "start": 5, "end": 15}
+    dry = edit_ops.apply_ops(
+        world.media, world.store, {"schema_version": 1, "project": NAME, "ops": [cut]}, dry_run=True
+    )
+    assert [w["code"] for w in dry["warnings"]] == ["ops.chapters_moved"] and "'Mid' 10s to 15s" in dry["warnings"][0][
+        "message"
+    ]
+    assert world.store.load_timeline(NAME).chapters[0].at == 10  # a dry run writes nothing
+    ops(world, cut)
+    shown = chapter_view(world)["x"]
+    assert (shown["at"], shown["start"], shown["status"]) == (15, 5, "ok")
+
+
+def test_a_chapter_with_nothing_after_the_cut_is_still_dropped(world):
+    seed(world, keys=("a",))
+    ops(world, {"op": "add_chapter", "id": "x", "title": "End", "asset": world.ids["a"], "source_at": 20})
+    result = ops(world, {"op": "delete_range", "start": 15, "end": 30})
+    assert chapter_view(world)["x"]["status"] == "removed" and not result["warnings"]
+
+
+def test_removing_source_ranges_slides_chapters_but_leaves_already_removed_ones(world):
+    t = seed(world, keys=("a",))
+    asset = world.ids["a"]
+    ops(
+        world,
+        {"op": "add_chapter", "id": "x", "title": "X", "asset": asset, "source_at": 10},
+        {"op": "add_chapter", "id": "y", "title": "Y", "asset": asset, "source_at": 40},  # beyond the clip: removed
+    )
+    t = world.store.load_timeline(NAME)
+    new, _, _ = timeline_ops.remove_source_ranges(t, t.tracks[0].id, asset, [(8.0, 12.0)])
+    by_id = {c.id: c for c in new.chapters}
+    assert by_id["x"].at == 12 and by_id["y"].at == 40
+    assert [m["id"] for m in chapters.moved(t, new)] == ["x"]

@@ -211,3 +211,17 @@ def test_the_schema_publishes_cut_words():
     body = edit_ops.schema()["$defs"]["cut_words"]
     assert body["properties"]["spans"]["items"]["properties"]["first_word"]["type"] == "integer"
     assert body["properties"]["pad"]["maximum"] == transcript_cut.MAX_PAD
+
+
+def test_a_chapter_on_a_cut_word_moves_to_the_next_kept_moment_and_is_reported(world):
+    edit_ops.apply_ops(
+        world.media,
+        world.store,
+        doc({"op": "add_chapter", "id": "x", "title": "Five", "asset": world.ids["a"], "source_at": 5.0}),
+    )
+    result = cut(world, {"spans": [{"first_word": 5, "last_word": 5}]}, dry_run=True)
+    detail = result["results"][0]["detail"]
+    assert [(m["id"], m["from"], m["to"]) for m in detail["chapters_moved"]] == [("x", 5.0, 5.83)]
+    assert "ops.cut_words.chapters_moved" in [w["code"] for w in detail["warnings"]]
+    cut(world, {"spans": [{"first_word": 5, "last_word": 5}]})
+    assert world.store.load_timeline(NAME).chapters[0].at == pytest.approx(5.83)

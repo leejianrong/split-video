@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from split_video import timeline_ops, transcribe
+from split_video import chapters, timeline_ops, transcribe
 from split_video.media_store import MediaStore
 from split_video.render import JOIN_FADE_SECONDS
 from split_video.timefmt import r3
@@ -300,6 +300,9 @@ def cut_words(
                 f"{len(dropped)} leftover piece(s) shorter than {timeline_ops.MIN_CLIP:g}s went with the cut",
             )
         )
+    slid = chapters.moved(project, new)
+    if slid:
+        notes.append((f"{'ops.cut_words'}.chapters_moved", chapters.moved_note(slid)))
     report = {
         "asset": asset,
         "track": track.id,
@@ -313,6 +316,7 @@ def cut_words(
         "duration_before": r3(before),
         "duration_after": r3(after),
         "dropped": [{k: (r3(v) if isinstance(v, float) else v) for k, v in d.items()} for d in dropped],
+        "chapters_moved": slid,
         "warnings": [{"code": c, "message": m} for c, m in notes],
     }
     return new, report

@@ -551,7 +551,7 @@ def create_server(
         chapter), `chapters` (start, timestamp, title, duration) and `problems`. `ok` is false while YouTube would
         ignore the list: first chapter not at 0:00, fewer than 3, one under 10 s or two in the same second; each
         problem says which chapter. `intro_title` adds a chapter at 0:00 with that title if the first starts later.
-        Chapters whose moment was cut are left out and listed in `dropped`. Add and move chapters with apply_ops
+        A chapter whose moment was cut moves to the next kept moment; one with nothing after it is left out and listed in `dropped`. Add and move chapters with apply_ops
         (add_chapter, set_chapter, remove_chapter). Nothing is uploaded."""
         project_ = await run(timeline_service.load_existing, store, name, media)
         return chapters.export(project_, intro_title)

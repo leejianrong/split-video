@@ -247,9 +247,10 @@ batch export. It returns at once with a `batch_id`; poll `render_queue_status()`
 - **Clean up only what is on the timeline.** Candidates outside the kept spans are skipped when others are inside, but
   a selection with none on the timeline is `ops.cut_words.not_on_timeline`. Whisper often drops fillers, so none found
   can mean it never wrote them.
-- **Chapters go in after the cuts, and may disappear.** A chapter whose second was cut (a filler removed at the exact
-  start of the span, a dead stretch) is `removed` and listed under `dropped` instead of the list. Look at `problems` and
-  `dropped`, then `set_chapter` to the first word that is still there. The list needs a chapter at 0:00 (`intro_title`),
+- **Chapters survive cuts, unless nothing follows.** A chapter whose second was cut (a filler removed at the exact
+  start of the span, a dead stretch) moves to the next kept moment of its recording; the dry run lists it as
+  `chapters_moved`. Only a chapter with nothing after the cut is `removed` and listed under `dropped` instead of the
+  list. Look at `problems` and `dropped`, then `set_chapter` to a word that is still there. The list needs a chapter at 0:00 (`intro_title`),
   at least 3 chapters and none under 10 s.
 - **Clips need sentences.** On a transcript without punctuation `find_clips()` cuts at pauses of 0.7 s or more and may
   find none; read its `notes`, widen `max_seconds`, or search a narrower `start` / `end`.
