@@ -4114,6 +4114,34 @@
         "title": "OpsResultOut",
         "type": "object"
       },
+      "OverlayHint": {
+        "properties": {
+          "corner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corner"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "title": "OverlayHint",
+        "type": "object"
+      },
       "OverlayRegionOut": {
         "properties": {
           "asset": {
@@ -4141,6 +4169,27 @@
           "found": {
             "title": "Found",
             "type": "boolean"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayHint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
           },
           "next": {
             "title": "Next",
@@ -11617,6 +11666,38 @@
               "default": 6,
               "title": "Samples",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hint_corner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hint Corner"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hint_width",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hint Width"
             }
           }
         ],

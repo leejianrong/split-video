@@ -352,9 +352,10 @@ _register(
 )
 _register(
     "region.invalid",
-    "A region request is unusable: the time range or sample count of find_overlay_region is out of range, or a "
-    "stacked layout's top_share is.",
-    "Use `start` < `end` inside the asset's duration, `samples` from 2 to 12, and `top_share` from 0.2 to 0.8.",
+    "A region request is unusable: the time range or sample count of find_overlay_region is out of range, a "
+    "hint_corner or hint_width is invalid, or a stacked layout's top_share is.",
+    "Use `start` < `end` inside the asset's duration, `samples` from 2 to 12, `hint_corner` one of the four corners, "
+    "`hint_width` from 0.05 to 0.6, and `top_share` from 0.2 to 0.8.",
 )
 _register(
     "render.size_invalid",

@@ -7,8 +7,11 @@ change.
 `find_overlay_region` PROPOSES the box of a baked-in overlay: it samples a few frames, keeps the edges that are
 strong in nearly all of them, and looks in each corner for the inner vertical and horizontal edge of a box that is
 flush with the frame corner. It returns the box, the rectangle of the recording WITHOUT it (`screen_region`, a
-ready-made crop) and the evidence (a score per corner). It is a heuristic: a static window edge can look like a
-box, so the caller looks at a frame (`get_frame`) before trusting it. Not finding one is a normal answer
+ready-made crop) and the evidence (a score per corner). When no flush bordered box is there (a camera tile with a
+margin or no border) it falls back to the tile's own motion: the corner pixels that keep changing between samples while
+the screen around them stands still. An optional hint (`hint_corner`, `hint_width`: the tile's width as a share of the
+frame) limits the search to that corner and size and lowers the bar. It is a heuristic: a static window edge can look
+like a box, so the caller looks at a frame (`get_frame`) before trusting it. Not finding one is a normal answer
 (`found: false`), never an error.
 
 `stack_layout` is the pure geometry of the vertical layout: one source region fills the upper part of a 9:16
@@ -38,6 +41,12 @@ PERSISTENCE = 0.8  # fraction of the sampled frames an edge must be in
 MIN_BOX, MAX_BOX = 0.08, 0.5  # box width and height, as fractions of the frame
 MIN_SCORE = 0.8  # how much of the box's two inner edges must be drawn
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+ACTIVITY_LEVEL = 1.5  # mean grey-level change between samples that counts as "this pixel moves" (a still screen is 0)
+MIN_FILL = 0.7  # share of the tile's box that must move; 0.55 when a hint narrows the search
+MAX_OUTSIDE = 0.1  # share of the rest of the corner window allowed to move (otherwise it is not a tile)
+MAX_MARGIN = 0.15  # the tile's far edges may stand this far (frame fraction) from the frame edge
+HINT_WIDTH_RANGE = (0.05, 0.6)
+HINT_WIDTH_TOLERANCE = 0.35  # a hinted width matches within this relative error
 
 CANVAS_W, CANVAS_H = 1080, 1920  # the 9:16 canvas the stacked layout is computed for (fractions are size-free)
 MIN_SHARE, MAX_SHARE = 0.2, 0.8
@@ -136,11 +145,84 @@ def _r6(box: dict[str, float]) -> dict[str, float]:
     return {k: round(v, 6) + 0.0 for k, v in box.items()}
 
 
-def detect(frames: np.ndarray) -> dict[str, Any]:
+def _check_hint(hint_corner: str | None, hint_width: float | None) -> None:
+    if hint_corner is not None and hint_corner not in CORNERS:
+        raise RegionError(f"hint_corner must be one of {', '.join(CORNERS)}")
+    if hint_width is not None and not HINT_WIDTH_RANGE[0] <= hint_width <= HINT_WIDTH_RANGE[1]:
+        raise RegionError(f"hint_width must be between {HINT_WIDTH_RANGE[0]:g} and {HINT_WIDTH_RANGE[1]:g}")
+
+
+def _width_ok(width: float, hint_width: float | None) -> bool:
+    return hint_width is None or abs(width - hint_width) <= HINT_WIDTH_TOLERANCE * hint_width
+
+
+def _trim_to_dense(mask: np.ndarray) -> tuple[int, int, int, int] | None:
+    """The bounding box (x0, y0, x1, y1; x1 and y1 exclusive) of the dense part of `mask`: rows and columns that are
+    mostly empty inside the box (a cursor, a stray line) are trimmed away, a few rounds. The first round only keeps
+    rows and columns with a few moving pixels, because the tile is a small part of the corner window."""
+    h, w = mask.shape
+    x0, y0, x1, y1 = 0, 0, w, h
+    for round_ in range(5):
+        sub = mask[y0:y1, x0:x1]
+        if sub.size == 0:
+            return None
+        if round_ == 0:  # the box is small in the window: first keep what has a few moving pixels at all
+            cols = np.flatnonzero(sub.sum(axis=0) >= 3)
+            rows = np.flatnonzero(sub.sum(axis=1) >= 3)
+        else:
+            cols = np.flatnonzero(sub.mean(axis=0) >= 0.5)
+            rows = np.flatnonzero(sub.mean(axis=1) >= 0.5)
+        if len(cols) == 0 or len(rows) == 0:
+            return None
+        nx0, nx1, ny0, ny1 = x0 + cols[0], x0 + cols[-1] + 1, y0 + rows[0], y0 + rows[-1] + 1
+        if round_ and (nx0, ny0, nx1, ny1) == (x0, y0, x1, y1):
+            break
+        x0, y0, x1, y1 = nx0, ny0, nx1, ny1
+    return x0, y0, x1, y1
+
+
+def _activity_box(activity: np.ndarray, corner: str, hint_width: float | None, hinted: bool) -> dict[str, Any] | None:
+    """The moving tile in `corner` of `activity` (h, w; True where the picture changes between samples): the dense
+    box inside the corner window, kept only if it is mostly filled, the window around it is still, it is a plausible
+    size and it stands no more than `MAX_MARGIN` from the frame edge. Returns {x, y, w, h, score} (fractions)."""
+    h, w = activity.shape
+    flip_x, flip_y = "right" in corner, "bottom" in corner
+    win = activity[:, ::-1] if flip_x else activity
+    win = win[::-1, :] if flip_y else win
+    win = win[: int(h * MAX_BOX), : int(w * MAX_BOX)]
+    box = _trim_to_dense(win)
+    if box is None:
+        return None
+    x0, y0, x1, y1 = box
+    bw, bh = (x1 - x0) / w, (y1 - y0) / h
+    if not (MIN_BOX <= bw <= MAX_BOX and MIN_BOX <= bh <= MAX_BOX) or not _width_ok(bw, hint_width):
+        return None
+    if x0 / w > MAX_MARGIN or y0 / h > MAX_MARGIN:
+        return None
+    fill = float(win[y0:y1, x0:x1].mean())
+    rest = win.size - (y1 - y0) * (x1 - x0)
+    outside = float(win.sum() - win[y0:y1, x0:x1].sum()) / rest if rest else 0.0
+    if fill < (0.55 if hinted else MIN_FILL) or outside > MAX_OUTSIDE:
+        return None
+    fx0, fy0 = (w - x1) if flip_x else x0, (h - y1) if flip_y else y0
+    return {"x": fx0 / w, "y": fy0 / h, "w": bw, "h": bh, "score": fill * (1.0 - outside)}
+
+
+def _flush(box: dict[str, float], corner: str) -> dict[str, float]:
+    """`box` grown to the frame corner (a tile with a margin): what `_screen_region` must keep clear."""
+    right, below = "right" in corner, "bottom" in corner
+    return {"x": 0.0, "y": 0.0, "w": 1.0 - box["x"] if right else box["x"] + box["w"],
+            "h": 1.0 - box["y"] if below else box["y"] + box["h"]}  # fmt: skip
+
+
+def detect(frames: np.ndarray, hint_corner: str | None = None, hint_width: float | None = None) -> dict[str, Any]:
     """The pure half of `find_overlay_region`: `frames` is (n, h, w) grey. Returns the answer without asset fields."""
+    _check_hint(hint_corner, hint_width)
     n, h, w = frames.shape
+    hinted = hint_corner is not None or hint_width is not None
     vert = (np.abs(np.diff(frames, axis=2)) > EDGE_STRENGTH).sum(axis=0) >= PERSISTENCE * n  # (h, w-1)
     horiz = (np.abs(np.diff(frames, axis=1)) > EDGE_STRENGTH).sum(axis=0) >= PERSISTENCE * n  # (h-1, w)
+    corners = (hint_corner,) if hint_corner else CORNERS
     evidence = []
     for corner in CORNERS:
         flip_y, flip_x = "bottom" in corner, "right" in corner
@@ -150,9 +232,9 @@ def detect(frames: np.ndarray) -> dict[str, Any]:
         if flip_y:
             v, hz = v[::-1, :], hz[::-1, :]
         # Flipping x shifts which pixel pair a step belongs to by one; the border is still within the rounding.
-        found = _corner_box(v, hz)
+        found = _corner_box(v, hz) if corner in corners else None
         row: dict[str, Any] = {"corner": corner, "score": 0.0, "box": None}
-        if found is not None:
+        if found is not None and _width_ok(found["w"] / w, hint_width):
             box = _r6(
                 {
                     "x": (w - found["w"]) / w if flip_x else 0.0,
@@ -164,17 +246,37 @@ def detect(frames: np.ndarray) -> dict[str, Any]:
             row = {"corner": corner, "score": round(float(found["score"]), 3), "box": box}
         evidence.append(row)
     best = max(evidence, key=lambda r: r["score"])
-    if best["box"] is None or best["score"] < MIN_SCORE:
-        return {"found": False, "corner": None, "confidence": best["score"], "overlay": None, "screen_region": None,
-                "evidence": {"corners": evidence, "frames": n, "analysis_size": [w, h]}}  # fmt: skip
+    method = "edges"
     box = best["box"]
+    corner, score = best["corner"], best["score"]
+    if box is None or score < MIN_SCORE:
+        box = None
+        # No flush bordered box: look for a tile that moves (a camera with a margin, or no border at all).
+        activity = np.abs(np.diff(frames, axis=0)).mean(axis=0) > ACTIVITY_LEVEL if n > 1 else None
+        if activity is not None:
+            tiles = [(c, _activity_box(activity, c, hint_width, hinted)) for c in corners]
+            tiles = [(c, t) for c, t in tiles if t is not None]
+            if tiles:
+                corner, tile = max(tiles, key=lambda ct: ct[1]["score"])
+                score = round(float(tile.pop("score")), 3)
+                box, method = _r6(tile), "activity"
+                for row in evidence:
+                    if row["corner"] == corner and score > row["score"]:
+                        row.update(score=score, box=box)
+    info = {"corners": evidence, "frames": n, "analysis_size": [w, h]}
+    hint = {"corner": hint_corner, "width": hint_width} if hinted else None
+    if box is None:
+        return {"found": False, "corner": None, "confidence": best["score"], "method": None, "hint": hint,
+                "overlay": None, "screen_region": None, "evidence": info}  # fmt: skip
     return {
         "found": True,
-        "corner": best["corner"],
-        "confidence": best["score"],
+        "corner": corner,
+        "confidence": score,
+        "method": method,
+        "hint": hint,
         "overlay": box,
-        "screen_region": _r6(_screen_region(box, best["corner"])),
-        "evidence": {"corners": evidence, "frames": n, "analysis_size": [w, h]},
+        "screen_region": _r6(_screen_region(_flush(box, corner), corner)),
+        "evidence": info,
     }
 
 
@@ -185,26 +287,31 @@ def find_overlay_region(
     start: float | None = None,
     end: float | None = None,
     samples: int = SAMPLES,
+    hint_corner: str | None = None,
+    hint_width: float | None = None,
     cancel: CancelToken | None = None,
 ) -> dict[str, Any]:
     """Propose the box of a baked-in overlay (a webcam) in the recording `asset_id`, from `samples` frames spread over
-    `start`..`end` (default: the middle 90 % of the asset). The one JSON every surface returns:
+    `start`..`end` (default: the middle 90 % of the asset). `hint_corner` (one of CORNERS) and `hint_width` (the
+    tile's width as a fraction of the frame, 0.05..0.6) narrow the search. The one JSON every surface returns:
 
-    `{asset, found, corner, confidence, overlay, screen_region, evidence, times, next}`; `overlay` and
+    `{asset, found, corner, confidence, method, hint, overlay, screen_region, evidence, times, next}`; `overlay` and
     `screen_region` are `{x,y,w,h}` crops (fractions of the source frame) for `set_clip_crop` / `set_clip_properties`:
     crop to `overlay` for the camera layer, to `screen_region` for the recording without it. It only proposes; look at
     the frame (`get_frame`) before applying it."""
     asset = assets.get_asset(media, asset_id)
     if not asset.has_video:
         raise FrameAudioOnlyError(f"asset {asset.id} is audio-only: it has no picture to look at")
+    _check_hint(hint_corner, hint_width)
     times = _times(asset.duration, start, end, samples)
-    result = detect(_gray_frames(media, asset, times, cancel))
+    result = detect(_gray_frames(media, asset, times, cancel), hint_corner, hint_width)
     result = {"asset": asset.id, **result, "times": times}
     result["next"] = (
         "check it with get_frame (the asset, original source), then apply: set_clip_properties crop = screen_region "
         "(or overlay for the camera layer), or the stack_layout op for a 9:16 short"
         if result["found"]
-        else "no stable bordered box in a corner; look at a frame (get_frame) and give the region yourself"
+        else "no stable box or moving tile in a corner; look at a frame (get_frame) and give the region yourself, or "
+        "retry with hint_corner and hint_width"
     )
     return result
 

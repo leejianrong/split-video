@@ -265,10 +265,14 @@ to get the safe area.
 
 **Webcam in a screen recording, and the stacked 9:16 layout.** A recording with a webcam baked into a corner is split
 with the clip's own `crop` (fractions of the source frame, so previews and exports agree). `split-video overlay-region
-<video|asset> [--start --end --samples] [--json]`, `GET /api/v1/assets/{id}/overlay-region` and the MCP tool
-`find_overlay_region` return the same JSON: `found`, `corner`, `confidence`, `overlay` (the webcam box), `screen_region`
+<video|asset> [--start --end --samples --hint-corner --hint-width] [--json]`, `GET /api/v1/assets/{id}/overlay-region` and the MCP tool
+`find_overlay_region` return the same JSON: `found`, `corner`, `confidence`, `method` (`edges` or `activity`), `hint`, `overlay` (the webcam box), `screen_region`
 (the larger rectangle of the recording without it) as `{x,y,w,h}` crops, `evidence` (a score and box per corner, the frame
-count) and the sampled `times`. It samples frames and looks for a bordered box that stays put in a corner. It only
+count) and the sampled `times`. It samples frames and looks for a bordered box that stays put in a corner; when there
+is none (a camera tile with a margin or no border) it looks for the corner tile that keeps moving while the screen around
+it stands still. `hint_corner` (one of the four corners) and `hint_width` (the tile's width as a share of the frame,
+0.05..0.6; `--hint-corner`, `--hint-width` on the CLI) limit the search and lower the bar: if `found` is false, look at a
+frame and retry with a hint. It only
 proposes: check it with `get_frame` (`source` original) before applying it, and when `found` is false give the
 region yourself. To drop the webcam: `set_clip_properties` with `crop` = `screen_region`. To make a vertical short, the
 `stack_layout` op (`apply-ops`, `apply_ops`, `POST .../ops`) takes a main-track clip (the highlight's span), a `top`

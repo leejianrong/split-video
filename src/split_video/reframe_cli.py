@@ -32,12 +32,21 @@ def overlay_region_cmd(
     start: float | None = typer.Option(None, "--start", help="Seconds to start sampling (default: 5% in)."),
     end: float | None = typer.Option(None, "--end", help="Seconds to stop sampling (default: 95% in)."),
     samples: int = typer.Option(reframe.SAMPLES, "--samples", help="Frames to look at (2..12)."),
+    hint_corner: str | None = typer.Option(
+        None, "--hint-corner", help=f"Where the camera tile is: {', '.join(reframe.CORNERS)}."
+    ),
+    hint_width: float | None = typer.Option(
+        None, "--hint-width", help="The tile's width as a share of the frame width (0.05..0.6), e.g. 0.2."
+    ),
     as_json: bool = typer.Option(False, "--json", help="Print machine-readable JSON."),
 ) -> None:
     """Propose the box of a webcam baked into TARGET and the recording without it, as crops."""
     media = LocalMediaStore(root.resolve())
     try:
-        result = reframe.find_overlay_region(media, _asset_id(media, target), start=start, end=end, samples=samples)
+        result = reframe.find_overlay_region(
+            media, _asset_id(media, target), start=start, end=end, samples=samples,
+            hint_corner=hint_corner, hint_width=hint_width,
+        )  # fmt: skip
     except _EXPECTED as exc:
         raise cli_errors.fail(exc) from None
     if as_json:

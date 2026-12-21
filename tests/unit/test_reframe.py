@@ -93,6 +93,64 @@ def test_detect_says_not_found_for_a_plain_screen():
     assert len(got["evidence"]["corners"]) == 4
 
 
+def _tile_frames(n=6, size=(180, 320), tile=(0.2, 0.21), margin=(0.02, 0.03), noise=25, corner="bottom-right", pad=120):
+    """A still screen with a mark, and a noisy camera tile in a corner inside a margin; with `pad` equal to the screen grey there is no edge to see, only the motion."""
+    h, w = size
+    rng = np.random.default_rng(3)
+    tw, th = int(w * tile[0]), int(h * tile[1])
+    mx, my = int(w * margin[0]), int(h * margin[1])
+    out = []
+    for _ in range(n):
+        f = np.full((h, w), 120, np.int16)
+        f[10:20, 10:60] = 220  # still text
+        xs = slice(w - mx - tw, w - mx) if "right" in corner else slice(mx, mx + tw)
+        ys = slice(h - my - th, h - my) if "bottom" in corner else slice(my, my + th)
+        if "bottom-right" == corner:
+            f[h - th - 2 * my :, w - tw - 2 * mx :] = pad  # the margin around the tile
+        f[ys, xs] = 90 + rng.integers(-noise, noise, (th, tw))  # the camera: mid grey, changing, no hard border
+        out.append(f)
+    return np.stack(out)
+
+
+def test_detect_finds_a_tile_with_a_margin_by_its_motion():
+    got = reframe.detect(_tile_frames())
+    assert got["found"] and got["corner"] == "bottom-right" and got["method"] == "activity" and got["hint"] is None
+    box = got["overlay"]
+    assert box["w"] == pytest.approx(0.2, abs=0.03) and box["h"] == pytest.approx(0.21, abs=0.03)
+    assert box["x"] + box["w"] < 1.0 and box["y"] + box["h"] < 1.0  # the margin is outside the box
+    shown = got["screen_region"]
+    assert shown["x"] == 0.0 and shown["w"] <= 0.8 + 1e-6 and shown["h"] == 1.0  # clear of the tile and its margin
+
+
+def test_detect_finds_a_tile_in_a_dark_margin_too():
+    got = reframe.detect(_tile_frames(pad=15))
+    assert got["found"] and got["corner"] == "bottom-right"
+    assert got["overlay"]["w"] == pytest.approx(0.2, abs=0.06)
+
+
+def test_hint_narrows_the_search_and_a_wrong_hint_finds_nothing():
+    frames = _tile_frames()
+    ok = reframe.detect(frames, hint_corner="bottom-right", hint_width=0.2)
+    assert ok["found"] and ok["hint"] == {"corner": "bottom-right", "width": 0.2}
+    assert reframe.detect(frames, hint_corner="top-left")["found"] is False
+    assert reframe.detect(frames, hint_width=0.4)["found"] is False  # the tile is not that wide
+    assert reframe.detect(frames, hint_corner="top-left")["hint"] == {"corner": "top-left", "width": None}
+
+
+def test_a_still_screen_with_a_moving_cursor_is_not_a_tile():
+    frames = np.full((6, 180, 320), 120, np.int16)
+    for i in range(6):
+        frames[20 + i * 20 : 26 + i * 20, 30 + i * 30 : 36 + i * 30] = 250
+    assert reframe.detect(frames)["found"] is False
+
+
+def test_bad_hints_are_region_errors():
+    with pytest.raises(reframe.RegionError, match="hint_corner"):
+        reframe.detect(_tile_frames(), hint_corner="middle")
+    with pytest.raises(reframe.RegionError, match="hint_width"):
+        reframe.detect(_tile_frames(), hint_width=0.9)
+
+
 # --- the op, on both stores ------------------------------------------------------------------------------------------
 
 
