@@ -26,3 +26,29 @@ def _bounded_subprocess_run(monkeypatch):
         return real_run(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)
+
+
+# `make test-quick` (SPL-193) runs `-m "not slow"`: the edit-loop tier. These unit files each take 10 s or more (real
+# ffmpeg renders, three-hour fixtures); CI and a plain `pytest` still run them.
+SLOW_UNIT_FILES = {
+    "test_golden_frames.py",
+    "test_tool_response_caps.py",
+    "test_search.py",
+    "test_proxy.py",
+    "test_frames.py",
+    "test_media_report.py",
+    "test_ocr_real.py",
+    "test_revisions.py",
+    "test_transcribe.py",
+    "test_preview.py",
+    "test_transcript_search.py",
+    "test_contact_sheet.py",
+    "test_render_watchdog.py",
+    "test_thumbnails.py",
+}
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.path.name in SLOW_UNIT_FILES and item.path.parent.name == "unit":
+            item.add_marker(pytest.mark.slow)
