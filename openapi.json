@@ -2556,9 +2556,14 @@
                 "$ref": "#/components/schemas/ExportCamera"
               },
               {
+                "const": "none",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Camera"
           },
           "caption_font_size": {
             "anyOf": [

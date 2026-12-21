@@ -37,7 +37,7 @@ name, and every `call` block uses real argument names. Times are seconds. Media 
    then keep the ones you choose; `target_seconds` makes them coarser or finer.
    For a Short or Reel that stands alone, `find_clips()` returns clips cut on sentence boundaries (never mid-sentence)
    with a `hook`, an `ending`, an `excerpt` and a `reason`; read them, keep the ones you approve and pass them as
-   `clips` to `export_project(mode="clips", video=...)` to render all of them as vertical shorts named after their titles. For a screen recording with a webcam tile the shorts are stacked (screen above, camera below): the tile is detected, or pass `camera={x,y,w,h}` or a hint `{corner, width}`; without a camera the result has `warnings` (export.camera_not_found) because a centre crop of a screen can be unreadable, so look at a frame and pass `camera`.
+   `clips` to `export_project(mode="clips", video=...)` to render all of them as vertical shorts named after their titles. For a screen recording with a webcam tile the shorts are stacked (screen above, camera below): the tile is detected, or pass `camera={x,y,w,h}` or a hint `{corner, width}`, or `camera="none"` for a centre crop without detection; without a camera the result has `warnings` (export.camera_not_found) because a centre crop of a screen can be unreadable, so look at a frame and pass `camera`.
    To hit a target length (a 15 minute cut of a long recording) choose the spans yourself, then call
    `condensed_plan()` with `keep` `[{start, end}]`, `target_seconds` and a `project` name. It merges and clips the
    spans, cuts the dead stretches out of them and, without `apply`, only reports: `target.difference` and `status`
