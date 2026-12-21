@@ -11,7 +11,7 @@ the contributor workflow: running tests, the pre-push hook, and cutting a releas
 uv run pytest
 ```
 
-The full run takes about 10 minutes and needs `ffmpeg`; `uv run pytest tests/unit`
+The full run takes about 10 minutes and needs `ffmpeg`; `uv run pytest -n auto` runs it in parallel with pytest-xdist (about 2 to 3 times faster; CI does this; `-n 4` is a safe default on a laptop), and `-n 0` forces a serial run when you are chasing a flaky test; `uv run pytest tests/unit`
 is the quick layer, and `make test-quick` (about 1 minute) is the faster
 edit-loop tier: unit tests minus the files marked `slow` in `tests/conftest.py`,
 plus a handful of API/CLI/MCP surface smoke tests. A few tests exercise real YAMNet inference and skip

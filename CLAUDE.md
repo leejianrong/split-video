@@ -14,6 +14,7 @@ Python CLI, MCP server and local web editor (FastAPI) for long recordings: split
 - Cheap gate (CI `lint`, mirrored by `.githooks/pre-push`; seconds): `uv run ruff check . && uv run ruff format --check .` plus the four `scripts/export_*.py --check` drift checks, plus the generated API client drift check (`cd frontend && npm run api:generate`, then `git diff --exit-code src/lib/api/generated`; the pre-push hook runs it and skips it with a message when `frontend/node_modules` is missing, so run `npm ci` once in `frontend/`).
 - Edit loop: `make test-quick` (about 1 minute: unit tests minus the `slow` files listed in `tests/conftest.py`, plus API/CLI/MCP surface smoke); CI still runs everything.
 - Tests (CI `test`): `uv run pytest tests/unit` takes about 3 minutes, the full `uv run pytest` 5-15 locally, 8-25 on CI runners (needs `ffmpeg`). Run both in the background and wait; do not poll.
+- Tests run in parallel in CI (`pytest -n auto`, pytest-xdist; `-n 4` locally: unit 3m50 to 1m25): a test must not rely on shared global state, fixed ports (bind port 0), fixed paths outside `tmp_path`, or test order.
 - ffmpeg and server tests need hard timeouts (SPL-110: a wedged ffmpeg held CI for 6 h). pytest has a 300 s per-test limit; spawn ffmpeg with `-nostdin`, never read an SSE stream without a deadline, and start servers in the background and kill them by PID.
 
 ## Architecture rules (M1 seams)
