@@ -5825,6 +5825,10 @@ export type SplitVideoEditorComposeClipOut = {
      */
     label_color?: string | null;
     /**
+     * Link
+     */
+    link?: string;
+    /**
      * Muted
      */
     muted: boolean;

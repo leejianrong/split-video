@@ -105,7 +105,13 @@ from split_video.media_store import MediaOutsideRootError, MediaStore
 # speed` on the timeline (`Clip.duration`) and every layout, ripple and total uses that. Keyframes, chapters, markers
 # and redactions stay anchored to source seconds. Version 12 files have none, so `_v12_to_v13` only stamps the version.
 # A build that only knows version 12 ignores `speed` and drops it when it saves, which plays the clip at normal speed.
-FORMAT_VERSION = 13
+#
+# Version 14 (linked clips, SPL-197, SPL-198): a clip's optional `link`, an id shared by the clips that belong together
+# (the picture and the detached sound of one recording), written only when set. Linked clips are edited together by
+# `timeline_ops` (trim, move, cut, delete) until `unlink_clips`; the id has no other meaning. Version 13 files have none,
+# so `_v13_to_v14` only stamps the version. A build that only knows version 13 ignores `link` and drops it when it
+# saves, which leaves the clips editable one by one.
+FORMAT_VERSION = 14
 
 MIN_SPEED, MAX_SPEED = 0.25, 4.0
 
@@ -196,6 +202,8 @@ class Clip:
     # Animated properties (`KEYFRAME_PROPERTIES`): `(property, at, value)` rows, sorted by property then `at`, `at`
     # being seconds into the source. See `keyframe_points`.
     keyframes: tuple[tuple[str, float, float], ...] = ()
+    # Link group (SPL-198): clips with the same non-empty `link` are edited together (see `clip_links.py`).
+    link: str = ""
 
     def keyframe_points(self, prop: str) -> tuple[tuple[float, float], ...]:
         """The `(at, value)` keyframes of `prop`, in time order (empty: the property is not animated)."""
@@ -476,6 +484,7 @@ def to_dict(project: Project) -> dict[str, Any]:
                         **({"duck": c.duck} if c.duck else {}),
                         **({"denoise": c.denoise} if c.denoise else {}),
                         **({"audio_tracks": list(c.audio_tracks)} if c.audio_tracks else {}),
+                        **({"link": c.link} if c.link else {}),
                         "x": c.x,
                         "y": c.y,
                         "scale": c.scale,
@@ -564,6 +573,7 @@ MIGRATIONS = {
     10: lambda data: dict(data),
     11: lambda data: dict(data),
     12: lambda data: dict(data),
+    13: lambda data: dict(data),
 }
 
 
@@ -629,6 +639,7 @@ def from_dict(data: dict[str, Any]) -> Project:
                 included=bool(c.get("included", True)),
                 export_name=None if c.get("export_name") is None else str(c["export_name"]),
                 keyframes=_keyframes_from_dict(c.get("keyframes")),
+                link=str(c.get("link", "")),
             )
             for c in t.get("clips", [])
         )
