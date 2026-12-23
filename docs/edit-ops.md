@@ -101,12 +101,34 @@ clip on a free track in time or to another track of its kind, `set_track_flags` 
 
 ### Linked clips
 
-Clips with the same `link` (shown for every clip in `show_timeline`) are edited together: `trim_clip`, `move_clip`,
-`place_clip`, `split_clip`, `remove_clip` and `delete_range` on one are carried over to the others, so a picture and its
-detached sound stay in sync through every cut until `unlink_clips`. Give `linked: false` to edit one clip alone and
-keep the link, e.g. to move the sound against its picture (a J or L cut). Placing the sound of a main-track clip
-changes its offset only, because the main track keeps its clips back to back. `cut_words` and `cut_silences` cut the
-sound with the picture while both play the same part of the recording (`ops.link.cut_offset` otherwise).
+A recording's picture and its sound are one clip until you pull them apart. `detach_audio` gives the sound a clip of its
+own on an audio track (same source range, start and speed; the video clip's `gain` goes to 0), and the two are *linked*:
+they share a `link` id, listed for every clip in `show_timeline`, and are edited together until `unlink_clips`.
+`link_clips` links any media clips by hand (groups merge); `unlink_clips` takes clips out of their groups, and a clip left
+alone in its group is unlinked too.
+
+What carries over to the others of a group (each edit is one batch step, all or none):
+
+| Edit | On a linked clip |
+| --- | --- |
+| `trim_clip` | The others are trimmed by the same amount of time at the same edge. A refusal names the clip that cannot take it (`ops.link.range`). |
+| `move_clip`, `remove_clip`, `delete_range` on the main track | The clips after it move, and so do their linked clips; a removed clip takes its linked clips with it; a deleted span is cut out of the linked clips too. |
+| `place_clip` | Linked clips on free tracks move by the same time. A linked clip on the main track stays (it cannot be placed by time), so placing the sound of a main-track clip changes its **offset**. |
+| `split_clip` | Every linked clip the time falls inside is cut too; the right halves are linked to each other and the left halves to each other. |
+| `cut_words`, `cut_silences` | The sound is cut with the picture while both play the same part of the recording at the same speed; otherwise `ops.link.cut_offset` (unlink first). |
+
+`linked: false` on `trim_clip`, `move_clip`, `place_clip`, `split_clip`, `remove_clip` or `delete_range` edits one clip
+alone and keeps the link. That is how a **J or L cut** is made (trim the sound past or before the picture cut) and how the
+sound is offset. Later linked edits keep the offset, because they move both by the same amount.
+
+Where the sound goes: `detach_audio` puts it on `track` if given, else on the first free audio track that holds only linked
+clips (a lane of detached sound), else on a new audio track (reported as `ids.track`). Things that belong to the sound move
+to it: volume keyframes, ducking, noise reduction and the chosen audio streams; the picture keeps its fades and its own
+properties. Not carried over: a music clip with `duck` is lowered by the *main track's* sound, which is silent once the
+speech is detached, so detach music-over-speech projects after setting up the mix, or lower the music by hand.
+
+The editor shows linked clips with a chain badge: a click picks a clip with its linked clips, Alt-click picks one, and the
+toolbar's linked selection toggle turns the pairing off (its edits are then sent with `linked: false`).
 
 ### Operations
 
@@ -418,6 +440,27 @@ answers `plan.asset.unknown` at `/ops/0/asset`, `ops.skipped_dependency` at `/op
   ]
 }
 ```
+
+**An L cut** (the speaker is still heard over the next shot): cut the picture, give each half its sound, then let the
+first sound run on and start the second one later. Here `c1` starts at 0 on the timeline and at 0 in its recording, so the
+cut at 20 s is second 20 of the recording:
+
+```json
+{
+  "schema_version": 1, "project": "interview", "base_revision": 9,
+  "ops": [
+    {"op": "split_clip", "clip": "c1", "at": 20.0, "id": "c2"},
+    {"op": "detach_audio", "id": "voice1", "clip": "c1"},
+    {"op": "detach_audio", "id": "voice2", "clip": "c2"},
+    {"op": "trim_clip", "clip": "voice2", "in": 22.5, "linked": false},
+    {"op": "trim_clip", "clip": "voice1", "out": 22.5, "linked": false}
+  ]
+}
+```
+
+The pictures cut at 20 s; the first sound plays to 22.5 s and the second starts there (a free track keeps content in place
+when its start edge moves, so nothing shifts). The second sound is trimmed first because a lane refuses overlaps. A J cut is the mirror image. Later `linked` edits of either pair keep the
+2.5 s between sound and picture. Trimming `voice1` without `linked: false` would also trim `c1`.
 
 ## Versioning
 
