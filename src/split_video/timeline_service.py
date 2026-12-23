@@ -22,6 +22,7 @@ from split_video import (
     captions,
     chapter_cards,
     chapters,
+    clip_links,
     markers,
     redactions,
     silence_cut,
@@ -222,6 +223,7 @@ def trim_clip(
     *,
     in_point: float | None = None,
     out_point: float | None = None,
+    linked: bool = True,
     base_revision: int | None = None,
 ) -> Project:
     def change(project: Project) -> Project:
@@ -234,7 +236,7 @@ def trim_clip(
                 duration = clip_source_duration(book, clip)
         if duration is None:
             raise TimelineError("the clip's source file is missing or unreadable")
-        return timeline_ops.trim_clip(project, clip_id, duration, in_point=in_point, out_point=out_point)
+        return timeline_ops.trim_clip(project, clip_id, duration, in_point=in_point, out_point=out_point, linked=linked)
 
     return edit(store, name, change, media, base_revision=base_revision, label="Trim clip")
 
@@ -283,6 +285,68 @@ def _audio_streams(media: MediaStore | None, project: Project, clip_id: str) -> 
     with assets.open_book(media) as book:
         row = book.get(clip.asset)
     return len(row.audio_tracks) or None if row is not None and row.audio_tracks else None
+
+
+def detach_audio(
+    store: ProjectStore,
+    name: str,
+    clip_id: str,
+    media: MediaStore | None = None,
+    *,
+    track_id: str | None = None,
+    link: bool = True,
+    base_revision: int | None = None,
+) -> Project:
+    """Give a video clip's sound its own clip on an audio track, the clip going silent (`clip_links.detach_audio`)."""
+
+    def change(project: Project) -> Project:
+        clip = timeline_ops.find_clip_in(project, clip_id)
+        if media is not None and clip.kind == "media" and clip.asset:
+            with assets.open_book(media) as book:
+                row = book.get(clip.asset)
+            if row is not None and not row.has_audio:
+                raise TimelineError(f"{clip.source} has no audio stream, so there is no sound to detach")
+        return clip_links.detach_audio(project, clip_id, audio_track=track_id, link=link)[0]
+
+    return edit(store, name, change, media, base_revision=base_revision, label="Detach audio")
+
+
+def link_clips(
+    store: ProjectStore,
+    name: str,
+    clip_ids: list[str],
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Link clips so they are edited together (`clip_links.link_clips`)."""
+    return edit(
+        store,
+        name,
+        lambda p: clip_links.link_clips(p, clip_ids),
+        media,
+        base_revision=base_revision,
+        label="Link clips",
+    )
+
+
+def unlink_clips(
+    store: ProjectStore,
+    name: str,
+    clip_ids: list[str],
+    media: MediaStore | None = None,
+    *,
+    base_revision: int | None = None,
+) -> Project:
+    """Take clips out of their link groups (`clip_links.unlink_clips`)."""
+    return edit(
+        store,
+        name,
+        lambda p: clip_links.unlink_clips(p, clip_ids),
+        media,
+        base_revision=base_revision,
+        label="Unlink clips",
+    )
 
 
 def set_clip_crop(
@@ -630,11 +694,12 @@ def place_clip(
     *,
     start: float | None = None,
     track_id: str | None = None,
+    linked: bool = True,
     media: MediaStore | None = None,
     base_revision: int | None = None,
 ) -> Project:
     return edit(
-        store, name, lambda p: timeline_ops.place_clip(p, clip_id, start=start, track_id=track_id), media,
+        store, name, lambda p: timeline_ops.place_clip(p, clip_id, start=start, track_id=track_id, linked=linked), media,
         base_revision=base_revision, label="Move clip",
     )  # fmt: skip
 
@@ -646,12 +711,13 @@ def move_clip(
     to_index: int,
     media: MediaStore | None = None,
     *,
+    linked: bool = True,
     base_revision: int | None = None,
 ) -> Project:
     return edit(
         store,
         name,
-        lambda p: timeline_ops.move_clip(p, clip_id, to_index),
+        lambda p: timeline_ops.move_clip(p, clip_id, to_index, linked),
         media,
         base_revision=base_revision,
         label="Reorder clip",
@@ -665,12 +731,13 @@ def remove_clip(
     media: MediaStore | None = None,
     *,
     ripple: bool | None = None,
+    linked: bool = True,
     base_revision: int | None = None,
 ) -> Project:
     return edit(
         store,
         name,
-        lambda p: timeline_ops.remove_clip(p, clip_id, ripple),
+        lambda p: timeline_ops.remove_clip(p, clip_id, ripple, linked),
         media,
         base_revision=base_revision,
         label="Remove clip",
@@ -707,13 +774,14 @@ def delete_range(
     *,
     track_id: str | None = None,
     ripple: bool | None = None,
+    linked: bool = True,
     base_revision: int | None = None,
 ) -> Project:
     """Delete a timeline span from a track (`timeline_ops.delete_range`): one edit, one revision."""
     return edit(
         store,
         name,
-        lambda p: timeline_ops.delete_range(p, start, end, track_id, ripple),
+        lambda p: timeline_ops.delete_range(p, start, end, track_id, ripple, linked),
         media,
         base_revision=base_revision,
         label="Delete range",
@@ -727,13 +795,14 @@ def split_clip(
     at: float,
     media: MediaStore | None = None,
     *,
+    linked: bool = True,
     base_revision: int | None = None,
 ) -> Project:
     """Cut a clip in two at `at` timeline seconds (`timeline_ops.split_clip`): one edit, one revision."""
     return edit(
         store,
         name,
-        lambda p: timeline_ops.split_clip(p, clip_id, at)[0],
+        lambda p: timeline_ops.split_clip(p, clip_id, at, linked)[0],
         media,
         base_revision=base_revision,
         label="Split clip",
@@ -970,6 +1039,7 @@ def describe(
                         "label_color": c.label_color,
                         "included": c.included,
                         "keyframes": timeline.keyframes_to_dict(c.keyframes),
+                        "link": c.link,
                     }
                     for i, c in enumerate(t.clips)
                 ],

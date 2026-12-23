@@ -39,6 +39,7 @@ from typing import Any
 from split_video import (
     assets,
     chapters,
+    clip_links,
     markers,
     redactions,
     reframe,
@@ -114,6 +115,12 @@ def _op_field(name: str) -> Field:
     return Field(OP_FIELD, "string", "The operation.", required=True, const=name)
 
 
+_LINKED = Field(
+    "linked",
+    "boolean",
+    "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps "
+    "the link: the way to give the sound an offset or a J/L cut.",
+)
 _TO_INDEX = Field(
     "to_index", "integer", "Zero-based position to move to (the list order of the track).", required=True, minimum=0
 )
@@ -239,6 +246,7 @@ OPS: dict[str, OpSpec] = {
             _ref("clip"),
             _clip_field("in", description="New in point, seconds into the source.", default=None),
             _clip_field("out", description="New out point, seconds into the source.", default=None),
+            _LINKED,
             any_of=("in", "out"),
         ),
         _spec(
@@ -279,6 +287,7 @@ OPS: dict[str, OpSpec] = {
                 required=True,
                 minimum=0.0,
             ),
+            _LINKED,
             creates="clip",
         ),
         _spec(
@@ -286,12 +295,14 @@ OPS: dict[str, OpSpec] = {
             "Move a clip within its magnetic track (`timeline_service.move_clip`).",
             _ref("clip"),
             _TO_INDEX,
+            _LINKED,
         ),
         _spec(
             "remove_clip",
             "Remove a clip, closing the gap or not (`timeline_service.remove_clip`).",
             _ref("clip"),
             _RIPPLE,
+            _LINKED,
         ),
         _spec(
             "delete_range",
@@ -302,6 +313,7 @@ OPS: dict[str, OpSpec] = {
                 "end", "number", "End of the span, seconds on the timeline; after `start`.", required=True, minimum=0.0
             ),
             _RIPPLE,
+            _LINKED,
         ),
         _spec(
             "set_transition",
@@ -377,6 +389,39 @@ OPS: dict[str, OpSpec] = {
             _ref("clip"),
             _clip_field("start", description="New start on the timeline, seconds (default: unchanged)."),
             _ref("track", required=False, extra=" to move the clip to (same kind; default: its own track)"),
+            _LINKED,
+        ),
+        _spec(
+            "detach_audio",
+            "Give a video clip's sound a clip of its own on an audio track: the same source range, start and "
+            "speed, with the video clip's volume set to 0 (`timeline_service.detach_audio`). Linked, so the two "
+            "are edited together until `unlink_clips`.",
+            _id_field("audio clip"),
+            _ref("clip"),
+            _ref(
+                "track",
+                required=False,
+                extra=" (an audio track) for the sound; default: a lane of detached sound that is free there, else a new audio track",
+            ),
+            Field("link", "boolean", "Link the picture and the sound (default true).", default=True),
+            creates="clip",
+        ),
+        _spec(
+            "link_clips",
+            "Link clips so trims, moves, cuts and deletes of one are carried over to the others "
+            "(`timeline_service.link_clips`). Groups merge: a clip's old group comes along.",
+            Field(
+                "clips",
+                "array",
+                f"Ids of the clips to link, 2 to {clip_links.MAX_LINKED}, all media clips (strings).",
+                required=True,
+            ),
+        ),
+        _spec(
+            "unlink_clips",
+            "Take clips out of their link groups; a clip left alone in its group is unlinked too "
+            "(`timeline_service.unlink_clips`).",
+            Field("clips", "array", "Ids of the clips to unlink (strings), at least one linked.", required=True),
         ),
         _spec(
             "set_track_flags",
@@ -978,6 +1023,26 @@ _RULES: dict[str, tuple[str, str | None, str]] = {
         "ripple",
         "the main track keeps clips back to back, so a delete always closes the gap; drop `ripple: false`",
     ),
+    "link_count": ("ops.link.count", "clips", f"give 2 to {clip_links.MAX_LINKED} different clip ids"),
+    "link_not_media": ("ops.link.not_media", "clips", "only media clips can be linked: a title has no recording"),
+    "not_linked": ("ops.link.not_linked", "clips", "a linked clip shows a `link` in show_timeline"),
+    "linked_range": (
+        "ops.link.range",
+        "linked",
+        "edit one clip alone with `linked: false`, or unlink_clips first",
+    ),
+    "linked_cut": (
+        "ops.link.cut_offset",
+        "clip",
+        "unlink_clips the pair first (the sound was trimmed or offset against its picture), then cut each",
+    ),
+    "detach_not_video": ("ops.detach.not_video", "clip", "pick a clip on a video track: an audio clip is only sound"),
+    "detach_not_media": ("ops.detach.not_media", "clip", "a title has no sound to detach"),
+    "already_detached": (
+        "ops.detach.already_detached",
+        "clip",
+        "its sound is already a clip of its own; unlink_clips the pair to detach again",
+    ),
     "range_invalid": ("ops.delete.range_invalid", "end", "give 0 <= start < end, seconds on the timeline"),
     "range_empty": ("ops.delete.range_empty", "start", "no clip of the track plays in that span: see show_timeline"),
     "keyframes_invalid": (
@@ -1223,6 +1288,7 @@ def _op_trim_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, d
             duration,
             in_point=new_in if "in" in op.raw else None,
             out_point=new_out if "out" in op.raw else None,
+            linked=op.raw.get("linked", True),
         )
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
@@ -1247,7 +1313,7 @@ def _op_split_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, 
     track, _ = _clip(project, op)
     right_id = _new_id(run, project, op, "clip")
     try:
-        new, right = timeline_ops.split_clip(project, op.raw["clip"], float(op.raw["at"]))
+        new, right = timeline_ops.split_clip(project, op.raw["clip"], float(op.raw["at"]), op.raw.get("linked", True))
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     new = _rename(new, "clip", right.id, right_id)
@@ -1261,7 +1327,7 @@ def _op_split_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, 
 def _op_move_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     track, _ = _clip(project, op)
     try:
-        new = timeline_ops.move_clip(project, op.raw["clip"], op.raw["to_index"])
+        new = timeline_ops.move_clip(project, op.raw["clip"], op.raw["to_index"], op.raw.get("linked", True))
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return (
@@ -1283,7 +1349,7 @@ def _warn_chapters_moved(run: _Run, op: _Op, before: Project, after: Project) ->
 def _op_remove_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
     track, _ = _clip(project, op)
     try:
-        new = timeline_ops.remove_clip(project, op.raw["clip"], op.raw.get("ripple"))
+        new = timeline_ops.remove_clip(project, op.raw["clip"], op.raw.get("ripple"), op.raw.get("linked", True))
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     _warn_chapters_moved(run, op, project, new)
@@ -1302,8 +1368,9 @@ def _op_delete_range(run: _Run, project: Project, op: _Op) -> tuple[Project, str
     track = _track(run, project, op) if "track" in raw else None
     try:
         new = timeline_ops.delete_range(
-            project, float(raw["start"]), float(raw["end"]), track.id if track else None, raw.get("ripple")
-        )
+            project, float(raw["start"]), float(raw["end"]), track.id if track else None, raw.get("ripple"),
+            raw.get("linked", True),
+        )  # fmt: skip
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     _warn_chapters_moved(run, op, project, new)
@@ -1428,10 +1495,87 @@ def _op_place_clip(run: _Run, project: Project, op: _Op) -> tuple[Project, str, 
             op.raw["clip"],
             start=None if op.raw.get("start") is None else float(op.raw["start"]),
             track_id=op.raw.get("track"),
+            linked=op.raw.get("linked", True),
         )
     except TimelineError as exc:
         raise _rule_failure(op, exc) from None
     return new, f"placed clip {op.raw['clip']} on track {dest_id}", {"clip": op.raw["clip"], "track": dest_id}
+
+
+def _op_detach_audio(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    track, i = _clip(project, op)
+    clip = track.clips[i]
+    row = run.book.get(clip.asset) if clip.kind == "media" and clip.asset else None
+    if row is not None and not row.has_audio:
+        raise _fail(
+            op,
+            "ops.detach.no_audio",
+            f"{clip.source} has no audio stream, so there is no sound to detach",
+            "only a clip of a recording with sound can be detached",
+            "clip",
+        )
+    if "track" in op.raw:
+        _track(run, project, op)
+    audio_id = _new_id(run, project, op, "clip")
+    try:
+        new, sound = clip_links.detach_audio(
+            project,
+            clip.id,
+            audio_clip_id=audio_id,
+            audio_track=op.raw.get("track"),
+            link=op.raw.get("link", True),
+        )
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    lane = timeline_ops.find_track(new, timeline_ops.find_clip(new, sound.id)[0].id)
+    if "track" not in op.raw and lane.id not in {t.id for t in project.tracks}:
+        lane_id = _generated_id(run.batch_hash, "track", op.index, taken=run.taken)
+        run.taken.add(lane_id)
+        new = _rename(new, "track", lane.id, lane_id)
+    else:
+        lane_id = lane.id
+    return (
+        new,
+        f"detached the sound of clip {clip.id} as clip {audio_id} on track {lane_id}",
+        {"clip": clip.id, "audio": audio_id, "track": lane_id},
+    )
+
+
+def _clip_ids(op: _Op, project: Project) -> list[str]:
+    ids = op.raw["clips"]
+    if not all(isinstance(i, str) for i in ids):
+        raise _fail(op, "ops.field.type", "`clips` must be a list of clip ids (strings)", "", "clips")
+    for i in ids:
+        try:
+            timeline_ops.find_clip(project, i)
+        except TimelineError:
+            raise _fail(
+                op,
+                "ops.clip.not_found",
+                f"no clip {i!r}",
+                "clip ids come from show_timeline, or from the `id` of an add_clip earlier in this batch",
+                "clips",
+            ) from None
+    return list(ids)
+
+
+def _op_link_clips(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    ids = _clip_ids(op, project)
+    try:
+        new = clip_links.link_clips(project, ids)
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    group = timeline_ops.find_clip_in(new, ids[0]).link
+    return new, f"linked {len(set(ids))} clips ({group})", {"link": group}
+
+
+def _op_unlink_clips(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
+    ids = _clip_ids(op, project)
+    try:
+        new = clip_links.unlink_clips(project, ids)
+    except TimelineError as exc:
+        raise _rule_failure(op, exc) from None
+    return new, f"unlinked {len(set(ids))} clip(s)", {}
 
 
 def _op_set_track_flags(run: _Run, project: Project, op: _Op) -> tuple[Project, str, dict[str, str]]:
@@ -1718,6 +1862,9 @@ _HANDLERS: dict[str, Callable[[_Run, Project, _Op], tuple[Project, str, dict[str
     "delete_range": _op_delete_range,
     "set_transition": _op_set_transition,
     "set_clip_properties": _op_set_clip_properties,
+    "detach_audio": _op_detach_audio,
+    "link_clips": _op_link_clips,
+    "unlink_clips": _op_unlink_clips,
     "add_text_clip": _op_add_text_clip,
     "set_text_properties": _op_set_text_properties,
     "add_track": _op_add_track,

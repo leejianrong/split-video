@@ -47,14 +47,16 @@ def test_a_version_12_file_loads_at_normal_speed_and_is_saved_as_the_current_ver
     old = {"version": 12, "tracks": [{"id": "m", "kind": "video", "magnetic": True, "clips": [clip]}]}
     loaded = timeline.from_dict(old)
     assert loaded.tracks[0].clips[0].speed == 1.0 and loaded.tracks[0].clips[0].duration == 5.0
-    assert timeline.to_dict(loaded)["version"] == timeline.FORMAT_VERSION == 13
+    assert timeline.to_dict(loaded)["version"] == timeline.FORMAT_VERSION
     assert old["version"] == 12  # the migration made a new dict
 
 
 def test_a_file_with_a_speed_of_zero_is_refused():
     clip = {"id": "c1", "source": "a.mp4", "in": 0, "out": 5, "speed": 0}
     with pytest.raises(ValueError):
-        timeline.from_dict({"version": 13, "tracks": [{"id": "m", "kind": "video", "clips": [clip]}]})
+        timeline.from_dict(
+            {"version": timeline.FORMAT_VERSION, "tracks": [{"id": "m", "kind": "video", "clips": [clip]}]}
+        )
 
 
 # --- duration and layout ------------------------------------------------------------------------------------------
