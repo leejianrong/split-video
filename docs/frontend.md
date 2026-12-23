@@ -4,6 +4,8 @@ The editor is one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-an
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
 Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)), the Text and Audio clip lists and an empty panel for the Effects tab (colour, fades, speed and crop live in the inspector), served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
+The look (palette, fonts, the timecode readout, the (i) pattern) is in [DESIGN.md](DESIGN.md); fonts are bundled with the build (`@fontsource-variable/*`, imported in `main.ts`), so the editor works offline.
+
 ## Views and the shell
 
 One hash selects the view ([ADR 0004, Routing](adr/0004-frontend-stack-and-structure.md#routing)); there is no router

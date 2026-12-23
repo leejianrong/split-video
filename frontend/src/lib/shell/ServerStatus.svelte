@@ -34,9 +34,9 @@
     Connecting to the server…
   {:else if state.kind === 'ready'}
     <span class="dot ok" aria-hidden="true"></span>
-    Server connected as {state.who.name ?? state.who.id}{state.who.auth_required
-      ? ' (token required)'
-      : ''}
+    <span title="Server connected">
+      {state.who.name ?? state.who.id}{state.who.auth_required ? ' (token required)' : ''}
+    </span>
   {:else}
     <span class="dot bad" aria-hidden="true"></span>
     <span class="error" title={state.fix}>Server unreachable: {state.message}</span>
@@ -51,6 +51,7 @@
     gap: var(--space-2);
     margin-left: auto;
     color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
   }
 
   .dot {

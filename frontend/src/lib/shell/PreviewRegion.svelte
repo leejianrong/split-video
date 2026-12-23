@@ -9,11 +9,13 @@
   import { preview } from '../state/preview.svelte';
   import { project } from '../state/project.svelte';
   import IconButton from '../ui/IconButton.svelte';
+  import InfoTip from '../ui/InfoTip.svelte';
+  import Timecode from '../ui/Timecode.svelte';
   import PlaybackSurface from './PlaybackSurface.svelte';
 
   // The preview region: a header with the time readout, the canvas frame in the canvas ratio holding the still of
   // the timeline at the playhead (the still), the chunk videos that play over it (PlaybackSurface), and the transport.
-  const total = $derived(project.project ? formatClock(project.project.duration) : '0:00:00');
+  const total = $derived(project.project?.duration ?? 0);
   const hasClips = $derived(project.timeline?.tracks.some((t) => t.clips.length > 0) ?? false);
 
   const canvas = $derived(canvasOf(project.canvas));
@@ -96,13 +98,16 @@
 
 <main class="preview" data-region="preview" aria-label="Preview">
   <div class="header">
-    <h2>Preview</h2>
-    <span class="readout" data-testid="readout">{formatClock(playhead.time)} / {total}</span>
+    <h2 class="sr-only">Preview</h2>
+    <Timecode seconds={playhead.time} {total} data-testid="readout" />
+    <span class="spacer"></span>
+    <InfoTip label="About fit">
+      How a picture of another shape fills the frame, in the preview and the export.
+    </InfoTip>
     <!-- The export's own setting, so the preview shows the crop the render will have (shared with the Export dialog). -->
     <select
       class="fit"
       aria-label="If the shape differs"
-      title="How a picture of another shape fills the frame, in the preview and the export"
       data-testid="preview-fit"
       bind:value={exports.settings.fit}
     >
@@ -187,7 +192,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    height: 36px;
+    height: 52px;
     padding: 0 var(--space-4);
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
@@ -198,21 +203,14 @@
     padding: 0 var(--space-2);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
-    background: var(--color-bg);
+    background: var(--color-surface-raised);
     color: var(--color-text);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
 
-  h2 {
-    margin-right: auto;
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-text-muted);
-  }
-
-  .readout {
-    font-variant-numeric: tabular-nums;
+  .spacer {
+    flex: 1;
   }
 
   /* The frame is the largest box in the canvas ratio that fits the stage; it is a container so cq units can size it. */
@@ -234,6 +232,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
+    box-shadow: var(--shadow-dialog);
     color: var(--color-text-muted);
   }
 

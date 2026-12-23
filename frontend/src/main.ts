@@ -2,6 +2,8 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import { installShortcuts } from './lib/a11y/dispatcher';
 import { parseHash } from './lib/state/route';
+import '@fontsource-variable/hanken-grotesk';
+import '@fontsource-variable/jetbrains-mono';
 import './lib/styles/tokens.css';
 import './lib/styles/base.css';
 

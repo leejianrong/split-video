@@ -26,6 +26,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
+    box-shadow: var(--shadow-edge);
     overflow: hidden;
   }
 
@@ -38,6 +39,7 @@
     padding: var(--space-1) var(--space-3);
     border-bottom: 1px solid var(--color-border);
     background: var(--color-surface-raised);
+    box-shadow: var(--shadow-edge);
   }
 
   header :global(:is(h2, h3, h4)) {
