@@ -2,7 +2,7 @@
 
 Status: proposed (2026-12-23). Board cards: SPL-208 (this ADR), epics SPL-E26 to SPL-E32. Builds on [0002](0002-agent-first-hosted-ready.md).
 
-Open decisions for Jian are marked **Decide**. Nothing here is built, deployed or paid for.
+Decisions are recorded below. Nothing here is built or deployed. Design overview: the artifact shared with Jian on 2026-12-23.
 
 ## Context
 
@@ -22,17 +22,19 @@ What does not: remote storage, a durable queue and workers, accounts, per-user i
 - **Browser.** Direct-to-storage resumable upload, proxies and range or HLS playback for preview, conflict UI on 409 so a browser and an agent can edit one project.
 - **Phasing.** MVP is sign-in, upload, edit, render, and MCP with a key, for invited users. Quotas and billing come after real usage data. Public sign-up waits for the abuse controls.
 
-## Decide
+## Decisions (2026-12-23, Jian)
 
-1. **Cloud and region.** Recommendation: whichever provider Jian already has an account with; keep the code to S3, Postgres and containers so it stays movable.
-2. **Who first.** Invite-only beta for friends and a few creators, or open sign-up. Recommendation: invite-only.
-3. **Spend ceiling.** Storage, egress and compute are the cost; SPL-209 estimates it per hour of video. Recommendation: set a monthly cap and hard per-user quotas before anyone outside uploads.
-4. **Transcription.** Run it on our workers (GPU cost) or call a paid API. Recommendation: CPU workers first, measure.
-5. **Uploaded content policy.** Streams contain screens, tokens and faces. Redaction (SPL-E23) exists; what we scan for, keep and delete is SPL-210.
+1. **Where it runs: the homelab k3s cluster.** The code sticks to the S3 API, Postgres and containers so it stays movable.
+2. **Who first: invite-only beta.**
+3. **Spend: no cloud bill, so no cap.** Capacity limits instead: per-user storage quotas, concurrent-render caps per user and overall, a visible queue depth. SPL-209 becomes a capacity model (disk, CPU, home upload bandwidth).
+4. **Transcription: CPU workers first**, measured before wider use.
+5. **Uploaded content policy:** SPL-210.
+
+Still open: how invitees reach the cluster (a tunnel with sign-in, recommended, or a VPN), and which identity provider (a self-hosted one on the cluster fits). Backups and a single node mean no availability promise; invitees are told so.
 
 ## Risks
 
-- Egress and ffmpeg time dominate cost; one long render can pin a worker. Limits and quotas first.
+- Home upload bandwidth and ffmpeg time are the limits; one long render can pin a worker. Quotas and caps first.
 - Multi-hour uploads fail often; resumable upload is not optional.
 - User videos are private and may be copyrighted or sensitive; deletion and takedown must work before sign-up opens.
 - Per-user isolation is a security boundary: cross-user access tests gate every route.
