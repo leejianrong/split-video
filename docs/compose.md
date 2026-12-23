@@ -355,6 +355,15 @@ track copies its primary's speed. A title has no speed. Saved only when not 1; t
 version 12 file loads as it is (normal speed) and is written back as version 13, and a build that only knows version 12
 drops the speed on its next save. Not covered: speed ramps and curves.
 
+## Picture and sound as separate clips
+
+`detach_audio` (an [edit op](edit-ops.md#linked-clips), and the clip menu's *Detach audio* in the editor) turns the sound of
+a video clip into a clip of its own on an audio track, linked to the picture, so the sound can be faded, trimmed, offset or
+deleted separately (SPL-197, SPL-198). The file format gains a clip's optional `link` (version 14; a version 13 file loads
+unlinked, and a build that only knows version 13 drops the links on its next save, which leaves the clips editable one by
+one). The export and the preview mix an audio-track clip at its own start with its own source range, so detached, offset and
+J/L-cut sound renders in sync (`tests/integration/test_detached_audio_render.py` measures it).
+
 ## Noise reduction and audio tracks
 
 Two per-clip sound options (SPL-162, SPL-163). Both are properties of a media clip, set with `compose set --denoise` /
