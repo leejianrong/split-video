@@ -53,6 +53,14 @@
     return peer ? { ...drag, ...peer, dy: 0 } : null;
   }
 
+  /** A clip is drawn selected on a lane unless only the other half of a main-track clip is picked (Alt-click). */
+  function pickedHere(clip: ClipOut): boolean {
+    if (!clipSelection.has(clip.id)) return false;
+    const half = clipSelection.half(clip.id);
+    if (!half || !lane.main) return true;
+    return (half === 'audio') === (lane.kind === 'main-audio');
+  }
+
   const OVERSCAN_PX = 240;
   const range = $derived(visibleRange(view, width, OVERSCAN_PX));
   const slice = $derived(visibleSlice(lane.clips, range.start, range.end));
@@ -96,7 +104,7 @@
       {lane}
       {clip}
       {view}
-      selected={clipSelection.has(clip.id)}
+      selected={pickedHere(clip)}
       active={clip.id === activeId}
       drag={dragOf(clip.id)}
       visibleFrom={range.start}
