@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from '../../ui/InfoTip.svelte';
   import { untrack } from 'svelte';
   import { announce } from '../../a11y/announce';
   import { assets } from '../../state/assets.svelte';
@@ -70,8 +71,12 @@
 </script>
 
 <section class="tab" aria-label="Captions" data-testid="captions-tab">
-  <h2>Caption style</h2>
-  <p class="muted">Burned in when you export with captions. They are made from the transcript.</p>
+  <h2 class="with-tip">
+    Caption style
+    <InfoTip label="About captions">
+      Burned in when you export with captions. They are made from the transcript.
+    </InfoTip>
+  </h2>
   {#if target && transcript.status === 'missing'}
     <TranscribeNotice message="Captions are made from the transcript." />
   {/if}
@@ -140,6 +145,12 @@
 </section>
 
 <style>
+  .with-tip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .tab {
     display: flex;
     flex-direction: column;

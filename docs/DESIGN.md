@@ -94,8 +94,11 @@ type. Component: `ui/Timecode.svelte`.
 
 Surfaces carry names, numbers and states with the shortest label. Definitions and how-to text sit behind an `(i)`
 button (`ui/InfoTip.svelte`: a real button with an aria-label, a popover that opens on hover, focus and click, closed
-with Escape). Done so far: the canvas-fit paragraph and the canvas and fit selects' titles. Later cards move the
-remaining paragraphs over as each screen is restyled.
+with Escape). Moved behind (i): the canvas-fit paragraph, the plan review intro, the export dialog's vertical-crop, captions and
+"nothing leaves this machine" notes, the first-run goal hint, the Captions tab intro, and the inspector's fades,
+detach, speed and crop explanations. Kept on the surface because they change what you do next: errors and their fix,
+the locked-lane and mixed-selection notices, the "sound is a clip of its own" note, empty states with their action.
+The library no longer prints "All recordings" at the root.
 
 ## Screens this touches
 
