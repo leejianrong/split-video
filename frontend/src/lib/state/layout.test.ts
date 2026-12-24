@@ -155,4 +155,19 @@ describe('persistence', () => {
     expect(() => saveStored({ sizes: DEFAULT_SIZES, tab: 'media' }, broken)).not.toThrow();
     expect(loadStored(null).tab).toBe('media');
   });
+
+  describe('compact windows (under 1280 px wide)', () => {
+    it('keeps panel, inspector and a 280 px preview in an 800 px window', () => {
+      const s = clampSizes(DEFAULT_SIZES, { width: 800, height: 720 });
+      expect(RAIL_WIDTH + s.panel + s.inspector + 280).toBeLessThanOrEqual(800);
+      expect(s.panel).toBeGreaterThanOrEqual(200);
+      expect(s.inspector).toBeGreaterThanOrEqual(220);
+    });
+
+    it('lets the limits drop only below 1280', () => {
+      const win = (width: number) => ({ width, height: 720 });
+      expect(limitsOf('panel', { ...DEFAULT_SIZES, inspector: 220 }, win(1000)).min).toBe(200);
+      expect(limitsOf('panel', { ...DEFAULT_SIZES, inspector: 280 }, win(1280)).min).toBe(260);
+    });
+  });
 });

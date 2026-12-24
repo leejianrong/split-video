@@ -86,6 +86,10 @@
   button:hover,
   button:focus-visible {
     background: var(--color-accent-subtle);
-    outline: none;
+  }
+
+  button:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus);
+    outline-offset: -2px;
   }
 </style>

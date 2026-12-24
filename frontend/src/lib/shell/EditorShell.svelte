@@ -161,11 +161,18 @@
     flex: 1;
   }
 
-  /* Below 1280 px the editor says so instead of drawing a broken layout (ux-spec decision 9). */
+  /* Under 1280 px the side regions use their compact limits and the preview gives way to 280 px (state/layout.ts). */
+  @media (max-width: 1279px) {
+    .shell {
+      --size-preview-min: 280px;
+    }
+  }
+
+  /* Below 800 px the editor says so instead of drawing a broken layout (ux-spec decision 9). */
   .too-small {
     display: none;
   }
-  @media (max-width: 1279px) {
+  @media (max-width: 799px) {
     .shell {
       display: none;
     }

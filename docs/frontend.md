@@ -32,7 +32,7 @@ The editor shell is `lib/shell/EditorShell.svelte`, a CSS grid of the ux-spec re
 | Inspector | `aside` | 280 to 440 px (340) |
 | Timeline | `section` | 200 px to 60% of the window height (292), full width at the bottom |
 
-Below 1280 px wide the editor shows a "window too small" notice instead of the grid. The regions hold no logic; panel
+Below 800 px wide the editor shows a "window too small" notice instead of the grid. Between 800 and 1280 px the limits are compact (`state/layout.ts`: panel 200, inspector 220, preview 280 px) and the timeline toolbar hides its status words and the class legend. The start and library pages stack to one column under 900 px and drop the top bar note under 640 px, so they work on a phone-sized window. The regions hold no logic; panel
 contents, preview, the inspector's controls are described [below](#the-inspector); lanes are in [the timeline](#the-timeline).
 
 **Resizing.** A `ResizeHandle` sits on the panel's right edge, the inspector's left edge and the timeline's top edge

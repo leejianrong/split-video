@@ -201,6 +201,14 @@
   }
 
   .zoom {
-    width: 200px;
+    flex: 0 1 200px;
+    min-width: 72px;
+  }
+
+  /* A narrow window drops the words (the pressed buttons carry the state) before it clips a tool. */
+  @media (max-width: 1100px) {
+    .status {
+      display: none;
+    }
   }
 </style>

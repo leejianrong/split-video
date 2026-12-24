@@ -67,8 +67,9 @@ own, and no third-party imagery is used.
 
 ## Layout
 
-Wireframe sizes at 1440 x 900. Supported window width 1280 to 1920 px; below
-1280 px a "window too small" notice is shown rather than a broken layout. Height
+Wireframe sizes at 1440 x 900. Supported window width 800 to 1920 px. Under 1280 px the
+side regions use compact limits (panel 200, inspector 220, preview 280 px) and the timeline toolbar drops its words;
+below 800 px a "window too small" notice is shown rather than a broken layout. Height
 minimum 720 px. Touch devices are not supported in M3 (mouse and keyboard only).
 
 | Region | Wireframe size | Min | Resizable | Notes |
@@ -524,7 +525,7 @@ wireframes. The sections above already reflect them.
    failed-render example uses a name an export can produce.
 8. **Preview targets.** A scrubbed still within 500 ms; playback at 720p proxy
    quality. SPL-69 to SPL-72 meet it on the server; SPL-73 says no client compositor for now.
-9. **Window.** Narrower than 1280 px shows a "window too small" notice;
+9. **Window.** Narrower than 800 px shows a "window too small" notice (SPL-207; it was 1280);
    minimum height 720 px; no touch support in M3.
 10. **Dark theme only.**
 11. **Shortcuts.** S splits at the playhead (Ctrl/Cmd+B alias); Delete removes the

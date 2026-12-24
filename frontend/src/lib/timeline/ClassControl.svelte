@@ -141,6 +141,12 @@
     gap: var(--space-1);
   }
 
+  @media (max-width: 1100px) {
+    .legend {
+      display: none;
+    }
+  }
+
   .swatch {
     width: 10px;
     height: 10px;

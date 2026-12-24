@@ -32,16 +32,27 @@ const LIMITS = {
   inspector: { min: 280, max: 440 },
   timeline: { min: 200 },
 } as const;
+/** Windows narrower than this use the compact limits below (the full layout is for 1280 and wider). */
+export const COMPACT_BELOW = 1280;
+/** Compact limits: 72 + 200 + 280 + 220 = 772 px, so the editor holds together down to 800. */
+const COMPACT = {
+  panel: { min: 200, max: 480 },
+  inspector: { min: 220, max: 440 },
+  previewMin: 280,
+} as const;
+const isCompact = (viewport: Viewport) => viewport.width < COMPACT_BELOW;
+const limitTable = (viewport: Viewport) => (isCompact(viewport) ? COMPACT : LIMITS);
+const previewMin = (viewport: Viewport) => (isCompact(viewport) ? COMPACT.previewMin : PREVIEW_MIN);
 /** The timeline may grow to this share of the window height. */
 const TIMELINE_MAX_SHARE = 0.6;
 /** Narrower than this, the editor shows a "window too small" notice instead of a broken layout. */
-export const MIN_WINDOW = { width: 1280, height: 720 } as const;
+export const MIN_WINDOW = { width: 800, height: 720 } as const;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), Math.max(min, max));
 
 /** Width left for the panel and the inspector together once the rail and the preview minimum are kept. */
-const sideBudget = (viewport: Viewport) => viewport.width - RAIL_WIDTH - PREVIEW_MIN;
+const sideBudget = (viewport: Viewport) => viewport.width - RAIL_WIDTH - previewMin(viewport);
 
 /** The limits of one region right now, given the others and the window. */
 export function limitsOf(
@@ -54,7 +65,7 @@ export function limitsOf(
     return { min, max: Math.max(min, Math.floor(viewport.height * TIMELINE_MAX_SHARE)) };
   }
   const other = kind === 'panel' ? sizes.inspector : sizes.panel;
-  const { min, max } = LIMITS[kind];
+  const { min, max } = limitTable(viewport)[kind];
   return { min, max: Math.max(min, Math.min(max, sideBudget(viewport) - other)) };
 }
 
@@ -66,17 +77,18 @@ export function clampOne(kind: Resizable, value: number, sizes: Sizes, viewport:
 
 /**
  * Sizes that fit this window. When the window narrows, the left panel gives way first (down to its minimum), then
- * the inspector; the preview keeps at least 480 px (ux-spec narrowing order).
+ * the inspector; the preview keeps at least 480 px (280 px in a window under 1280 wide; ux-spec narrowing order).
  */
 export function clampSizes(sizes: Sizes, viewport: Viewport): Sizes {
-  let panel = clamp(sizes.panel, LIMITS.panel.min, LIMITS.panel.max);
-  let inspector = clamp(sizes.inspector, LIMITS.inspector.min, LIMITS.inspector.max);
+  const limits = limitTable(viewport);
+  let panel = clamp(sizes.panel, limits.panel.min, limits.panel.max);
+  let inspector = clamp(sizes.inspector, limits.inspector.min, limits.inspector.max);
   let over = panel + inspector - sideBudget(viewport);
   if (over > 0) {
-    const fromPanel = Math.min(over, panel - LIMITS.panel.min);
+    const fromPanel = Math.min(over, panel - limits.panel.min);
     panel -= fromPanel;
     over -= fromPanel;
-    inspector = Math.max(LIMITS.inspector.min, inspector - over);
+    inspector = Math.max(limits.inspector.min, inspector - over);
   }
   const timeline = clamp(
     sizes.timeline,

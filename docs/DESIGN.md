@@ -62,7 +62,13 @@ columns and readouts do not jitter. No uppercase kickers, no eyebrows.
 - Radius: 3 / 5 / 8 px and full. Squarer than before, closer to hardware than to a web card.
 - Depth is by lightness first (Darkroom < Graphite < Slate), shadow second: `--shadow-edge` (a 1 px inner top
   highlight on raised things), `--shadow-popover`, `--shadow-dialog`. No glows, no gradients except the readout bezel.
-- Motion: 120 ms for state changes, 200 ms for panels. Nothing else moves; reduced motion is honoured in `base.css`.
+- Motion: 120 ms for state changes, 200 ms for panels. Nothing else moves; reduced motion is honoured in `base.css`
+  (every animation and transition is cut to 0.01 ms; `e2e/narrow.spec.ts` emulates it and checks a control).
+- Focus: one 2 px ring in `--color-focus` on everything (`base.css`). Where an outline would be clipped or too thin it is
+  replaced by something at least as visible: a ring with a dark inner gap on a timeline clip, a thicker lit line on
+  the resize handles, an outlined row in the clip menu.
+- Narrow windows: the editor holds down to 800 px (compact limits in `state/layout.ts`); the start and library pages
+  stack under 900 px and work at phone width. Under 800 px the editor shows a notice.
 
 ## Layout concept
 
