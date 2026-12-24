@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from '../ui/InfoTip.svelte';
   import { untrack } from 'svelte';
   import { canvasOf } from '../state/canvas';
   import { captions } from '../state/captions.svelte';
@@ -130,10 +131,6 @@
 
       {#if shorts}
         <div class="vertical" data-testid="export-vertical">
-          <p class="note">
-            Shorts are cropped to 9:16 to fill the frame. The preview shows that crop when the
-            canvas is 9:16 and the fit is Crop to fill.
-          </p>
           <Button
             size="sm"
             variant="secondary"
@@ -143,19 +140,25 @@
           >
             Preview the vertical crop
           </Button>
+          <InfoTip label="About vertical shorts">
+            Shorts are cropped to 9:16 to fill the frame. The preview shows that crop when the
+            canvas is 9:16 and the fit is Crop to fill.
+          </InfoTip>
         </div>
       {/if}
 
-      <Checkbox
-        label="Burn in captions ({captions.current?.label ?? captions.look.style} style)"
-        bind:checked={s.captions}
-        disabled={s.preset === 'original' && !shorts}
-        data-testid="export-captions"
-      />
-      <p class="note">
-        Captions come from the recording's transcript; without one the file has none. Change the
-        style in the Captions tab.
-      </p>
+      <div class="with-tip">
+        <Checkbox
+          label="Burn in captions ({captions.current?.label ?? captions.look.style} style)"
+          bind:checked={s.captions}
+          disabled={s.preset === 'original' && !shorts}
+          data-testid="export-captions"
+        />
+        <InfoTip label="About captions">
+          Captions come from the recording's transcript; without one the file has none. Change the
+          style in the Captions tab.
+        </InfoTip>
+      </div>
 
       <TextField
         label="Save to"
@@ -172,8 +175,8 @@
         {:else}
           {emptyText}
         {/if}
+        <InfoTip label="About the export">Nothing leaves this machine.</InfoTip>
       </p>
-      <p class="note">Nothing leaves this machine.</p>
 
       {#if exports.error}
         <p class="problem" role="alert" data-testid="export-error">
@@ -260,13 +263,12 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-3);
   }
-  .vertical {
+  .vertical,
+  .with-tip {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-2);
   }
-  .note,
   .estimate {
     margin: 0;
     color: var(--color-text-muted);
