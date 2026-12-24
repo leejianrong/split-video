@@ -105,9 +105,11 @@ def _make(path, seconds):
 
 
 @pytest.fixture
-def realtime_ffmpeg(monkeypatch):
+def realtime_ffmpeg(monkeypatch, tmp_path):
     """Make every render's ffmpeg read its input at 1x (`-re`) so a short clip takes long enough to
-    cancel mid-way, and record the processes so a test can check none is left running."""
+    cancel mid-way, and record the processes so a test can check none is left running. The patch is on
+    the global `subprocess.Popen`, so a render still running from an earlier test in the same worker
+    can reach it too: only this test's renders (their paths sit under `tmp_path`) are recorded."""
     procs = []
     real_popen = subprocess.Popen
 
@@ -115,7 +117,7 @@ def realtime_ffmpeg(monkeypatch):
         if "-progress" in cmd:
             cmd = [cmd[0], "-re", *cmd[1:]]
         proc = real_popen(cmd, *args, **kwargs)
-        if "-progress" in cmd:
+        if "-progress" in cmd and any(str(tmp_path) in str(a) for a in cmd):
             procs.append(proc)
         return proc
 
