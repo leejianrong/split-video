@@ -45,13 +45,14 @@
   --color-readout-edge: #3a3733;
   --color-overlay: rgb(5 6 8 / 72%);
 
-  /* Timeline clips (docs/ux-spec.md#timeline) */
-  --color-clip-segment: #27424a;
-  --color-clip-song: #1f5a58;
-  --color-clip-overlay: #3b4a8f;
+  /* Timeline clips, one hue per kind so a lane reads at a glance (docs/DESIGN.md#timeline). Tungsten is never a clip
+     colour: it is selection and action. Labels are paper on all of them. */
+  --color-clip-segment: #394452;
+  --color-clip-song: #2c5148;
+  --color-clip-overlay: #4a4d8f;
   --color-clip-music: #6a3f7a;
-  --color-clip-text: #c98a1f;
-  --color-clip-text-ink: #1a1200;
+  --color-clip-linked: #7b3f55;
+  --color-clip-text: #8a4a2f;
   --color-waveform: #3dc0aa;
   --color-playhead: #ff5a5f;
 

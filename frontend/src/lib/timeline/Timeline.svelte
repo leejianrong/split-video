@@ -704,7 +704,8 @@
     grid-column: 1;
     grid-row: 1;
     border-right: 1px solid var(--color-border);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
     box-sizing: border-box;
   }
 
@@ -730,6 +731,7 @@
     width: var(--size-lane-header-width);
     box-sizing: border-box;
     border-right: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
 
   .head-slot {
@@ -743,6 +745,7 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    background: var(--color-bg);
   }
 
   .lanes.over {
@@ -766,16 +769,17 @@
     width: 2px;
     margin-left: -1px;
     background: var(--color-playhead);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-bg) 55%, transparent);
   }
 
   .grip {
     position: absolute;
     top: 0;
-    left: -5px;
-    width: 12px;
-    height: 12px;
+    left: -6px;
+    width: 14px;
+    height: 14px;
     background: var(--color-playhead);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
     cursor: col-resize;
     pointer-events: auto;
     touch-action: none;
@@ -786,7 +790,7 @@
     top: 0;
     border-right: 2px solid var(--color-accent);
     border-left: 2px solid var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
     box-sizing: border-box;
     pointer-events: none;
     z-index: 3;
@@ -796,6 +800,7 @@
     position: absolute;
     width: 3px;
     margin-left: -1px;
+    border-radius: var(--radius-full);
     background: var(--color-accent);
     pointer-events: none;
     z-index: 4;
@@ -804,8 +809,8 @@
   .guide {
     position: absolute;
     top: 0;
-    width: 1px;
-    background: var(--color-accent);
+    width: 0;
+    border-left: 1px dashed var(--color-accent);
     pointer-events: none;
     z-index: 4;
   }
@@ -813,10 +818,12 @@
   .hint {
     position: absolute;
     padding: 1px var(--space-2);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-readout-edge);
     border-radius: var(--radius-sm);
-    background: var(--color-surface-raised);
-    color: var(--color-text);
+    background: var(--color-readout-bg);
+    box-shadow: var(--shadow-recess);
+    color: var(--color-accent);
+    font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: nowrap;
     pointer-events: none;
@@ -839,6 +846,9 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
+    margin: var(--space-2);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
     color: var(--color-text-muted);
     pointer-events: none;
   }

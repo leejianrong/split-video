@@ -59,6 +59,7 @@ const lane = (
   canHide: false,
   canMute: false,
   main: magnetic,
+  linked: false,
 });
 
 describe('trimming', () => {
