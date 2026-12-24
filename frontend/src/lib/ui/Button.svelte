@@ -83,6 +83,8 @@
   .primary {
     background: var(--color-accent);
     color: var(--color-accent-text);
+    font-weight: var(--font-weight-bold);
+    box-shadow: var(--shadow-edge);
   }
   .primary:hover:not(:disabled) {
     background: var(--color-accent-hover);
@@ -95,6 +97,7 @@
     background: var(--color-surface-raised);
     border-color: var(--color-border-strong);
     color: var(--color-text);
+    box-shadow: var(--shadow-edge);
   }
   .secondary:hover:not(:disabled) {
     background: var(--color-surface-hover);

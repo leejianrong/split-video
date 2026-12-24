@@ -9,7 +9,9 @@
 
 <div class="page">
   <header class="bar">
-    <a class="logo" href={hrefTo({ view: 'start' })}>split-video</a>
+    <a class="logo" href={hrefTo({ view: 'start' })}>
+      <span class="mark" aria-hidden="true"></span>split-video
+    </a>
     <span class="title">{title}</span>
     {#if note}<span class="note">{note}</span>{/if}
     <ServerStatus />
@@ -35,10 +37,26 @@
   }
 
   .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--color-text);
     font-weight: var(--font-weight-bold);
     font-size: var(--font-size-md);
+    letter-spacing: var(--letter-spacing-heading);
     text-decoration: none;
+  }
+
+  .mark {
+    width: 6px;
+    height: 18px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+      to bottom,
+      var(--color-accent) 0 42%,
+      transparent 42% 58%,
+      var(--color-accent) 58%
+    );
   }
 
   .title,

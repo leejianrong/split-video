@@ -174,6 +174,7 @@
   /* The selected tab has a teal edge (ux-spec: tab rail). */
   button.selected {
     color: var(--color-text);
+    font-weight: var(--font-weight-medium);
     border-color: var(--color-accent);
   }
   button:disabled {
@@ -227,12 +228,13 @@
     flex: 0 1 58px;
     min-height: 44px;
     padding: 0;
-    border-left: 2px solid transparent;
+    border-left: 3px solid transparent;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
     font-size: var(--font-size-xs);
     text-align: center;
   }
   .rail button.selected {
-    color: var(--color-accent);
+    color: var(--color-accent-hover);
     border-color: var(--color-accent);
     background: var(--color-surface-raised);
   }

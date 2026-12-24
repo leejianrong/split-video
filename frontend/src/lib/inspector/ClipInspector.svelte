@@ -3,6 +3,7 @@
   import { announce } from '../a11y/announce';
   import { assets } from '../state/assets.svelte';
   import { project } from '../state/project.svelte';
+  import InfoTip from '../ui/InfoTip.svelte';
   import { reportEditError } from '../state/editErrors';
   import { clipHasAudio, detachSelection } from '../timeline/actions';
   import { hasSeparateSound, menuState } from '../timeline/links';
@@ -223,17 +224,19 @@
         <div class="group" data-testid="inspector-{id}">
           {#if (id as TabId) === 'video'}
             {#if !many}
-              <Select
-                label="Canvas fit"
-                value={clip.fit ?? 'default'}
-                disabled={locked}
-                options={FIT_OPTIONS}
-                onchange={(e) => void setProps({ fit: e.currentTarget.value }, 'Canvas fit')}
-              />
-              <p class="hint">
-                How a picture of another shape fills the frame. "Export setting" follows the Export
-                dialog; Crop to fill and Letterbox override it for this clip.
-              </p>
+              <div class="with-info">
+                <Select
+                  label="Canvas fit"
+                  value={clip.fit ?? 'default'}
+                  disabled={locked}
+                  options={FIT_OPTIONS}
+                  onchange={(e) => void setProps({ fit: e.currentTarget.value }, 'Canvas fit')}
+                />
+                <InfoTip label="About clip fit">
+                  How a picture of another shape fills the frame. "Export setting" follows the
+                  Export dialog; Crop to fill and Letterbox override it for this clip.
+                </InfoTip>
+              </div>
             {/if}
             <ClipSlider
               label="Scale"
@@ -528,6 +531,13 @@
     flex-direction: column;
     gap: var(--space-3);
     padding-top: var(--space-3);
+  }
+
+  .with-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2);
   }
 
   .row {

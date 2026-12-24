@@ -68,14 +68,15 @@
 
   label {
     grid-area: label;
-    color: var(--color-text);
+    color: var(--color-text-muted);
     font-size: var(--font-size-sm);
   }
 
   output {
     grid-area: out;
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
   }
 

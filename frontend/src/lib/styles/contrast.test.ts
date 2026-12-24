@@ -46,6 +46,14 @@ const TEXT_PAIRS: [string, string][] = [
   ['--color-ok', '--color-surface'],
   ['--color-accent', '--color-surface'],
   ['--color-accent', '--color-surface-raised'],
+  // The timecode readout (DESIGN.md#signature): lit digits, dimmed padding zeros, muted length
+  ['--color-accent', '--color-readout-bg'],
+  ['--color-readout-dim', '--color-readout-bg'],
+  ['--color-text-muted', '--color-readout-bg'],
+  ['--color-accent', '--color-accent-subtle'],
+  ['--color-warn', '--color-surface'],
+  ['--color-warn', '--color-bg'],
+  ['--color-text-muted', '--color-surface-active'],
   // Timeline clip labels
   ['--color-text', '--color-clip-segment'],
   ['--color-text', '--color-clip-song'],
@@ -69,6 +77,8 @@ const CONTROL_PAIRS: [string, string][] = [
   ['--color-danger', '--color-bg'],
   ['--color-warn', '--color-surface-raised'],
   ['--color-ok', '--color-surface-raised'],
+  ['--color-accent', '--color-surface-hover'],
+  ['--color-border-strong', '--color-readout-bg'],
   // Timeline: the playhead and the waveform against their lanes, a clip's selection outline against its colour
   ['--color-playhead', '--color-surface'],
   ['--color-playhead', '--color-bg'],

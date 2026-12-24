@@ -26,8 +26,8 @@
     selected.length === 0
       ? 'Nothing selected'
       : selected.length === 1
-        ? `Selected: ${clipName(selected[0]!)}, ${formatLength(selected[0]!.duration)}`
-        : `Selected: ${selected.length} clips, ${formatLength(selected.reduce((sum, c) => sum + c.duration, 0))}`,
+        ? `${clipName(selected[0]!)}, ${formatLength(selected[0]!.duration)}`
+        : `${selected.length} clips, ${formatLength(selected.reduce((sum, c) => sum + c.duration, 0))}`,
   );
 </script>
 
@@ -74,7 +74,11 @@
 
   .selection {
     margin: 0;
-    color: var(--color-text-muted);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-heading);
   }
 
   .hint {
