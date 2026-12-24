@@ -80,11 +80,11 @@
     gap: var(--space-3);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     border: 1px solid var(--color-border-strong);
-    border-left-width: 4px;
+    border-left-width: 3px;
     border-radius: var(--radius-md);
     background: var(--color-surface-raised);
     color: var(--color-text);
-    box-shadow: var(--shadow-popover);
+    box-shadow: var(--shadow-popover), var(--shadow-edge);
     animation: slide-in var(--duration-base) ease-out;
   }
 

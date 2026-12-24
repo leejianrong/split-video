@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from '../ui/InfoTip.svelte';
   import { formatClock } from '../format';
   import { planReview } from '../state/planReview.svelte';
   import { toasts } from '../state/toasts.svelte';
@@ -31,10 +32,6 @@
 
 <Dialog bind:open={ui.planReviewOpen} title="Review the plan" width={720}>
   <div class="body" data-testid="plan-review">
-    <p class="note">
-      These sections are kept, in recording order. Untick one to cut it, or change its edges.
-      Nothing changes on the timeline until you apply; applying is one step you can undo.
-    </p>
     <ul class="spans" aria-label="Sections of the plan">
       {#each planReview.spans as span (span.id)}
         <li class:off={!span.included} data-testid="plan-span">
@@ -88,18 +85,25 @@
         onchange={(e) => planReview.setCutDead(e.currentTarget.checked)}
       />
     </div>
-    <p class="totals" role="status" aria-live="polite" data-testid="plan-totals">
-      {#if r}
-        <strong data-testid="plan-output">{formatClock(r.output)}</strong> kept in
-        {r.sections}
-        {r.sections === 1 ? 'section' : 'sections'}, {status} for a {formatClock(r.target)} target. Cut
-        {formatClock(r.cut)}.
-      {:else if planReview.loading}
-        Checking the plan…
-      {:else if planReview.included.length === 0}
-        Every section is cut. Tick at least one to keep.
-      {/if}
-    </p>
+    <div class="totals-row">
+      <p class="totals" role="status" aria-live="polite" data-testid="plan-totals">
+        {#if r}
+          <strong data-testid="plan-output">{formatClock(r.output)}</strong> kept in
+          {r.sections}
+          {r.sections === 1 ? 'section' : 'sections'}, {status} for a {formatClock(r.target)} target.
+          Cut
+          {formatClock(r.cut)}.
+        {:else if planReview.loading}
+          Checking the plan…
+        {:else if planReview.included.length === 0}
+          Every section is cut. Tick at least one to keep.
+        {/if}
+      </p>
+      <InfoTip label="About the plan">
+        These sections are kept, in recording order. Untick one to cut it, or change its edges.
+        Nothing changes on the timeline until you apply; applying is one step you can undo.
+      </InfoTip>
+    </div>
     {#each planReview.report?.warnings ?? [] as warning, i (i)}
       <p class="note">{warning['message']}</p>
     {/each}
@@ -166,6 +170,13 @@
     gap: var(--space-4);
     align-items: center;
   }
+  .totals-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
   .note,
   .totals {
     margin: 0;

@@ -66,9 +66,9 @@
     min-width: 160px;
     padding: var(--space-1);
     border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: var(--color-surface-raised);
-    box-shadow: var(--shadow-popover);
+    box-shadow: var(--shadow-popover), var(--shadow-edge);
   }
 
   button {

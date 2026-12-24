@@ -132,8 +132,13 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .kind-main-audio {
-    background: var(--color-bg);
+  /* A locked lane is dimmed and hatched so it reads as "not editable" without relying on the icon alone. */
+  .locked {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--color-text) 4%, transparent) 6px 7px
+    );
   }
 
   .hidden {
@@ -146,5 +151,6 @@
 
   .target {
     background: var(--color-accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--color-accent);
   }
 </style>

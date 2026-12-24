@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from '../ui/InfoTip.svelte';
   import { onMount } from 'svelte';
   import { getSessionApiV1SessionGet, type SessionResponse } from '../api/client';
   import { baseName, formatLength } from '../format';
@@ -162,10 +163,6 @@
         {:else}
           <Icon name="upload" size={44} />
           <p class="big">Drop a video here</p>
-          <p class="muted">
-            Or choose a file from your recordings folder. Streams, gigs and lectures of any length
-            work.
-          </p>
           <div class="actions">
             <Button
               variant="primary"
@@ -202,14 +199,18 @@
           onchange={choose}
         />
       </div>
-      <p class="muted safe"><Icon name="check" size={14} /> Everything stays on this computer.</p>
       <a class="plain" href={hrefTo({ view: 'library', dir: '' })} data-testid="open-library">
         Browse the library instead
       </a>
     </section>
 
     <section class="col" aria-labelledby="step2">
-      <h2 id="step2">2. What do you want to make?</h2>
+      <h2 id="step2" class="with-tip">
+        2. What do you want to make?
+        <InfoTip label="About choosing a goal">
+          Pick a goal now or after the recording is added. It starts as soon as both are set.
+        </InfoTip>
+      </h2>
       <ul class="goals">
         {#each GOALS as g (g.id)}
           <li>
@@ -244,11 +245,6 @@
       {#if asset && !firstRun.started && firstRun.goal !== 'shorts'}
         <!-- Transcription is optional: it needs the add-on, and fails with a fix hint without it. -->
         <Checkbox label="Also transcribe the speech" bind:checked={firstRun.transcribe} />
-      {/if}
-      {#if !asset}
-        <p class="muted">
-          Pick a goal now or after the recording is added. It starts as soon as both are set.
-        </p>
       {/if}
 
       {#if steps.length > 0}
@@ -315,6 +311,12 @@
 <PickDialog bind:open={pickOpen} onpick={(a) => firstRun.setAsset(a)} />
 
 <style>
+  .with-tip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .columns {
     display: flex;
     gap: var(--space-6);
@@ -353,9 +355,13 @@
     gap: var(--space-3);
     min-height: 360px;
     padding: var(--space-6);
-    border: 2px dashed var(--color-border-strong);
+    border: 1px dashed var(--color-border-strong);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
+    box-shadow: var(--shadow-edge);
+    transition:
+      border-color var(--duration-fast),
+      background var(--duration-fast);
     color: var(--color-accent);
     text-align: center;
   }
@@ -399,13 +405,6 @@
     display: none;
   }
 
-  .safe {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-  }
-
   .plain {
     color: var(--color-text-muted);
   }
@@ -425,21 +424,27 @@
     align-items: center;
     gap: var(--space-3);
     width: 100%;
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--color-surface);
+    box-shadow: var(--shadow-edge);
     color: var(--color-text);
     font: inherit;
+    transition:
+      background var(--duration-fast),
+      border-color var(--duration-fast);
     text-align: left;
     cursor: pointer;
   }
   .goal:hover:not(:disabled) {
+    border-color: var(--color-border-strong);
     background: var(--color-surface-hover);
   }
   .goal[aria-pressed='true'] {
     border-color: var(--color-accent);
     background: var(--color-accent-subtle);
+    box-shadow: inset 3px 0 0 var(--color-accent);
   }
   .goal:disabled {
     cursor: not-allowed;
@@ -455,15 +460,19 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-lg);
-    background: var(--color-accent-subtle);
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
     color: var(--color-accent);
   }
 
   .title {
     font-weight: var(--font-weight-bold);
+  }
+
+  .text .muted {
+    font-size: var(--font-size-sm);
   }
 
   .steps {

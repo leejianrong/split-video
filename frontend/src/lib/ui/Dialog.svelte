@@ -119,6 +119,7 @@
     gap: var(--space-3);
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--color-border);
+    box-shadow: var(--shadow-edge);
   }
 
   h2 {
@@ -143,5 +144,6 @@
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
     border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
 </style>

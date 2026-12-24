@@ -188,9 +188,12 @@
     height: var(--size-toolbar-height);
     padding: 0 var(--space-3);
     border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-edge);
   }
 
   .status {
+    margin: 0 var(--space-2) 0 var(--space-1);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
     white-space: nowrap;

@@ -153,6 +153,10 @@
   ];
 </script>
 
+{#snippet about(label: string, text: string)}
+  <div class="about"><InfoTip {label}>{text}</InfoTip></div>
+{/snippet}
+
 <div class="clip-inspector" data-testid="clip-inspector">
   {#if locked}
     <p class="note" role="status">
@@ -298,10 +302,10 @@
               disabled={locked}
               oncommit={(v) => void setProps({ fade_out: v }, 'Fade out')}
             />
-            <p class="hint">
-              The picture and the sound ramp over this long at the clip's ends. Together the two
-              fades cannot be longer than the clip.
-            </p>
+            {@render about(
+              'About fades',
+              "The picture and the sound ramp over this long at the clip's ends. Together the two fades cannot be longer than the clip.",
+            )}
             {#if !many}
               <ClipSlider
                 label="Brightness"
@@ -401,10 +405,10 @@
               >
                 Detach audio
               </Button>
-              <p class="hint">
-                Gives the sound a clip of its own, linked to the picture, so the two can be faded,
-                trimmed or offset separately.
-              </p>
+              {@render about(
+                'About detaching audio',
+                'Gives the sound a clip of its own, linked to the picture, so the two can be faded, trimmed or offset separately.',
+              )}
             {/if}
           {:else if (id as TabId) === 'keyframes'}
             <KeyframesPanel {clip} track={first.track} {locked} />
@@ -434,10 +438,10 @@
             >
               Normal speed
             </Button>
-            <p class="hint" data-testid="speed-note">
-              The clip plays this many times as fast, with the pitch of the sound kept, and lasts
-              {seconds(clip.duration)} on the timeline. Clips after it move to make room.
-            </p>
+            {@render about(
+              'About speed',
+              `The clip plays this many times as fast, with the pitch of the sound kept, and lasts ${seconds(clip.duration)} on the timeline. Clips after it move to make room.`,
+            )}
           {:else if (id as TabId) === 'crop'}
             <div class="presets" role="group" aria-label="Crop to a shape">
               {#each ['9:16', '1:1', '16:9'] as const as preset (preset)}
@@ -468,10 +472,10 @@
                 The picture size of this clip is not known yet, so the shapes are off.
               </p>
             {/if}
-            <p class="hint">
-              Region of the source picture, in percent. Dragging a box on the preview arrives with
-              the preview.
-            </p>
+            {@render about(
+              'About crop',
+              'Region of the source picture, in percent. Dragging a box on the preview arrives with the preview.',
+            )}
             <div class="row">
               {#each [['x', 'Left'], ['y', 'Top'], ['w', 'Width'], ['h', 'Height']] as const as [field, name] (field)}
                 <NumberField
@@ -538,6 +542,11 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: var(--space-2);
+  }
+
+  .about {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .row {

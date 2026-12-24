@@ -4,6 +4,7 @@
   import { classification } from '../state/classification.svelte';
   import { project } from '../state/project.svelte';
   import Button from '../ui/Button.svelte';
+  import InfoTip from '../ui/InfoTip.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Slider from '../ui/Slider.svelte';
   import { BUCKETS } from './bands';
@@ -85,6 +86,12 @@
     </Button>
     {#if open}
       <div class="panel" id="class-thresholds" role="group" aria-label="Class sensitivity">
+        <div class="panel-head">
+          Sensitivity
+          <InfoTip label="About sensitivity">
+            Lower finds more, higher is stricter. The recording is not analysed again.
+          </InfoTip>
+        </div>
         {#each BUCKETS as bucket (bucket.id)}
           <Slider
             label={bucket.label}
@@ -97,9 +104,6 @@
             data-testid="threshold-{bucket.id}"
           />
         {/each}
-        <p class="hint">
-          Lower finds more, higher is stricter. The recording is not analysed again.
-        </p>
       </div>
     {/if}
   {/if}
@@ -149,8 +153,8 @@
 
   .swatch {
     width: 10px;
-    height: 10px;
-    border-radius: var(--radius-sm);
+    height: 4px;
+    border-radius: var(--radius-full);
   }
 
   .panel {
@@ -166,11 +170,13 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
+    box-shadow: var(--shadow-popover);
   }
 
-  .hint {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--font-size-xs);
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: var(--font-weight-medium);
   }
 </style>
