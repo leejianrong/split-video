@@ -112,6 +112,8 @@
   --focus-ring-offset: 2px;
 
   /* Elevation and motion */
+  --shadow-recess: inset 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-recess-deep: inset 0 2px 4px rgb(0 0 0 / 60%);
   --shadow-edge: inset 0 1px 0 rgb(255 255 255 / 5%);
   --shadow-popover: 0 4px 16px rgb(0 0 0 / 45%);
   --shadow-dialog: 0 12px 40px rgb(0 0 0 / 60%);

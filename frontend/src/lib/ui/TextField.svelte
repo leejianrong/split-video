@@ -50,7 +50,7 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background: var(--color-bg);
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 40%);
+    box-shadow: var(--shadow-recess);
     color: var(--color-text);
   }
   input:hover:not(:disabled) {

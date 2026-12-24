@@ -28,7 +28,7 @@
     border: 1px solid var(--color-readout-edge);
     border-radius: var(--radius-md);
     background: var(--color-readout-bg);
-    box-shadow: inset 0 2px 4px rgb(0 0 0 / 60%);
+    box-shadow: var(--shadow-recess-deep);
     font-family: var(--font-mono);
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-medium);
