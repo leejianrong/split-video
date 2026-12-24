@@ -353,6 +353,19 @@ CLI: `split-video agent-guide` prints this guide; the MCP server serves it as th
 prompts `highlights_workflow`, `vertical_short`, `recover_from_error`.
 
 
+## Picture and sound as separate clips
+
+To fade, trim, offset or delete the sound of a clip on its own (an L cut, a voice-over that starts early, the picture
+without the speaker), `apply_ops` with `detach_audio`: `{"op": "detach_audio", "id": "voice", "clip": "<clip id>"}` adds
+a clip of the same recording on an audio track and silences the picture. The two are linked (`link` in `show_timeline`):
+`trim_clip`, `split_clip`, `move_clip`, `remove_clip` and `delete_range` on one are carried over to the other, so they stay
+in sync through every cut. Add `"linked": false` to one of those ops to change a single clip and keep the link, e.g.
+`{"op": "trim_clip", "clip": "voice", "out": 22.5, "linked": false}` for a sound that runs on past the cut (trim the next sound's start first: a lane refuses overlaps), or
+`{"op": "place_clip", "clip": "voice", "start": 0.5}` to offset it. docs/edit-ops.md has a worked L cut. `link_clips` and `unlink_clips` (`{"clips": [...]}`)
+join and separate clips by hand; unlink before `cut_words` or `cut_silences` when the sound has been offset against its
+picture (those refuse it with an `ops.link.cut_offset` issue, never silently). A recording without sound cannot be
+detached (`ops.detach.no_audio`).
+
 ## Chapters
 
 To hide the secrets you confirmed with `review_secrets`, call `redact_secrets_in_project(project, asset, region=...)` (pass the terminal pane as `region` to blur less than the whole frame; `dry_run=true` first). To hide one span by hand, `apply_ops` with `add_redaction`: `{"op": "add_redaction", "asset": "a_...", "start": 120.5, "end": 126, "kind": "blur", "region": {"x": 0.1, "y": 0.4, "w": 0.6, "h": 0.1}}` (a `blur` or `box` over part of the picture, fractions of the source frame) or `"kind": "mute"` / `"bleep"` (no region; the sound is silenced or replaced by a tone and those words are not captioned). Times are seconds into the recording, so a redaction follows its content through every cut. `get_frame()` or `preview` shows the blur before you render. Turn the findings you confirmed with `review_secrets` into redactions with a pad of a second or so each side, and look at the preview: the scan lowers the risk of leaking a secret and does not remove it.

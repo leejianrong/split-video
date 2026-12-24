@@ -19,6 +19,7 @@ import re
 from collections.abc import Callable
 from dataclasses import replace
 
+from split_video import clip_links
 from split_video.timeline import (
     CANVASES,
     CLIP_FITS,
@@ -53,7 +54,8 @@ class RuleViolation(TimelineError):
     `main_track_hidden`, `split_point`, `split_in_fade`, `cut_needs_magnetic`, `fade_not_applicable`, `fade_too_long`,
     `sound_not_applicable`, `audio_tracks_invalid`, `audio_track_unknown`,
     `duck_not_applicable`, `loudness_range`, `ripple_required`, `range_invalid`, `range_empty`,
-    `keyframes_invalid`, `keyframes_not_applicable`."""
+    `keyframes_invalid`, `keyframes_not_applicable`, `link_count`, `link_not_media`, `not_linked`, `detach_not_video`,
+    `detach_not_media`, `already_detached`, `linked_range`, `linked_cut`."""
 
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
@@ -228,22 +230,28 @@ def trim_clip(
     *,
     in_point: float | None = None,
     out_point: float | None = None,
+    linked: bool = True,
 ) -> Project:
+    """Change which part of its source a clip uses. The clips linked to it are trimmed by the same amount (`linked`
+    false: this clip alone, its link kept)."""
     track, i = find_clip(project, clip_id)
     clip = track.clips[i]
     new_in = clip.in_point if in_point is None else in_point
     new_out = clip.out_point if out_point is None else out_point
     check_range(new_in, new_out, source_duration)
     clips = list(track.clips)
-    # On a free track, moving the left edge keeps the content where it is in
-    # time, so the clip's start follows the in point.
-    start = clip.start if track.magnetic else clip.start + (new_in - clip.in_point) / clip.speed
+    # On a free track, moving the left edge keeps the content where it is in time, so the clip's start follows the
+    # in point. Not when it is linked to a clip on the main track: that one stays put and the rest closes up, and
+    # the two must stay in step.
+    ripples = linked and any(t.magnetic for t, _ in clip_links.partners(project, clip))
+    start = clip.start if track.magnetic or ripples else clip.start + (new_in - clip.in_point) / clip.speed
     clips[i] = replace(clip, in_point=new_in, out_point=new_out, start=start)
-    return _with_clips(project, track, clips)
+    new = _with_clips(project, track, clips)
+    return clip_links.follow(project, new) if linked else new
 
 
-def move_clip(project: Project, clip_id: str, to_index: int) -> Project:
-    """Move a clip to `to_index` (0-based) among its track's clips."""
+def move_clip(project: Project, clip_id: str, to_index: int, linked: bool = True) -> Project:
+    """Move a clip to `to_index` (0-based) among its track's clips; the clips linked to it move with it."""
     track, i = find_clip(project, clip_id)
     if not track.magnetic:
         raise RuleViolation("move_on_free", "this track places clips by start time; use place_clip")
@@ -251,14 +259,15 @@ def move_clip(project: Project, clip_id: str, to_index: int) -> Project:
     if not 0 <= to_index < len(clips):
         raise RuleViolation("index_range", f"index {to_index} out of range (0..{len(clips) - 1})")
     clips.insert(to_index, clips.pop(i))
-    return _with_clips(project, track, clips)
+    new = _with_clips(project, track, clips)
+    return clip_links.follow(project, new) if linked else new
 
 
-def remove_clip(project: Project, clip_id: str, ripple: bool | None = None) -> Project:
+def remove_clip(project: Project, clip_id: str, ripple: bool | None = None, linked: bool = True) -> Project:
     """Remove a clip. `ripple` says what happens to the time it leaves: True closes the gap (the clips after it
     shift left by its length), False leaves a hole. The default is the track's own behaviour: the main (magnetic)
     track always closes the gap, a free track leaves a hole. A hole on a magnetic track is refused
-    (`ripple_required`)."""
+    (`ripple_required`). The clips linked to it are removed too (`linked` false: this clip alone)."""
     track, i = find_clip(project, clip_id)
     if ripple is False and track.magnetic:
         raise RuleViolation(
@@ -268,37 +277,34 @@ def remove_clip(project: Project, clip_id: str, ripple: bool | None = None) -> P
     gone = clips.pop(i)
     if ripple and not track.magnetic:
         clips = [replace(c, start=c.start - gone.duration) if c.start >= gone.end - 1e-9 else c for c in clips]
-    return slide_chapters(project, _with_clips(project, track, clips))
+    new = _with_clips(project, track, clips)
+    new = clip_links.follow(project, new) if linked else clip_links.clean(new)
+    return slide_chapters(project, new)
 
 
-def delete_range(
-    project: Project, start: float, end: float, track_id: str | None = None, ripple: bool | None = None
-) -> Project:
-    """Delete the timeline span `start`..`end` (seconds) from one track, cutting clips at its edges. A clip wholly
-    inside goes, a clip across an edge keeps the part outside, a clip across both is split in two. A leftover piece
-    shorter than `MIN_CLIP` is dropped. `ripple` as in `remove_clip`: the main track (default `track_id`) always
-    closes the gap; on a free track True shifts everything after `end` left by `end - start` and False (the
-    default) leaves a hole. Of a split clip the first half keeps the id, the second is new, a plain cut with no
-    fade in and no export name. Only this track is touched."""
-    if not (0 <= start < end) or not (math.isfinite(start) and math.isfinite(end)):
-        raise RuleViolation("range_invalid", f"the range {start:g}s..{end:g}s needs 0 <= start < end")
-    if track_id is None:
-        track_id = _main_id(project)
-        if track_id is None:
-            raise RuleViolation("range_empty", "the project has no video track")
-    track = find_track(project, track_id)
-    if ripple is False and track.magnetic:
-        raise RuleViolation(
-            "ripple_required", f"track {track.id} keeps its clips back to back, so a delete closes the gap"
-        )
+def _cut_clips(
+    track: Track,
+    start: float,
+    end: float,
+    ripple: bool | None,
+    *,
+    only: set[str] | None = None,
+    may_shift: Callable[[Clip], bool] | None = None,
+    right_link: dict[str, str] | None = None,
+) -> tuple[list[Clip], bool]:
+    """The clips of `track` with the span `start`..`end` taken out (see `delete_range`), and whether any was cut.
+    `only` limits the cutting to those clip ids and `may_shift` the clips a ripple moves (a lane of linked sound is
+    cut for its picture's span only). A new right-hand piece of a linked clip joins `right_link[its group]`."""
     width = end - start
     clips: list[Clip] = []
     touched = False
     after_cut = False
     for clip in track.clips:
-        if clip.end <= start + 1e-9 or clip.start >= end - 1e-9:
-            shift = ripple and not track.magnetic and clip.start >= end - 1e-9
-            if after_cut and clip.start >= end - 1e-9 and track.magnetic:
+        outside = clip.end <= start + 1e-9 or clip.start >= end - 1e-9
+        if outside or (only is not None and clip.id not in only):
+            late = clip.start >= end - 1e-9
+            shift = ripple and not track.magnetic and late and (may_shift is None or may_shift(clip))
+            if after_cut and late and track.magnetic:
                 clip, after_cut = replace(clip, transition="cut", transition_duration=0.0), False
             clips.append(replace(clip, start=clip.start - width) if shift else clip)
             continue
@@ -314,6 +320,8 @@ def delete_range(
             )  # fmt: skip
             if pieces:
                 right = replace(right, id=new_id())
+                if right_link is not None and clip.link:
+                    right = replace(right, link=right_link.setdefault(clip.link, new_id()))
             pieces.append(right)
         for piece in pieces:
             if piece.duration < MIN_CLIP - 1e-9:
@@ -321,16 +329,88 @@ def delete_range(
             if not track.magnetic and ripple and piece.start >= end - 1e-9:
                 piece = replace(piece, start=piece.start - width)
             clips.append(piece)
+    return clips, touched
+
+
+def delete_range(
+    project: Project,
+    start: float,
+    end: float,
+    track_id: str | None = None,
+    ripple: bool | None = None,
+    linked: bool = True,
+) -> Project:
+    """Delete the timeline span `start`..`end` (seconds) from one track, cutting clips at its edges. A clip wholly
+    inside goes, a clip across an edge keeps the part outside, a clip across both is split in two. A leftover piece
+    shorter than `MIN_CLIP` is dropped. `ripple` as in `remove_clip`: the main track (default `track_id`) always
+    closes the gap; on a free track True shifts everything after `end` left by `end - start` and False (the
+    default) leaves a hole. Of a split clip the first half keeps the id, the second is new, a plain cut with no
+    fade in and no export name. The clips linked to the cut ones are cut at the same span, and move with their
+    pictures when the gap closes (`linked` false: only this track is touched)."""
+    if not (0 <= start < end) or not (math.isfinite(start) and math.isfinite(end)):
+        raise RuleViolation("range_invalid", f"the range {start:g}s..{end:g}s needs 0 <= start < end")
+    if track_id is None:
+        track_id = _main_id(project)
+        if track_id is None:
+            raise RuleViolation("range_empty", "the project has no video track")
+    track = find_track(project, track_id)
+    if ripple is False and track.magnetic:
+        raise RuleViolation(
+            "ripple_required", f"track {track.id} keeps its clips back to back, so a delete closes the gap"
+        )
+    right_link: dict[str, str] = {}
+    clips, touched = _cut_clips(track, start, end, ripple, right_link=right_link)
     if not touched:
         raise RuleViolation("range_empty", f"no clip of track {track.id} is playing between {start:g}s and {end:g}s")
-    return slide_chapters(project, _with_clips(project, track, clips))
+    new = _with_clips(project, track, clips)
+    if linked:
+        new = _cut_partners(project, new, track, start, end, bool(ripple) or track.magnetic, right_link)
+    return slide_chapters(project, new)
 
 
-def split_clip(project: Project, clip_id: str, at: float) -> tuple[Project, Clip]:
+def _cut_partners(
+    before: Project, after: Project, track: Track, start: float, end: float, closes: bool, right_link: dict[str, str]
+) -> Project:
+    """Cut the span out of the clips linked to those `delete_range` cut on `track`, on their own tracks, and close
+    the gap there too when the first track closed it."""
+    cut = [c for c in track.clips if c.end > start + 1e-9 and c.start < end - 1e-9 and c.link]
+    late_groups = {c.link for c in track.clips if c.link and c.start >= end - 1e-9} | {c.link for c in cut}
+    by_track: dict[str, set[str]] = {}
+    for c in cut:
+        for t, p in clip_links.partners(before, c):
+            by_track.setdefault(t.id, set()).add(p.id)
+    for tid, ids in by_track.items():
+        other = find_track(after, tid)
+        clips, _ = _cut_clips(
+            other, start, end, closes or other.magnetic, only=ids, may_shift=lambda c: c.link in late_groups,
+            right_link=right_link,
+        )  # fmt: skip
+        after = _with_clips(after, other, clips)
+    return clip_links.clean(after)
+
+
+def split_clip(project: Project, clip_id: str, at: float, linked: bool = True) -> tuple[Project, Clip]:
     """Cut a clip in two at `at` (timeline seconds). The left half keeps the id, the clip's start, its crossfade in
     and every property; the right half starts where the left ends, uses the source from where it stops, and is a
     plain cut with no export name. Neither half may be shorter than `MIN_CLIP`, and on the main track the cut may
-    not fall inside a crossfade (the track would shift). Returns the new project and the right half."""
+    not fall inside a crossfade (the track would shift). The clips linked to it are cut at the same time (those the
+    time falls inside; the others are left as they are), and the right halves are linked to each other (`linked`
+    false: this clip alone). Returns the new project and the right half."""
+    new, right = _split_one(project, clip_id, at)
+    group = find_clip_in(project, clip_id).link
+    if not (linked and group):
+        new = clip_links._relink(new, {right.id: ""})
+        return clip_links.clean(new), find_clip_in(new, right.id)
+    joined = {right.id: new_id()}
+    for _, partner in clip_links.partners(project, find_clip_in(project, clip_id)):
+        if partner.start + MIN_CLIP <= at <= partner.end - MIN_CLIP:
+            new, p_right = _split_one(new, partner.id, at)
+            joined[p_right.id] = joined[right.id]
+    new = clip_links._relink(new, joined)
+    return clip_links.clean(new), find_clip_in(new, right.id)
+
+
+def _split_one(project: Project, clip_id: str, at: float) -> tuple[Project, Clip]:
     track, i = find_clip(project, clip_id)
     clip = track.clips[i]
     if not clip.start + MIN_CLIP <= at <= clip.end - MIN_CLIP:
@@ -359,6 +439,7 @@ def remove_source_ranges(
     ranges: list[tuple[float, float]],
     asset_of: Callable[[Clip], str] = lambda c: c.asset,
     make_id: Callable[[], str] = new_id,
+    linked: bool = True,
 ) -> tuple[Project, list[dict[str, float | str]], list[dict[str, float | str]]]:
     """Cut the source seconds in `ranges` (`(lo, hi)` pairs) out of every media clip of `asset` on the magnetic track
     `track_id`, splitting clips as needed and closing the gaps (the track is re-laid out back to back). A clip keeps
@@ -367,7 +448,11 @@ def remove_source_ranges(
     too (the editor cannot hold it). One edit: all clips are rewritten at once.
 
     Returns `(project, removed, dropped)`: `removed` lists `{clip, start, end}` (source seconds taken out of that clip
-    by the ranges) and `dropped` the slivers `{clip, start, end}` that went with them."""
+    by the ranges) and `dropped` the slivers `{clip, start, end}` that went with them.
+
+    The clips linked to a cut clip are cut the same way (`linked` false: not), and the pieces stay in step with their
+    pictures; that needs them to play the same source range at the same speed (`linked_cut`: unlink, or edit them
+    alone, when a sound has been trimmed or offset against its picture)."""
     track = find_track(project, track_id)
     if not track.magnetic:
         raise RuleViolation("cut_needs_magnetic", f"track {track.id} places clips by start time; cut on the main track")
@@ -380,6 +465,8 @@ def remove_source_ranges(
     removed: list[dict[str, float | str]] = []
     dropped: list[dict[str, float | str]] = []
     clips: list[Clip] = []
+    made_by: dict[str, list[Clip]] = {}  # a cut clip's id -> the pieces it became (none: it is gone)
+    pair_link: dict[tuple[str, int], str] = {}
     for clip in track.clips:
         if clip.kind != "media" or asset_of(clip) != asset:
             clips.append(clip)
@@ -405,19 +492,58 @@ def remove_source_ranges(
             if (b - a) / clip.speed < MIN_CLIP - 1e-9:
                 dropped.append({"clip": clip.id, "start": a, "end": b})
         kept = [(a, b) for a, b in pieces if (b - a) / clip.speed >= MIN_CLIP - 1e-9]
+        made_by[clip.id] = []
         for n, (a, b) in enumerate(kept):
             # the fade in belongs to the first piece and the fade out to the last, so a cut never ramps the middle
             fade_out = clip.fade_out if n == len(kept) - 1 else 0.0
             if n == 0:
-                clips.append(replace(clip, in_point=a, out_point=b, fade_out=fade_out))
+                piece = replace(clip, in_point=a, out_point=b, fade_out=fade_out)
             else:
-                clips.append(
-                    replace(
-                        clip, id=make_id(), in_point=a, out_point=b, transition="cut", transition_duration=0.0,
-                        fade_in=0.0, fade_out=fade_out, export_name=None,
-                    )
+                piece = replace(
+                    clip, id=make_id(), in_point=a, out_point=b, transition="cut", transition_duration=0.0,
+                    fade_in=0.0, fade_out=fade_out, export_name=None,
+                    link=pair_link.setdefault((clip.id, n), new_id()) if clip.link else "",
                 )  # fmt: skip
-    return slide_chapters(project, _with_clips(project, track, clips)), removed, dropped
+            clips.append(piece)
+            made_by[clip.id].append(piece)
+    mirrored: dict[str, list[tuple[Clip, Clip]]] = {}  # a cut clip's id -> (its partner, the leader clip's original)
+    if linked:
+        for clip in track.clips:
+            for _, partner in clip_links.partners(project, clip) if clip.id in made_by else []:
+                if (partner.in_point, partner.out_point, partner.speed, partner.asset) != (
+                    clip.in_point, clip.out_point, clip.speed, clip.asset
+                ):  # fmt: skip
+                    raise RuleViolation(
+                        "linked_cut",
+                        f"clip {clip.id!r} is linked to {partner.id!r}, which does not play the same part of the recording "
+                        "(it was trimmed or offset): unlink them first",
+                    )
+                mirrored.setdefault(clip.id, []).append((partner, clip))
+    new = _with_clips(project, track, clips)
+    if mirrored:
+        starts = {c.id: c.start for c in find_track(new, track_id).clips}
+        for lid, pairs in mirrored.items():
+            for partner, leader in pairs:
+                lane = find_track(new, find_clip(new, partner.id)[0].id)
+                made = made_by[lid]
+                pieces_out = [
+                    replace(
+                        partner,
+                        id=partner.id if n == 0 else make_id(),
+                        in_point=lp.in_point,
+                        out_point=lp.out_point,
+                        start=starts[lp.id] + partner.start - leader.start,
+                        fade_in=partner.fade_in if n == 0 else 0.0,
+                        fade_out=partner.fade_out if n == len(made) - 1 else 0.0,
+                        link=lp.link,
+                    )
+                    for n, lp in enumerate(made)
+                ]
+                kept = [c for c in lane.clips if c.id != partner.id]
+                new = _with_clips(new, lane, [*kept, *pieces_out])
+    if linked:
+        new = clip_links.follow(project, new)
+    return slide_chapters(project, new), removed, dropped
 
 
 def set_transition(project: Project, clip_id: str, transition: str, duration: float = 0.0) -> Project:
@@ -829,9 +955,17 @@ def move_track(project: Project, track_id: str, to_index: int) -> Project:
     return replace(project, tracks=tuple(tracks))
 
 
-def place_clip(project: Project, clip_id: str, *, start: float | None = None, track_id: str | None = None) -> Project:
-    """Put a clip at `start` seconds on a free track, optionally moving it to
-    another free track of the same kind. Refuses overlaps."""
+def place_clip(
+    project: Project,
+    clip_id: str,
+    *,
+    start: float | None = None,
+    track_id: str | None = None,
+    linked: bool = True,
+) -> Project:
+    """Put a clip at `start` seconds on a free track, optionally moving it to another free track of the same kind.
+    Refuses overlaps. The linked clips on free tracks move by the same amount; one on the main track stays where it is
+    (so placing the sound of a main-track clip changes its offset, a J or L cut). `linked` false: this clip alone."""
     src, i = find_clip(project, clip_id)
     clip = src.clips[i]
     dest = src if track_id is None else find_track(project, track_id)
@@ -842,10 +976,12 @@ def place_clip(project: Project, clip_id: str, *, start: float | None = None, tr
     moved = replace(clip, start=clip.start if start is None else start)
     if dest.id == src.id:
         clips = [moved if c.id == clip_id else c for c in src.clips]
-        return _with_clips(project, src, clips)
-    project = _with_clips(project, src, [c for c in src.clips if c.id != clip_id])
-    dest = find_track(project, dest.id)
-    return _with_clips(project, dest, [*dest.clips, moved])
+        new = _with_clips(project, src, clips)
+    else:
+        new = _with_clips(project, src, [c for c in src.clips if c.id != clip_id])
+        dest = find_track(new, dest.id)
+        new = _with_clips(new, dest, [*dest.clips, moved])
+    return clip_links.follow(project, new) if linked else new
 
 
 def check_range(in_point: float, out_point: float, source_duration: float) -> None:

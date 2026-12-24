@@ -312,3 +312,46 @@ def test_cli_takes_inline_json_like_a_file_or_stdin(media_dir, tmp_path):  # noq
     assert json.loads(out.stdout)["applied"] == 6
     bad = runner.invoke(app, ["apply-ops", "{not json", "--root", str(root)])
     assert bad.exit_code != 0
+
+
+def detach_ops(root):
+    main = LocalProjectStore(root).load_timeline(NAME).tracks[0]
+    return {
+        "schema_version": 1,
+        "project": NAME,
+        "ops": [
+            {"op": "detach_audio", "id": "snd", "clip": main.clips[0].id},
+            {"op": "trim_clip", "clip": main.clips[0].id, "out": 2},
+            {"op": "unlink_clips", "clips": ["snd"]},
+        ],
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_detach_audio_and_links_give_the_same_json_on_every_surface(media_dir, tmp_path, anyio_backend):  # noqa: F811
+    results = {}
+    for surface in ("engine", "http", "cli", "mcp"):
+        root, _ = seeded(media_dir, tmp_path, surface)
+        doc = detach_ops(root)
+        if surface == "engine":
+            results[surface] = edit_ops.apply_ops(LocalMediaStore(root), LocalProjectStore(root), doc)
+        elif surface == "http":
+            got = TestClient(create_app(root, DEFAULTS)).post(f"/api/v1/compose/projects/{NAME}/ops", json=doc)
+            assert got.status_code == 200, got.text
+            results[surface] = got.json()
+        elif surface == "cli":
+            out = cli_ops(root, doc, tmp_path=tmp_path)
+            assert out.exit_code == 0, out.output
+            results[surface] = json.loads(out.stdout)
+        else:
+            async with Client(create_server(root)) as mcp:
+                results[surface] = await mcp_call(mcp, "apply_ops", ops=doc)
+        if surface == "engine":
+            project = LocalProjectStore(root).load_timeline(NAME)
+            sound = next(c for t in project.tracks if t.kind == "audio" for c in t.clips if c.id == "snd")
+            assert (sound.in_point, sound.out_point, sound.start) == (0.0, 2.0, 0.0)  # trimmed with its picture
+            assert sound.link == "" and project.tracks[0].clips[0].gain == 0.0  # then unlinked
+    first = results["engine"]
+    assert first["applied"] == 3 and first["results"][0]["ids"]["audio"] == "snd"
+    assert all(r == first for r in results.values()), results

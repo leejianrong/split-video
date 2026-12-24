@@ -594,7 +594,7 @@ def test_every_op_has_a_handler_a_doc_row_and_a_single_edit_twin():
     assert list(edit_ops.OPS) == [
         "add_clip", "trim_clip", "set_keyframes", "split_clip", "move_clip", "remove_clip", "delete_range", "set_transition",
         "set_clip_properties", "add_text_clip", "set_text_properties", "add_track", "remove_track", "move_track", "place_clip",
-        "set_track_flags", "cut_words", "cut_silences", "set_canvas", "set_loudness", "stack_layout", "add_chapter",
+        "detach_audio", "link_clips", "unlink_clips", "set_track_flags", "cut_words", "cut_silences", "set_canvas", "set_loudness", "stack_layout", "add_chapter",
         "set_chapter", "remove_chapter", "add_marker", "set_marker", "remove_marker", "add_redaction", "remove_redaction",
     ]  # fmt: skip
 
@@ -609,6 +609,7 @@ def refusals(w):
         {"op": "add_track", "id": "au", "kind": "audio"},
         {"op": "add_text_clip", "id": "tx", "track": "ov", "text": "hi", "duration": 2},
         {"op": "add_clip", "id": "ovc", "asset": a, "track": "ov", "in": 0, "out": 5, "start": 10},
+        {"op": "add_clip", "id": "auc", "asset": a, "track": "au", "in": 0, "out": 5, "start": 0},
     ]
     main_id = main.id
     return scene, [
@@ -664,6 +665,15 @@ def refusals(w):
         ({"op": "remove_clip", "clip": first, "ripple": False}, "ops.delete.ripple_required", "/ripple"),
         ({"op": "delete_range", "start": 5, "end": 5}, "ops.delete.range_invalid", "/end"),
         ({"op": "delete_range", "start": 500, "end": 600}, "ops.delete.range_empty", "/start"),
+        ({"op": "detach_audio", "clip": "auc"}, "ops.detach.not_video", "/clip"),
+        ({"op": "detach_audio", "clip": "tx"}, "ops.detach.not_media", "/clip"),
+        ({"op": "detach_audio", "clip": main.clips[2].id}, "ops.detach.no_audio", "/clip"),
+        ({"op": "detach_audio", "clip": first, "track": main_id}, "ops.clip.track_kind_mismatch", "/track"),
+        ({"op": "link_clips", "clips": [first]}, "ops.link.count", "/clips"),
+        ({"op": "link_clips", "clips": [first, "tx"]}, "ops.link.not_media", "/clips"),
+        ({"op": "link_clips", "clips": [first, "ghost"]}, "ops.clip.not_found", "/clips"),
+        ({"op": "link_clips", "clips": [first, 7]}, "ops.field.type", "/clips"),
+        ({"op": "unlink_clips", "clips": [first]}, "ops.link.not_linked", "/clips"),
         ({"op": "move_track", "track": "ov", "to_index": 9}, "ops.index.out_of_range", "/to_index"),
         ({"op": "place_clip", "clip": "ovc", "track": "au"}, "ops.clip.track_kind_mismatch", "/track"),
         ({"op": "place_clip", "clip": "ovc", "track": main_id}, "ops.clip.dest_is_magnetic", "/track"),

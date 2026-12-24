@@ -104,7 +104,7 @@
   aria-selected={selected}
   aria-label="{name}, {formatLength(clip.duration)}, starts at {formatClock(clip.start)}{locked
     ? ', locked'
-    : ''}"
+    : ''}{clip.link ? ', linked' : ''}"
   tabindex={active ? 0 : -1}
   title={name}
   style:left="{left}px"
@@ -113,6 +113,7 @@
   style:transform={drag && drag.dy ? `translateY(${drag.dy}px)` : undefined}
   data-testid="clip"
   data-clip-id={clip.id}
+  data-link={clip.link || undefined}
   data-lane-id={lane.id}
   data-kind={lane.kind}
   data-start={clip.start}
@@ -141,6 +142,11 @@
   {/if}
   {#if locked}
     <span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
+  {/if}
+  {#if clip.link && !audio}
+    <span class="chain" aria-hidden="true" title="Linked: edited together">
+      <Icon name="link" size={12} />
+    </span>
   {/if}
   {#each diamonds as diamond (diamond.at)}
     {@const time = moving?.at === diamond.at ? moving.time : diamond.time}
@@ -283,6 +289,15 @@
     padding: 0 var(--space-2);
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+  }
+
+  .chain {
+    position: absolute;
+    left: var(--space-1);
+    bottom: var(--space-1);
+    display: inline-flex;
+    opacity: 0.8;
+    pointer-events: none;
   }
 
   .lock {

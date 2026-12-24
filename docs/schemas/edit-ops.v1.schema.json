@@ -469,6 +469,10 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
+        },
         "op": {
           "const": "delete_range",
           "description": "The operation.",
@@ -495,6 +499,60 @@
       ],
       "type": "object"
     },
+    "detach_audio": {
+      "additionalProperties": false,
+      "description": "Give a video clip's sound a clip of its own on an audio track: the same source range, start and speed, with the video clip's volume set to 0 (`timeline_service.detach_audio`). Linked, so the two are edited together until `unlink_clips`.",
+      "properties": {
+        "clip": {
+          "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Id for the new audio clip, so later ops in this batch can name it (letters, digits, `_`, `-`, `.`). Generated deterministically from the batch and this op's position when absent; the result reports it.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "link": {
+          "default": true,
+          "description": "Link the picture and the sound (default true).",
+          "type": "boolean"
+        },
+        "op": {
+          "const": "detach_audio",
+          "description": "The operation.",
+          "type": "string"
+        },
+        "track": {
+          "description": "Id of the track (from show_timeline, or the `id` of an earlier op in this batch) (an audio track) for the sound; default: a lane of detached sound that is free there, else a new audio track.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "clip"
+      ],
+      "type": "object"
+    },
+    "link_clips": {
+      "additionalProperties": false,
+      "description": "Link clips so trims, moves, cuts and deletes of one are carried over to the others (`timeline_service.link_clips`). Groups merge: a clip's old group comes along.",
+      "properties": {
+        "clips": {
+          "description": "Ids of the clips to link, 2 to 16, all media clips (strings).",
+          "type": "array"
+        },
+        "op": {
+          "const": "link_clips",
+          "description": "The operation.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "clips"
+      ],
+      "type": "object"
+    },
     "move_clip": {
       "additionalProperties": false,
       "description": "Move a clip within its magnetic track (`timeline_service.move_clip`).",
@@ -502,6 +560,10 @@
         "clip": {
           "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
           "type": "string"
+        },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
         },
         "op": {
           "const": "move_clip",
@@ -555,6 +617,10 @@
           "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
           "type": "string"
         },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
+        },
         "op": {
           "const": "place_clip",
           "description": "The operation.",
@@ -603,6 +669,10 @@
         "clip": {
           "description": "Id of the clip (from show_timeline, or the `id` of an earlier op in this batch).",
           "type": "string"
+        },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
         },
         "op": {
           "const": "remove_clip",
@@ -1310,6 +1380,10 @@
           "maxLength": 64,
           "type": "string"
         },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
+        },
         "op": {
           "const": "split_clip",
           "description": "The operation.",
@@ -1446,6 +1520,10 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "linked": {
+          "description": "Carry the edit over to the clips linked to this one (default true). `false` edits this clip alone and keeps the link: the way to give the sound an offset or a J/L cut.",
+          "type": "boolean"
+        },
         "op": {
           "const": "trim_clip",
           "description": "The operation.",
@@ -1460,6 +1538,26 @@
       "required": [
         "op",
         "clip"
+      ],
+      "type": "object"
+    },
+    "unlink_clips": {
+      "additionalProperties": false,
+      "description": "Take clips out of their link groups; a clip left alone in its group is unlinked too (`timeline_service.unlink_clips`).",
+      "properties": {
+        "clips": {
+          "description": "Ids of the clips to unlink (strings), at least one linked.",
+          "type": "array"
+        },
+        "op": {
+          "const": "unlink_clips",
+          "description": "The operation.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "clips"
       ],
       "type": "object"
     }
@@ -1534,6 +1632,15 @@
           },
           {
             "$ref": "#/$defs/place_clip"
+          },
+          {
+            "$ref": "#/$defs/detach_audio"
+          },
+          {
+            "$ref": "#/$defs/link_clips"
+          },
+          {
+            "$ref": "#/$defs/unlink_clips"
           },
           {
             "$ref": "#/$defs/set_track_flags"

@@ -5,6 +5,8 @@
   import { project } from '../state/project.svelte';
   import InfoTip from '../ui/InfoTip.svelte';
   import { reportEditError } from '../state/editErrors';
+  import { clipHasAudio, detachSelection } from '../timeline/actions';
+  import { hasSeparateSound, menuState } from '../timeline/links';
   import Button from '../ui/Button.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
   import Select from '../ui/Select.svelte';
@@ -44,6 +46,10 @@
     entries.every((e) => e.track.kind === 'video' && !e.track.magnetic && e.clip.kind !== 'text'),
   );
   const locked = $derived(entries.some((e) => e.track.locked));
+  const separateSound = $derived(hasSeparateSound(project.timeline, clip));
+  const canDetach = $derived(
+    menuState(project.timeline, [clip.id], clipHasAudio).detach.length > 0,
+  );
 
   type TabId = 'video' | 'audio' | 'speed' | 'keyframes' | 'crop' | 'captions';
   const tabs = $derived.by(() => {
@@ -360,6 +366,46 @@
               disabled={locked}
               onchange={(e) => void setProps({ muted: e.currentTarget.checked }, 'Mute')}
             />
+            {#if allAudioTrack}
+              <ClipSlider
+                label="Fade in (s)"
+                value={clip.fade_in ?? 0}
+                min={0}
+                max={10}
+                step={0.1}
+                format={seconds}
+                disabled={locked}
+                oncommit={(v) => void setProps({ fade_in: v }, 'Fade in')}
+              />
+              <ClipSlider
+                label="Fade out (s)"
+                value={clip.fade_out ?? 0}
+                min={0}
+                max={10}
+                step={0.1}
+                format={seconds}
+                disabled={locked}
+                oncommit={(v) => void setProps({ fade_out: v }, 'Fade out')}
+              />
+            {:else if !many && separateSound}
+              <p class="hint" data-testid="sound-detached-note">
+                The sound of this clip is a clip of its own on an audio lane. Select it (Alt-click
+                picks it alone) to change its volume or fades; this clip stays silent.
+              </p>
+            {:else if !many && canDetach}
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="detach-audio"
+                onclick={() => void detachSelection([clip.id])}
+              >
+                Detach audio
+              </Button>
+              <p class="hint">
+                Gives the sound a clip of its own, linked to the picture, so the two can be faded,
+                trimmed or offset separately.
+              </p>
+            {/if}
           {:else if (id as TabId) === 'keyframes'}
             <KeyframesPanel {clip} track={first.track} {locked} />
           {:else if (id as TabId) === 'speed'}
