@@ -43,6 +43,7 @@ const lane = (
   canHide: false,
   canMute: false,
   main: magnetic,
+  linked: false,
 });
 
 function setup(pxPerSecond = 10, snapPoints?: (id: string) => readonly number[] | null) {
