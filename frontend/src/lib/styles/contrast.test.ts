@@ -59,7 +59,11 @@ const TEXT_PAIRS: [string, string][] = [
   ['--color-text', '--color-clip-song'],
   ['--color-text', '--color-clip-overlay'],
   ['--color-text', '--color-clip-music'],
-  ['--color-clip-text-ink', '--color-clip-text'],
+  ['--color-text', '--color-clip-linked'],
+  ['--color-text', '--color-clip-text'],
+  // Selected clip: the label chip is tungsten ink on tungsten, the drag hint is tungsten on the readout
+  ['--color-accent-text', '--color-accent'],
+  ['--color-text-muted', '--color-surface-raised'],
 ];
 
 const CONTROL_PAIRS: [string, string][] = [
@@ -86,6 +90,15 @@ const CONTROL_PAIRS: [string, string][] = [
   ['--color-waveform', '--color-bg'],
   ['--color-text', '--color-clip-segment'],
   ['--color-text', '--color-clip-song'],
+  // The tungsten selection outline against every clip colour
+  ...[
+    '--color-clip-segment',
+    '--color-clip-song',
+    '--color-clip-overlay',
+    '--color-clip-music',
+    '--color-clip-linked',
+    '--color-clip-text',
+  ].map((clip): [string, string] => ['--color-accent', clip]),
 ];
 
 describe('token pairs (ux-spec accessibility: AA)', () => {

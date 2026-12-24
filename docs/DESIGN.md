@@ -104,8 +104,22 @@ The library no longer prints "All recordings" at the root.
 
 Tokens: everything. Restyled by SPL-204: the top bar, the library and start frame (`PageFrame`), the tab rail and
 panels (`Panel`, `Tabs`), the preview header and transport, the inspector header, and the shared controls (`Button`,
-`IconButton`, `Select`, `TextField`, `Slider`, `Checkbox`, `Tooltip`). Timeline internals only change where a token
-changed; the timeline restyle is SPL-205.
+`IconButton`, `Select`, `TextField`, `Slider`, `Checkbox`, `Tooltip`). The timeline is [below](#timeline) (SPL-205).
+
+## Timeline
+
+The timeline is the hero, so it gets the most careful colour. Rules:
+
+- One hue per clip kind, all with paper labels (4.5:1): main segment (steel `#394452`), song (pine `#2c5148`), overlay
+  (indigo `#4a4d8f`), music (plum `#6a3f7a`), linked audio (rose `#7b3f55`), text (clay `#8a4a2f`). Each lane header
+  carries a 3 px strip in its kind's colour, so a header and its clips pair up. The main audio lane's strip is the
+  waveform teal.
+- Tungsten is never a clip colour. A selected clip gets a tungsten outline and a tungsten label chip; snap guides, drop
+  markers and the range overlay are tungsten; the drag hint is a small readout (mono, tungsten on Readout).
+- Teal is the recording's signal only (waveform). The playhead stays red with a dark keyline so it shows on any clip.
+- Keyboard focus on a clip is the focus ring plus a dark inner gap, so it shows on a selected clip too.
+- Linked audio: the lane header and the clips carry a chain mark; a locked lane is hatched, not only dimmed.
+- Ruler: Graphite strip, JetBrains Mono labels, minor ticks half-strength. Lanes sit on Darkroom, headers on Graphite.
 
 ## Plan review
 
