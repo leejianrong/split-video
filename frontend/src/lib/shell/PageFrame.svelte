@@ -45,6 +45,7 @@
     font-size: var(--font-size-md);
     letter-spacing: var(--letter-spacing-heading);
     text-decoration: none;
+    white-space: nowrap;
   }
 
   .mark {
@@ -64,9 +65,32 @@
     color: var(--color-text-muted);
   }
 
+  .title,
+  .note {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .main {
     flex: 1;
     min-width: 0;
     padding: var(--space-6) var(--space-7);
+  }
+
+  /* Small windows (down to a phone): tighter bar and padding, the reassurance note makes room. */
+  @media (max-width: 900px) {
+    .main {
+      padding: var(--space-5) var(--space-4);
+    }
+  }
+  @media (max-width: 640px) {
+    .bar {
+      gap: var(--space-3);
+    }
+    .note {
+      display: none;
+    }
   }
 </style>

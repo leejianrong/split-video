@@ -50,6 +50,7 @@
     align-items: center;
     gap: var(--space-2);
     margin-left: auto;
+    white-space: nowrap;
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
   }

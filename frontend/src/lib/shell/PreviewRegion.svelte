@@ -193,14 +193,18 @@
     align-items: center;
     gap: var(--space-3);
     height: 52px;
+    min-width: 0;
     padding: 0 var(--space-4);
+    overflow: hidden;
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
   }
 
   .fit {
     height: var(--control-height-sm, 28px);
+    min-width: 0;
     padding: 0 var(--space-2);
+    text-overflow: ellipsis;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background: var(--color-surface-raised);

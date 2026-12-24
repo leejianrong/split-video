@@ -324,6 +324,16 @@
     margin: 0 auto;
   }
 
+  @media (max-width: 900px) {
+    .columns {
+      flex-direction: column;
+    }
+
+    .drop {
+      min-height: 220px;
+    }
+  }
+
   .col {
     display: flex;
     flex-direction: column;

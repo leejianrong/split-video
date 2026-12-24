@@ -177,7 +177,12 @@
 
   .buttons :global(.btn) {
     min-width: 0;
-    padding: 0 var(--space-2);
+    height: auto;
+    min-height: var(--control-height-md);
+    padding: var(--space-1) var(--space-2);
+    line-height: var(--line-height-tight);
+    text-wrap: balance;
+    white-space: normal;
   }
 
   .runs {

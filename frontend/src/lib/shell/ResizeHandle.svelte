@@ -155,4 +155,10 @@
   .handle:focus-visible .line {
     background: var(--color-focus);
   }
+  .vertical:focus-visible .line {
+    width: 4px;
+  }
+  .horizontal:focus-visible .line {
+    height: 4px;
+  }
 </style>
