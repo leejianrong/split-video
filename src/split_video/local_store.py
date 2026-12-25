@@ -41,6 +41,15 @@ from pathlib import Path
 from typing import Any
 
 from split_video import history, linked_tracks, timeline
+from split_video.project_documents import (
+    ProjectDocument,
+    parse_split,
+    read_timeline,
+    revision_of,
+    split_document,
+    timeline_document,
+    usable_log,
+)
 from split_video.store import (
     CONFLICT_KINDS,
     HistoryKind,
@@ -60,7 +69,6 @@ except ImportError:  # pragma: no cover - Windows
 
 log = logging.getLogger(__name__)
 
-SPLIT_FORMAT_VERSION = 2
 SPLIT_SUFFIX = ".split-video-project.json"
 TIMELINE_SUFFIX = ".split-video-timeline.json"
 LOCK_SUFFIX = ".lock"  # appended to a project file's name: the file `flock`ed around its writes
@@ -104,12 +112,6 @@ def _write_lock(project_file: Path) -> Iterator[None]:
                     fcntl.flock(fd, fcntl.LOCK_UN)
                 finally:
                     os.close(fd)
-
-
-def _revision_of(data: object) -> int:
-    """The `revision` key of a parsed project file; 0 if it is absent or not a non-negative integer."""
-    value = data.get("revision", 0) if isinstance(data, dict) else 0
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def _read_json(path: Path) -> Any:
@@ -165,22 +167,6 @@ class LocalProjectStore:
 
     # --- split-point projects ----------------------------------------------------
 
-    def _parse_split(self, data: Any) -> list[SavedSegment] | None:
-        try:
-            return [
-                SavedSegment(
-                    start=float(s["start"]),
-                    end=float(s["end"]),
-                    label=str(s.get("label", "")),
-                    color=s.get("color"),
-                    included=bool(s.get("included", True)),
-                    export_name=s.get("export_name"),
-                )
-                for s in data["segments"]
-            ]
-        except (KeyError, TypeError, ValueError):
-            return None
-
     def load_split(self, project_id: str) -> list[SavedSegment] | None:
         try:
             return self.load_split_versioned(project_id).value
@@ -192,31 +178,15 @@ class LocalProjectStore:
             data = _read_json(self.split_sidecar_path(project_id))
         except ValueError:
             return Versioned(None, 0)
-        return Versioned(self._parse_split(data), _revision_of(data))
+        return Versioned(parse_split(data), revision_of(data))
 
     def _write_split(self, video_name: str, path: Path, segments: list[SavedSegment], revision: int) -> None:
-        payload = {
-            "version": SPLIT_FORMAT_VERSION,
-            "revision": revision,
-            "source_file": video_name,
-            "segments": [
-                {
-                    "start": s.start,
-                    "end": s.end,
-                    "label": s.label,
-                    "color": s.color,
-                    "included": s.included,
-                    "export_name": s.export_name,
-                }
-                for s in segments
-            ],
-        }
-        _write_json_atomically(path, payload)
+        _write_json_atomically(path, split_document(video_name, segments, revision))
 
     def save_split(self, project_id: str, segments: list[SavedSegment], base_revision: int | None = None) -> int:
         video, path = self._split_paths(project_id)
         with announcing_write("split", project_id, self), _write_lock(path):
-            current = _revision_of(_read_json(path))
+            current = revision_of(_read_json(path))
             check_base_revision("split project", project_id, current, base_revision)
             self._write_split(video.name, path, segments, current + 1)
         announce_revision(RevisionChange("split", project_id, current + 1, self))
@@ -231,9 +201,9 @@ class LocalProjectStore:
         video, path = self._split_paths(project_id)
         with announcing_write("split", project_id, self), _write_lock(path):
             data = _read_json(path)
-            current = _revision_of(data)
+            current = revision_of(data)
             check_base_revision("split project", project_id, current, base_revision)
-            segments = change(self._parse_split(data))
+            segments = change(parse_split(data))
             self._write_split(video.name, path, segments, current + 1)
         announce_revision(RevisionChange("split", project_id, current + 1, self))
         return Versioned(segments, current + 1)
@@ -246,8 +216,8 @@ class LocalProjectStore:
         path = self.video_timeline_path(project_id)
         data = _read_json(path)
         if not isinstance(data, dict):  # missing, or not JSON at all: the legacy project (if any) is the state
-            return path, None, _revision_of(_read_json(self.split_sidecar_path(project_id)))
-        revision = _revision_of(data)
+            return path, None, revision_of(_read_json(self.split_sidecar_path(project_id)))
+        revision = revision_of(data)
         try:
             return path, replace(timeline.from_dict(data), revision=revision), revision
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -298,12 +268,7 @@ class LocalProjectStore:
 
     @staticmethod
     def _read_timeline(path: Path) -> Project:
-        data = _read_json(path)
-        revision = _revision_of(data)  # a damaged file keeps its revision, so revisions never go backwards
-        try:
-            return replace(timeline.from_dict(data), revision=revision)
-        except (KeyError, TypeError, ValueError, AttributeError):
-            return replace(timeline.empty_project(), revision=revision)
+        return read_timeline(_read_json(path))
 
     def load_existing_timeline(self, name: str) -> Project:
         if not self.timeline_exists(name):
@@ -312,14 +277,12 @@ class LocalProjectStore:
 
     @staticmethod
     def _write_timeline(path: Path, project: Project, revision: int) -> None:
-        body = timeline.to_dict(project)
-        payload = {"version": body.pop("version"), "revision": revision, **body}
-        _write_json_atomically(path, payload)
+        _write_json_atomically(path, timeline_document(project, revision))
 
     def save_timeline(self, name: str, project: Project, base_revision: int | None = None, label: str = "Edit") -> int:
         path = self.timeline_path(name)
         with announcing_write("timeline", name, self), _write_lock(path):
-            current = _revision_of(_read_json(path))
+            current = revision_of(_read_json(path))
             check_base_revision("timeline project", name, current, base_revision)
             before = self._read_timeline(path) if path.exists() else None
             project = linked_tracks.sync(project)
@@ -379,11 +342,7 @@ class LocalProjectStore:
             log.warning("can't write the undo log of %s: %s", path, exc)
 
     def _read_log(self, path: Path) -> history.Log | None:
-        saved = _read_json(self._history_path(path))
-        try:
-            return saved if saved["states"][saved["cursor"]]["revision"] >= 0 else None
-        except (KeyError, IndexError, TypeError):
-            return None  # absent or damaged: no history, the next write starts a new one
+        return usable_log(_read_json(self._history_path(path)))  # absent or damaged: the next write starts a new one
 
     def _project_file(self, kind: HistoryKind, project_id: str) -> Path:
         return self.timeline_path(project_id) if kind == "timeline" else self.video_timeline_path(project_id)
@@ -392,7 +351,7 @@ class LocalProjectStore:
         if kind == "timeline":
             if not path.exists():
                 raise ProjectNotFoundError(f"no project named {project_id!r}")
-            return _revision_of(_read_json(path))
+            return revision_of(_read_json(path))
         return self._read_video_timeline(project_id)[2]
 
     def history_state(self, kind: HistoryKind, project_id: str) -> history.HistoryState:
@@ -412,6 +371,52 @@ class LocalProjectStore:
             _write_json_atomically(self._history_path(path), moved)
         announce_revision(RevisionChange(kind, project_id, current + 1, self))
         return replace(project, revision=current + 1)
+
+    # --- moving projects to and from another store (hosted import and export) ---------
+
+    def export_documents(self) -> Iterator[ProjectDocument]:
+        """Every project under `root` as a document, with its undo log: the sidecar JSON itself, unchanged. A
+        timeline file with a video of that name beside it is that video's own project; one in the root without is a
+        named project; any other (a stray file in a sub-directory) is not a project and is left out."""
+        for path in sorted(self.root.rglob("*.json")):
+            rel = path.relative_to(self.root)
+            if any(part.startswith(".") for part in rel.parts) or not path.name.endswith(
+                (SPLIT_SUFFIX, TIMELINE_SUFFIX)
+            ):
+                continue
+            data = _read_json(path)
+            if not isinstance(data, dict):
+                continue
+            if path.name.endswith(SPLIT_SUFFIX):
+                kind, project_id = "split", rel.as_posix().removesuffix(SPLIT_SUFFIX)
+            elif (path.parent / path.name.removesuffix(TIMELINE_SUFFIX)).is_file():
+                kind, project_id = "video", rel.as_posix().removesuffix(TIMELINE_SUFFIX)
+            elif path.parent == self.root:
+                kind, project_id = "timeline", path.name.removesuffix(TIMELINE_SUFFIX)
+            else:
+                continue
+            yield ProjectDocument(kind, project_id, data, self._read_log(path))  # type: ignore[arg-type]
+
+    def _document_path(self, doc: ProjectDocument) -> Path:
+        if doc.kind == "split":
+            return self.split_sidecar_path(doc.project_id)
+        if doc.kind == "video":
+            return self.video_timeline_path(doc.project_id)
+        return self.timeline_path(doc.project_id)
+
+    def import_documents(self, documents: Iterable[ProjectDocument], *, overwrite: bool = False) -> int:
+        """Write documents as sidecar files; returns how many. Nothing is written if one would replace an existing
+        project (`ProjectExistsError`) and `overwrite` is false."""
+        docs = list(documents)
+        paths = [self._document_path(doc) for doc in docs]
+        clashes = [str(p.relative_to(self.root)) for p in paths if p.exists()]
+        if clashes and not overwrite:
+            raise ProjectExistsError(f"already exists: {', '.join(clashes)}")
+        for doc, path in zip(docs, paths, strict=True):
+            _write_json_atomically(path, doc.data)
+            if doc.history is not None:
+                _write_json_atomically(self._history_path(path), doc.history)
+        return len(docs)
 
     # --- noticing other processes' writes ------------------------------------------
 
@@ -441,7 +446,7 @@ class LocalProjectStore:
             cached = self._peeked.get(key)
         if cached is not None and cached[0] == stamp:
             return cached[1]
-        revision = _revision_of(_read_json(path))
+        revision = revision_of(_read_json(path))
         with self._peek_lock:
             self._peeked[key] = (stamp, revision)
         return revision

@@ -15,9 +15,9 @@ NAME = "reel"
 VIDEO = "a.mp4"
 
 
-@pytest.fixture(params=["memory", "local"])
-def world(request, tmp_path):
-    return World(request.param, tmp_path)
+@pytest.fixture(params=["memory", "local", "postgres"])
+def world(request, tmp_path, make_project_store):
+    return World(request.param, tmp_path, make_project_store)
 
 
 def dump(w):
@@ -200,6 +200,9 @@ def test_recreating_a_project_starts_with_no_history(world):
     ops(world, {"op": "set_canvas", "ratio": "1:1"})
     if world.kind == "local":
         world.store.timeline_path(NAME).unlink()
+    elif world.kind == "postgres":  # the interface has no delete; remove the row as an admin would
+        with world.store._pool.connection() as conn:
+            conn.execute("DELETE FROM sv_projects WHERE tenant = %s AND project_id = %s", (world.store._tenant, NAME))
     else:
         world.store._timelines.pop(NAME)
     timeline_service.create_project(world.store, NAME)
