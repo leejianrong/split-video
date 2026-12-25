@@ -29,7 +29,7 @@ transcribe = [
 
 # Hosted service (docs/adr/0005-hosted-service.md, docs/hosted/storage-backends.md): an S3-compatible object store for
 # media and Postgres for projects. Not part of the default install or the Docker image. boto3 is AWS's own client,
-# talks to any S3 API (MinIO, Ceph, R2) and is what moto fakes; psycopg 3 is the maintained Postgres driver (psycopg2
+# talks to any S3 API (Ceph, Garage, SeaweedFS, R2) and is what moto fakes; psycopg 3 is the maintained Postgres driver (psycopg2
 # is in maintenance mode) with a pure binary wheel, so no libpq is needed.
 hosted = [
     "boto3>=1.35",

@@ -1,7 +1,7 @@
 """The MediaStore contract: one suite, run against every implementation.
 
 `local` and `memory` always run. `s3-moto` runs against moto's in-process S3 server (a fake; needs the dev group).
-`s3-minio` runs against a real MinIO when SPLIT_VIDEO_TEST_S3_ENDPOINT_URL is set (the CI `hosted-contract` job) and is
+`s3-real` runs against a real S3 server when SPLIT_VIDEO_TEST_S3_ENDPOINT_URL is set (the CI `hosted-contract` job) and is
 skipped with that reason otherwise. A new store implementation is added to `BACKENDS` and must pass all of it.
 """
 
@@ -23,7 +23,7 @@ from split_video.media_store import (
     PresigningMediaStore,
 )
 
-BACKENDS = ["local", "memory", "s3-moto", "s3-minio"]
+BACKENDS = ["local", "memory", "s3-moto", "s3-real"]
 INFO = MediaInfo(duration=1.0, width=320, height=240, has_audio=True)
 
 
@@ -319,7 +319,7 @@ def test_asset_table_round_trips_and_starts_empty(store):
 # --- object stores only: presigned URLs ---------------------------------------------
 
 
-@pytest.fixture(params=["s3-moto", "s3-minio"])
+@pytest.fixture(params=["s3-moto", "s3-real"])
 def s3(request, tmp_path, s3_area):
     store = _make_store(request.param, tmp_path, s3_area)
     store.kind = request.param
@@ -350,7 +350,7 @@ def test_a_presigned_put_uploads_one_object(s3):
 
 def test_a_presigned_url_covers_one_object_and_one_verb(s3):
     if s3.kind == "s3-moto":
-        pytest.skip("moto does not check request signatures; the real MinIO run does")
+        pytest.skip("moto does not check request signatures; the real-server run does")
     s3.write_bytes("a.mp4", b"a")
     s3.write_bytes("b.mp4", b"b")
     get_a = s3.presign_get("a.mp4").url

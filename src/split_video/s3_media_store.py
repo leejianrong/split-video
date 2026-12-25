@@ -61,7 +61,7 @@ def _require_boto3() -> Any:
 class S3Config:
     """Where the bucket is. Credentials are never fields here: boto3 finds them itself.
 
-    `from_env` reads `SPLIT_VIDEO_S3_BUCKET` (required), `SPLIT_VIDEO_S3_ENDPOINT_URL` (MinIO and other
+    `from_env` reads `SPLIT_VIDEO_S3_BUCKET` (required), `SPLIT_VIDEO_S3_ENDPOINT_URL` (Ceph, Garage and other
     non-AWS stores), `SPLIT_VIDEO_S3_REGION`, `SPLIT_VIDEO_S3_PREFIX` and `SPLIT_VIDEO_S3_ADDRESSING`
     (`path` or `virtual`). The access key pair comes from `SPLIT_VIDEO_S3_ACCESS_KEY_ID` and
     `SPLIT_VIDEO_S3_SECRET_ACCESS_KEY`, else the standard `AWS_*` variables or whatever boto3's own chain finds."""

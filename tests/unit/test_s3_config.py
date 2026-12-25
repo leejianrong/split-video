@@ -6,7 +6,7 @@ from split_video.s3_media_store import S3Config
 def test_config_reads_the_environment_and_never_shows_the_secret():
     env = {
         "SPLIT_VIDEO_S3_BUCKET": "media",
-        "SPLIT_VIDEO_S3_ENDPOINT_URL": "http://minio:9000",
+        "SPLIT_VIDEO_S3_ENDPOINT_URL": "http://s3.internal:9000",
         "SPLIT_VIDEO_S3_PREFIX": "users/u1",
         "SPLIT_VIDEO_S3_ACCESS_KEY_ID": "AKIDEXAMPLE",
         "SPLIT_VIDEO_S3_SECRET_ACCESS_KEY": "do-not-print-me",
@@ -14,7 +14,7 @@ def test_config_reads_the_environment_and_never_shows_the_secret():
     config = S3Config.from_env(env)
     assert (config.bucket, config.endpoint_url, config.prefix, config.path_style) == (
         "media",
-        "http://minio:9000",
+        "http://s3.internal:9000",
         "users/u1",
         True,
     )

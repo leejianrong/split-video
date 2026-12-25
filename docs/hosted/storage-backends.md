@@ -14,10 +14,10 @@ Configuration is environment variables only. Credentials are never read from a f
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `SPLIT_VIDEO_S3_BUCKET` | bucket name (required) | |
-| `SPLIT_VIDEO_S3_ENDPOINT_URL` | endpoint of a non-AWS store such as MinIO | AWS |
+| `SPLIT_VIDEO_S3_ENDPOINT_URL` | endpoint of a non-AWS store (Ceph, Garage, SeaweedFS, ...) | AWS |
 | `SPLIT_VIDEO_S3_REGION` | region | `us-east-1` |
 | `SPLIT_VIDEO_S3_PREFIX` | the part of the bucket this store owns; hosted mode gives each user their own | none |
-| `SPLIT_VIDEO_S3_ADDRESSING` | `path` or `virtual` | `path` (MinIO) |
+| `SPLIT_VIDEO_S3_ADDRESSING` | `path` or `virtual` | `path` |
 | `SPLIT_VIDEO_S3_ACCESS_KEY_ID`, `SPLIT_VIDEO_S3_SECRET_ACCESS_KEY` | the key pair | else the standard `AWS_*` variables, else boto3's own credential chain |
 
 On the k3s node the key pair comes from the cluster's secret store into the pod environment (`dopbase` holds the source of truth); it does not pass through chat or a file.
@@ -32,6 +32,8 @@ How it maps to the interface:
 
 ## Contract tests
 
-`tests/unit/test_media_store_contract.py` is one suite run against local, in-memory, `s3-moto` and `s3-minio`. moto is an in-process fake of S3 (it does not check signatures, so that one check runs on MinIO only). `s3-minio` needs `SPLIT_VIDEO_TEST_S3_ENDPOINT_URL` (plus `SPLIT_VIDEO_TEST_S3_ACCESS_KEY` and `_SECRET_KEY`); without it the tests skip with that reason. CI runs them in the `hosted-contract` job against a real MinIO. That job is not a required check, so a flaky service image cannot block a merge.
+`tests/unit/test_media_store_contract.py` is one suite run against local, in-memory, `s3-moto` and `s3-real`. moto is an in-process fake of S3 (it does not check signatures, so that one check runs on the real server only). `s3-real` needs `SPLIT_VIDEO_TEST_S3_ENDPOINT_URL` (plus `SPLIT_VIDEO_TEST_S3_ACCESS_KEY` and `_SECRET_KEY`); without it the tests skip with that reason. CI runs them in the `hosted-contract` job against a real S3 server, Scality CloudServer in memory mode (`zenko/cloudserver`). MinIO's community image is no longer published, so it is not used. That job is not a required check, so a flaky service image cannot block a merge.
 
-To run MinIO yourself: `docker run --rm -p 9000:9000 quay.io/minio/minio server /data`, then `SPLIT_VIDEO_TEST_S3_ENDPOINT_URL=http://127.0.0.1:9000 uv run pytest tests/unit/test_media_store_contract.py -rs` (the default test key is `minioadmin`).
+To run it yourself: `docker run --rm -p 8000:8000 -e S3BACKEND=mem -e SCALITY_ACCESS_KEY_ID=accessKey1 -e SCALITY_SECRET_ACCESS_KEY=verySecretKey1 zenko/cloudserver:8.2.7`, then `SPLIT_VIDEO_TEST_S3_ENDPOINT_URL=http://127.0.0.1:8000 uv run pytest tests/unit/test_media_store_contract.py -rs` (the test key pair defaults to the two above).
+
+Which S3 server runs in production on the k3s node is an open choice (the code only uses the S3 API); it needs multipart upload, presigned URLs and `Range` reads.
