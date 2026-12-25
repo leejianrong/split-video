@@ -105,6 +105,10 @@ class S3Config:
                 signature_version="s3v4",
                 s3={"addressing_style": "path" if self.path_style else "virtual"},
                 retries={"max_attempts": 5, "mode": "standard"},
+                # boto3 1.36+ adds CRC checksums to every request by default; only AWS and a few servers understand
+                # them (Ceph, Garage, SeaweedFS and others answer BadDigest). Ask for them only where required.
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
                 connect_timeout=10,
                 read_timeout=60,
             ),
