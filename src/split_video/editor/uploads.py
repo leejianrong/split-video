@@ -11,15 +11,75 @@ already in the workspace need no upload: `POST /assets/register` adds them by pa
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from split_video import assets, container_chapters, media_import
+from split_video import assets, container_chapters, media_import, resumable_upload
 from split_video.editor.compose import AssetOut, asset_out
 from split_video.editor.context import RequestContext, make_context_dependency
-from split_video.editor.errors import api_error
+from split_video.editor.errors import ApiError, api_error
+from split_video.error_catalogue import REGISTRY
 from split_video.media_store import MediaError, MediaOutsideRootError
 from split_video.store_provider import StoreProvider
+
+
+class UploadStartIn(BaseModel):
+    name: str = Field(description="The file's name, for example `gig.mp4` (a media extension is required).")
+    size: int = Field(description="The file's size in bytes (at most 10 GB).")
+    sha256: str = Field(description="The SHA-256 of the whole file, 64 hex digits; the stored file must match it.")
+    folder: str = Field("", description="The workspace folder to put it in; empty is the root.")
+
+
+class UploadPartsIn(BaseModel):
+    part_numbers: list[int] = Field(description="Parts to get a URL for, numbered from 1 to `part_count`.")
+
+
+class UploadedPartOut(BaseModel):
+    part_number: int
+    size: int
+
+
+class UploadLimitsOut(BaseModel):
+    max_bytes: int
+    max_duration_seconds: int
+    max_width: int
+    max_fps: float
+
+
+class UploadOut(BaseModel):
+    upload_id: str
+    status: str = Field(description="`uploading`, `complete` (use `media_id`) or `aborted`.")
+    name: str
+    media_id: str = Field(description="Where the file is (or will be) in the workspace.")
+    size: int
+    sha256: str
+    part_size: int = Field(description="Every part has this size except the last.")
+    part_count: int
+    parts_uploaded: list[UploadedPartOut] = Field(description="The parts the store holds; send the others to resume.")
+    deduplicated: bool = Field(description="True when this exact file was stored before: nothing needs sending.")
+    limits: UploadLimitsOut
+
+
+class UploadPartUrlOut(BaseModel):
+    part_number: int
+    size: int = Field(description="The part must have exactly this many bytes.")
+    method: str = Field(description="`PUT`: send the part's bytes as the body, straight to `url` (not to the API).")
+    url: str
+    headers: dict[str, str] = Field(description="Send these headers with the request.")
+    expires_in: int = Field(description="Seconds the URL stays valid; ask again after that.")
+
+
+class UploadPartsOut(BaseModel):
+    upload_id: str
+    parts: list[UploadPartUrlOut]
+
+
+def _upload_error(exc: media_import.ImportError_) -> ApiError:
+    return api_error(REGISTRY[exc.error_code].status if exc.error_code in REGISTRY else 400, exc)
 
 
 def make_router(provider: StoreProvider) -> APIRouter:
@@ -62,5 +122,44 @@ def make_router(provider: StoreProvider) -> APIRouter:
         finally:
             await run_in_threadpool(incoming.__exit__, None, None, None)
         return result
+
+    async def resumable(ctx: RequestContext, step: Callable[..., dict[str, Any]], *args: Any) -> dict[str, Any]:
+        try:
+            return await run_in_threadpool(step, ctx.media, *args)
+        except media_import.ImportError_ as exc:
+            raise _upload_error(exc) from None
+        except MediaOutsideRootError:
+            raise api_error(400, ValueError("folder escapes the browse root")) from None
+        except MediaError as exc:
+            raise api_error(404, exc) from None
+
+    @router.post("/uploads", response_model=UploadOut, status_code=201)
+    async def start_upload(body: UploadStartIn, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """Start a resumable upload straight to the object store. Answers `status: complete` with
+        `deduplicated: true` when a file with this SHA-256 and size is already stored (nothing to send).
+        Otherwise ask for part URLs and PUT each part to its `url`."""
+        return await resumable(ctx, resumable_upload.start, body.name, body.size, body.sha256, body.folder)
+
+    @router.get("/uploads/{upload_id}", response_model=UploadOut)
+    async def get_upload(upload_id: str, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """The upload's state and the parts stored so far; after a failure, send the parts not listed."""
+        return await resumable(ctx, resumable_upload.status, upload_id)
+
+    @router.post("/uploads/{upload_id}/parts", response_model=UploadPartsOut)
+    async def get_upload_parts(upload_id: str, body: UploadPartsIn, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """Presigned PUT URLs for the parts asked for. A part may be sent again; the last one stored wins."""
+        return await resumable(ctx, resumable_upload.part_urls, upload_id, body.part_numbers)
+
+    @router.post("/uploads/{upload_id}/complete", response_model=UploadOut)
+    async def complete_upload(upload_id: str, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """Join the parts and accept the file: it must be whole, match the SHA-256 given at the start and be readable
+        media within the limits (10 GB, 6 h, 4096 px wide, 60 fps), otherwise it is deleted. Calling it again returns
+        the same answer. Register the result as an asset with `POST /assets/register` (`path`: the `media_id`)."""
+        return await resumable(ctx, resumable_upload.complete, upload_id)
+
+    @router.delete("/uploads/{upload_id}", response_model=UploadOut)
+    async def abort_upload(upload_id: str, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
+        """Drop an unfinished upload and the parts stored for it."""
+        return await resumable(ctx, resumable_upload.abort, upload_id)
 
     return router

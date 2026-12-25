@@ -44,6 +44,7 @@ from split_video import (
     thumbnails_cli,
     time_index_cli,
     transcribe_cli,
+    upload_cli,
 )
 from split_video.editor.app import create_app
 from split_video.editor.auth import TOKEN_ENV, authenticator_from_env
@@ -345,6 +346,7 @@ plan_cli.register(app)
 ops_cli.register(app)
 cleanup_cli.register(app)
 hosted_db_cli.register(app)
+upload_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

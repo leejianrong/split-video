@@ -264,6 +264,64 @@ _register(
     status=400,
 )
 
+_register(
+    "upload.unsupported_backend",
+    "Resumable upload was asked for on a workspace of local files; it needs the hosted object-store backend.",
+    "Send the file with `POST /api/v1/assets/upload` (the browser path), or put it in the workspace folder and run "
+    "`library scan` / `scan_library`.",
+    status=501,
+)
+_register(
+    "upload.too_large",
+    "An upload is over the 10 GB size limit.",
+    "Send a file of at most {max_bytes} bytes: trim or re-encode it first (the limit is in `limits.max_bytes` of an "
+    "upload).",
+    status=413,
+)
+_register(
+    "upload.invalid_hash",
+    "The `sha256` given for an upload is not 64 hexadecimal characters.",
+    "Compute the SHA-256 of the whole file (for example `sha256sum FILE`) and send its 64 hex digits.",
+    status=400,
+)
+_register(
+    "upload.not_found",
+    "No upload has this id (it never existed, was aborted, or was dropped after its parts expired).",
+    "Start a new upload (`POST /api/v1/uploads`, MCP `start_upload`, CLI `upload start`); if the file was uploaded "
+    "before it is accepted at once without sending bytes.",
+    status=404,
+)
+_register(
+    "upload.not_active",
+    "The upload is already finished or aborted, so parts cannot be added, completed again or aborted.",
+    "Read its state (`GET /api/v1/uploads/UPLOAD_ID`, MCP `get_upload`, CLI `upload status`); a complete upload is "
+    "ready to use as its `media_id`.",
+    status=409,
+)
+_register(
+    "upload.invalid_part",
+    "A part number is outside 1 to the upload's part count, or none was asked for.",
+    "Ask for part numbers from 1 to {part_count} (the upload's `part_count`).",
+    status=400,
+)
+_register(
+    "upload.incomplete",
+    "The upload was completed before every part was stored, or a part has the wrong size.",
+    "Read the upload's `parts_uploaded`, request URLs for the `missing` and `wrong_size` parts in the details, PUT them, "
+    "then complete again.",
+    status=409,
+)
+_register(
+    "upload.checksum_mismatch",
+    "The stored file's SHA-256 differs from the one given when the upload started; the file was deleted.",
+    "Make sure the file did not change while it was sent, recompute its SHA-256 with `sha256sum`, and start the upload again.",
+)
+_register(
+    "upload.limit_exceeded",
+    "The uploaded media is over a limit (6 hours, 4096 px wide or 60 fps); the file was deleted.",
+    "Re-encode the file within the limits (`limits` of the upload shows them) and upload it again.",
+)
+
 # --- storage ------------------------------------------------------------------------------------------------------
 
 _register(

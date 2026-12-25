@@ -91,6 +91,20 @@ labels}`). The command is one process, so the job lives only as long as it: Ctrl
 adds a library asset as a clip on the video's own timeline (the editor's Media tab). Both take `--base-revision` (stale:
 exit code 3). The MCP twins are `split_by_silence` (returns `{job_id}`; follow it with `get_job`, stop it with `cancel_job`) and `add_asset_to_video`; see [api.md](api.md).
 
+## Resumable upload (hosted workspaces)
+
+With an object store configured (`SPLIT_VIDEO_S3_*`, see [storage backends](hosted/storage-backends.md)) a file goes up in parts straight to the store, and an interrupted upload resumes. Every command prints the JSON the [API](api.md) and the MCP tools return; on local files they fail with `upload.unsupported_backend`.
+
+```bash
+split-video upload put gig.mp4            # hash, start (or deduplicate), send the missing parts, complete
+split-video upload put gig.mp4 --resume UPLOAD_ID
+split-video upload start gig.mp4 --size N --sha256 HEX    # the steps, for a caller that sends the bytes itself
+split-video upload status UPLOAD_ID
+split-video upload parts UPLOAD_ID --part 1 --part 2
+split-video upload complete UPLOAD_ID
+split-video upload abort UPLOAD_ID
+```
+
 ## Run without Docker (uv)
 
 Requires `ffmpeg`/`ffprobe` on your `PATH`. Install and run locally with `uv`:

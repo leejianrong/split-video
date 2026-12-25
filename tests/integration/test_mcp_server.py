@@ -40,6 +40,11 @@ async def test_exposes_the_documented_tools(root):
     async with Client(create_server(root)) as client:
         names = {t.name for t in (await client.list_tools()).tools}
     assert names == {
+        "start_upload",
+        "get_upload",
+        "get_upload_part_urls",
+        "complete_upload",
+        "abort_upload",
         "list_videos",
         "export_chapters",
         "undo",

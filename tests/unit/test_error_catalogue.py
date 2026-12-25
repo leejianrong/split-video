@@ -139,6 +139,15 @@ def _samples() -> dict[str, BaseException]:
         "upload.invalid_name": raised(media_import.clean_name, ""),
         "upload.unsupported_type": raised(media_import.clean_name, "notes.txt"),
         "upload.empty": media_import.ImportError_("the upload is empty", "upload.empty"),
+        "upload.unsupported_backend": _upload_error("upload.unsupported_backend"),
+        "upload.too_large": _upload_error("upload.too_large", max_bytes=10 * 1024**3),
+        "upload.invalid_hash": _upload_error("upload.invalid_hash"),
+        "upload.not_found": _upload_error("upload.not_found"),
+        "upload.not_active": _upload_error("upload.not_active"),
+        "upload.invalid_part": _upload_error("upload.invalid_part", part_count=3),
+        "upload.incomplete": _upload_error("upload.incomplete", missing=[2], wrong_size=[]),
+        "upload.checksum_mismatch": _upload_error("upload.checksum_mismatch"),
+        "upload.limit_exceeded": _upload_error("upload.limit_exceeded", limit="max_fps"),
         "folder.not_writable": PermissionError(13, "Permission denied", "/data/ws/show.split-video-timeline.json"),
         "revision.conflict": RevisionConflictError("reel", 3, 1, "timeline project"),
         "history.empty": HistoryEmptyError("undo"),
@@ -170,6 +179,10 @@ def _samples() -> dict[str, BaseException]:
         "request.invalid": SearchQueryError("cursor is not one returned by this tool"),
         "error.internal": RuntimeError("boom"),
     }
+
+
+def _upload_error(code, **details):
+    return media_import.ImportError_("an upload problem", code, **details)
 
 
 def _model_missing():

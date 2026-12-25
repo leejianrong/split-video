@@ -5501,6 +5501,195 @@ export type UnauthorizedOut = {
 };
 
 /**
+ * UploadLimitsOut
+ */
+export type UploadLimitsOut = {
+    /**
+     * Max Bytes
+     */
+    max_bytes: number;
+    /**
+     * Max Duration Seconds
+     */
+    max_duration_seconds: number;
+    /**
+     * Max Fps
+     */
+    max_fps: number;
+    /**
+     * Max Width
+     */
+    max_width: number;
+};
+
+/**
+ * UploadOut
+ */
+export type UploadOut = {
+    /**
+     * Deduplicated
+     *
+     * True when this exact file was stored before: nothing needs sending.
+     */
+    deduplicated: boolean;
+    limits: UploadLimitsOut;
+    /**
+     * Media Id
+     *
+     * Where the file is (or will be) in the workspace.
+     */
+    media_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Part Count
+     */
+    part_count: number;
+    /**
+     * Part Size
+     *
+     * Every part has this size except the last.
+     */
+    part_size: number;
+    /**
+     * Parts Uploaded
+     *
+     * The parts the store holds; send the others to resume.
+     */
+    parts_uploaded: Array<UploadedPartOut>;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Status
+     *
+     * `uploading`, `complete` (use `media_id`) or `aborted`.
+     */
+    status: string;
+    /**
+     * Upload Id
+     */
+    upload_id: string;
+};
+
+/**
+ * UploadPartUrlOut
+ */
+export type UploadPartUrlOut = {
+    /**
+     * Expires In
+     *
+     * Seconds the URL stays valid; ask again after that.
+     */
+    expires_in: number;
+    /**
+     * Headers
+     *
+     * Send these headers with the request.
+     */
+    headers: {
+        [key: string]: string;
+    };
+    /**
+     * Method
+     *
+     * `PUT`: send the part's bytes as the body, straight to `url` (not to the API).
+     */
+    method: string;
+    /**
+     * Part Number
+     */
+    part_number: number;
+    /**
+     * Size
+     *
+     * The part must have exactly this many bytes.
+     */
+    size: number;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
+ * UploadPartsIn
+ */
+export type UploadPartsIn = {
+    /**
+     * Part Numbers
+     *
+     * Parts to get a URL for, numbered from 1 to `part_count`.
+     */
+    part_numbers: Array<number>;
+};
+
+/**
+ * UploadPartsOut
+ */
+export type UploadPartsOut = {
+    /**
+     * Parts
+     */
+    parts: Array<UploadPartUrlOut>;
+    /**
+     * Upload Id
+     */
+    upload_id: string;
+};
+
+/**
+ * UploadStartIn
+ */
+export type UploadStartIn = {
+    /**
+     * Folder
+     *
+     * The workspace folder to put it in; empty is the root.
+     */
+    folder?: string;
+    /**
+     * Name
+     *
+     * The file's name, for example `gig.mp4` (a media extension is required).
+     */
+    name: string;
+    /**
+     * Sha256
+     *
+     * The SHA-256 of the whole file, 64 hex digits; the stored file must match it.
+     */
+    sha256: string;
+    /**
+     * Size
+     *
+     * The file's size in bytes (at most 10 GB).
+     */
+    size: number;
+};
+
+/**
+ * UploadedPartOut
+ */
+export type UploadedPartOut = {
+    /**
+     * Part Number
+     */
+    part_number: number;
+    /**
+     * Size
+     */
+    size: number;
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -12271,6 +12460,211 @@ export type GetStateApiV1StateGetResponses = {
 };
 
 export type GetStateApiV1StateGetResponse = GetStateApiV1StateGetResponses[keyof GetStateApiV1StateGetResponses];
+
+export type StartUploadApiV1UploadsPostData = {
+    body: UploadStartIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/uploads';
+};
+
+export type StartUploadApiV1UploadsPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type StartUploadApiV1UploadsPostError = StartUploadApiV1UploadsPostErrors[keyof StartUploadApiV1UploadsPostErrors];
+
+export type StartUploadApiV1UploadsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: UploadOut;
+};
+
+export type StartUploadApiV1UploadsPostResponse = StartUploadApiV1UploadsPostResponses[keyof StartUploadApiV1UploadsPostResponses];
+
+export type AbortUploadApiV1UploadsUploadIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/uploads/{upload_id}';
+};
+
+export type AbortUploadApiV1UploadsUploadIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type AbortUploadApiV1UploadsUploadIdDeleteError = AbortUploadApiV1UploadsUploadIdDeleteErrors[keyof AbortUploadApiV1UploadsUploadIdDeleteErrors];
+
+export type AbortUploadApiV1UploadsUploadIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadOut;
+};
+
+export type AbortUploadApiV1UploadsUploadIdDeleteResponse = AbortUploadApiV1UploadsUploadIdDeleteResponses[keyof AbortUploadApiV1UploadsUploadIdDeleteResponses];
+
+export type GetUploadApiV1UploadsUploadIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/uploads/{upload_id}';
+};
+
+export type GetUploadApiV1UploadsUploadIdGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetUploadApiV1UploadsUploadIdGetError = GetUploadApiV1UploadsUploadIdGetErrors[keyof GetUploadApiV1UploadsUploadIdGetErrors];
+
+export type GetUploadApiV1UploadsUploadIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadOut;
+};
+
+export type GetUploadApiV1UploadsUploadIdGetResponse = GetUploadApiV1UploadsUploadIdGetResponses[keyof GetUploadApiV1UploadsUploadIdGetResponses];
+
+export type CompleteUploadApiV1UploadsUploadIdCompletePostData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/uploads/{upload_id}/complete';
+};
+
+export type CompleteUploadApiV1UploadsUploadIdCompletePostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CompleteUploadApiV1UploadsUploadIdCompletePostError = CompleteUploadApiV1UploadsUploadIdCompletePostErrors[keyof CompleteUploadApiV1UploadsUploadIdCompletePostErrors];
+
+export type CompleteUploadApiV1UploadsUploadIdCompletePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadOut;
+};
+
+export type CompleteUploadApiV1UploadsUploadIdCompletePostResponse = CompleteUploadApiV1UploadsUploadIdCompletePostResponses[keyof CompleteUploadApiV1UploadsUploadIdCompletePostResponses];
+
+export type GetUploadPartsApiV1UploadsUploadIdPartsPostData = {
+    body: UploadPartsIn;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/uploads/{upload_id}/parts';
+};
+
+export type GetUploadPartsApiV1UploadsUploadIdPartsPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetUploadPartsApiV1UploadsUploadIdPartsPostError = GetUploadPartsApiV1UploadsUploadIdPartsPostErrors[keyof GetUploadPartsApiV1UploadsUploadIdPartsPostErrors];
+
+export type GetUploadPartsApiV1UploadsUploadIdPartsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadPartsOut;
+};
+
+export type GetUploadPartsApiV1UploadsUploadIdPartsPostResponse = GetUploadPartsApiV1UploadsUploadIdPartsPostResponses[keyof GetUploadPartsApiV1UploadsUploadIdPartsPostResponses];
 
 export type WaveformApiV1WaveformGetData = {
     body?: never;
