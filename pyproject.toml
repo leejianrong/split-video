@@ -32,7 +32,7 @@ transcribe = [
 # talks to any S3 API (Ceph, Garage, SeaweedFS, R2) and is what moto fakes; psycopg 3 is the maintained Postgres driver (psycopg2
 # is in maintenance mode) with a pure binary wheel, so no libpq is needed.
 hosted = [
-    "boto3>=1.35",
+    "boto3>=1.36",
     "psycopg[binary]>=3.2",
 ]
 
@@ -47,7 +47,7 @@ build-backend = "uv_build"
 dev = [
     "httpx>=0.28.1",
     # The hosted extra's libraries plus moto's in-process S3 server, so the S3 contract tests run without Docker.
-    "boto3>=1.35",
+    "boto3>=1.36",
     "moto[s3,server]>=5.0",
     "psycopg[binary]>=3.2",
     "pytest>=8.0",

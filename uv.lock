@@ -2447,7 +2447,7 @@ dev = [
 requires-dist = [
     { name = "ai-edge-litert", specifier = ">=1.2.0" },
     { name = "av", marker = "extra == 'transcribe'", specifier = "<19" },
-    { name = "boto3", marker = "extra == 'hosted'", specifier = ">=1.35" },
+    { name = "boto3", marker = "extra == 'hosted'", specifier = ">=1.36" },
     { name = "fastapi", specifier = ">=0.141.1" },
     { name = "faster-whisper", marker = "extra == 'transcribe'", specifier = ">=1.1" },
     { name = "mcp", specifier = ">=2.3.0" },
@@ -2460,7 +2460,7 @@ provides-extras = ["transcribe", "hosted"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "boto3", specifier = ">=1.35" },
+    { name = "boto3", specifier = ">=1.36" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "moto", extras = ["s3", "server"], specifier = ">=5.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
