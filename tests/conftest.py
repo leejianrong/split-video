@@ -137,6 +137,5 @@ def s3_area(moto_s3_endpoint):
     yield make
     for client, bucket, prefix in areas:
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
-            keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
-            if keys:
-                client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
+            for obj in page.get("Contents", []):  # one by one: some S3 servers reject the bulk call's Content-MD5
+                client.delete_object(Bucket=bucket, Key=obj["Key"])
