@@ -97,6 +97,7 @@ GUARDED = [
     "preview_range.py",
     "thumbnails.py",
     "hosted_db_cli.py",
+    "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
     r"_project_path|project_path|FILE_SUFFIX|\.split-video-project\.json|\.split-video-timeline\.json"
@@ -114,6 +115,7 @@ ENGINE = [
     "agent_guide/__init__.py",
     "project.py",
     "project_documents.py",
+    "resumable_upload.py",
     "split_model.py",
     "timeline_service.py",
     "history.py",

@@ -98,6 +98,42 @@ class PresigningMediaStore(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class UploadedPart:
+    number: int  # 1-based
+    size: int
+    etag: str
+
+
+@runtime_checkable
+class MultipartMediaStore(Protocol):
+    """What an object store adds for resumable upload: a file goes up in numbered parts, each straight from the
+    client to the store with its own presigned URL, and `token` names the unfinished upload. The parts already
+    stored can be listed, so an interrupted upload resumes with the missing ones."""
+
+    def multipart_create(self, media_id: str, content_type: str | None = None) -> str:
+        """Start an upload that will become `media_id`; returns its token."""
+        ...
+
+    def multipart_part_url(
+        self, media_id: str, token: str, part_number: int, size: int, expires_in: int = 3600
+    ) -> PresignedRequest:
+        """A URL that stores exactly `size` bytes as part `part_number` (re-sending a part replaces it)."""
+        ...
+
+    def multipart_parts(self, media_id: str, token: str) -> list[UploadedPart]:
+        """The parts stored so far, by number. `MediaNotFoundError` if the upload is finished or aborted."""
+        ...
+
+    def multipart_complete(self, media_id: str, token: str, parts: list[UploadedPart]) -> None:
+        """Join the parts into the object `media_id`."""
+        ...
+
+    def multipart_abort(self, media_id: str, token: str) -> None:
+        """Drop an unfinished upload and the parts stored for it. Never raises for one that is already gone."""
+        ...
+
+
 @runtime_checkable
 class MediaStore(Protocol):
     """Source media, written outputs and derived caches, by opaque `media_id`."""

@@ -41,6 +41,7 @@ from split_video.media_store import (
     MediaOutsideRootError,
     MediaStat,
     PresignedRequest,
+    UploadedPart,
 )
 
 DEFAULT_PRESIGN_SECONDS = 900  # the threat model's 15 minutes
@@ -115,10 +116,14 @@ class S3Config:
         )
 
 
-def _is_not_found(exc: Exception) -> bool:
+def _error_code(exc: Exception) -> str:
     from botocore.exceptions import ClientError
 
-    return isinstance(exc, ClientError) and str(exc.response.get("Error", {}).get("Code")) in _NOT_FOUND_CODES
+    return str(exc.response.get("Error", {}).get("Code")) if isinstance(exc, ClientError) else ""
+
+
+def _is_not_found(exc: Exception) -> bool:
+    return _error_code(exc) in _NOT_FOUND_CODES
 
 
 class _RangeReader(io.RawIOBase):
@@ -338,6 +343,60 @@ class S3MediaStore:
         """A URL that uploads one object to this id in a single request (small files; large ones go in parts)."""
         extra = {"ContentType": content_type} if content_type else {}
         return self._presign("put_object", media_id, expires_in, extra)
+
+    # --- multipart (resumable) upload --------------------------------------------------
+
+    def multipart_create(self, media_id: str, content_type: str | None = None) -> str:
+        extra = {"ContentType": content_type} if content_type else {}
+        made = self._client.create_multipart_upload(Bucket=self._bucket, Key=self._key(media_id), **extra)
+        return str(made["UploadId"])
+
+    def multipart_part_url(
+        self, media_id: str, token: str, part_number: int, size: int, expires_in: int = 3600
+    ) -> PresignedRequest:
+        if not 1 <= expires_in <= MAX_PRESIGN_SECONDS:
+            raise ValueError(f"expires_in must be between 1 and {MAX_PRESIGN_SECONDS} seconds")
+        # ContentLength is part of the signature, so the part must have exactly the size it was issued for.
+        params = {
+            "Bucket": self._bucket,
+            "Key": self._key(media_id),
+            "UploadId": token,
+            "PartNumber": part_number,
+            "ContentLength": size,
+        }
+        url = self._client.generate_presigned_url("upload_part", Params=params, ExpiresIn=expires_in)
+        return PresignedRequest(url=url, method="PUT", headers={"Content-Length": str(size)}, expires_in=expires_in)
+
+    def multipart_parts(self, media_id: str, token: str) -> list[UploadedPart]:
+        parts: list[UploadedPart] = []
+        try:
+            pages = self._client.get_paginator("list_parts").paginate(
+                Bucket=self._bucket, Key=self._key(media_id), UploadId=token
+            )
+            for page in pages:
+                parts += [
+                    UploadedPart(int(p["PartNumber"]), int(p["Size"]), str(p["ETag"])) for p in page.get("Parts", [])
+                ]
+        except Exception as exc:
+            if _is_not_found(exc) or _error_code(exc) == "NoSuchUpload":
+                raise MediaNotFoundError(media_id) from None
+            raise
+        return sorted(parts, key=lambda p: p.number)
+
+    def multipart_complete(self, media_id: str, token: str, parts: list[UploadedPart]) -> None:
+        self._client.complete_multipart_upload(
+            Bucket=self._bucket,
+            Key=self._key(media_id),
+            UploadId=token,
+            MultipartUpload={"Parts": [{"PartNumber": p.number, "ETag": p.etag} for p in parts]},
+        )
+
+    def multipart_abort(self, media_id: str, token: str) -> None:
+        try:
+            self._client.abort_multipart_upload(Bucket=self._bucket, Key=self._key(media_id), UploadId=token)
+        except Exception as exc:
+            if not (_is_not_found(exc) or _error_code(exc) == "NoSuchUpload"):
+                raise
 
     # --- derived caches ----------------------------------------------------------
 

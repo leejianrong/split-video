@@ -63,6 +63,7 @@ from split_video import (
     redact_secrets,
     reframe,
     render_queue,
+    resumable_upload,
     scenes,
     search,
     secret_scan,
@@ -2424,6 +2425,44 @@ def create_server(
         renders never start; running ones have ffmpeg terminated and their partial output file deleted. Finished
         renders are left alone, and the others are not affected. Returns the batch's status as render_queue_status."""
         return await run(lambda: render_queue.cancel_renders(jobs, batch_id=batch_id, job_id=job_id))
+
+    # --- resumable upload to an object store (hosted workspaces; resumable_upload.py) ---------------------------
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def start_upload(name: str, size: int, sha256: str, folder: str = "") -> dict[str, Any]:
+        """Start a resumable upload of a file you hold, straight to the object store (hosted workspaces only; on
+        local files use the folder and `scan_library`). `name` is the file name with a media extension, `size` its
+        bytes (at most 10 GB), `sha256` the hex SHA-256 of the whole file, `folder` where to put it. If the same
+        file was stored before it answers `status` "complete" with `deduplicated` true and sends nothing. Otherwise
+        call get_upload_part_urls and PUT each part's bytes to its URL yourself (an HTTP PUT with the `headers`
+        given, never through a tool), then complete_upload. The file is checked on completion against 6 hours,
+        4096 px wide and 60 fps (`limits`)."""
+        return await run(resumable_upload.start, media, name, size, sha256, folder)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_upload(upload_id: str) -> dict[str, Any]:
+        """An upload's state and `parts_uploaded` (the parts the store holds). After a failure, request URLs for the
+        parts not listed and send those: nothing already stored is sent twice."""
+        return await run(resumable_upload.status, media, upload_id)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def get_upload_part_urls(upload_id: str, part_numbers: list[int]) -> dict[str, Any]:
+        """Presigned PUT requests (`url`, `headers`, exact `size`, `expires_in` seconds) for the parts asked for,
+        numbered 1 to `part_count`. A part is `part_size` bytes except the last. Re-sending a part replaces it."""
+        return await run(resumable_upload.part_urls, media, upload_id, part_numbers)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def complete_upload(upload_id: str) -> dict[str, Any]:
+        """Join the parts and accept the file: every part stored, the whole file's SHA-256 equal to the one given
+        at the start, readable media within the limits; otherwise it is deleted and a coded error says why.
+        Calling it again returns the same answer. The result's `media_id` is the file in the workspace: register it
+        with `scan_library` (or the HTTP route `POST /assets/register`)."""
+        return await run(resumable_upload.complete, media, upload_id)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
+    async def abort_upload(upload_id: str) -> dict[str, Any]:
+        """Drop an unfinished upload and the parts stored for it. A finished upload is not undone."""
+        return await run(resumable_upload.abort, media, upload_id)
 
     @server.tool(annotations=_READ_ONLY)
     async def list_export_presets() -> dict[str, Any]:
