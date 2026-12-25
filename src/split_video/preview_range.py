@@ -206,7 +206,8 @@ def lookup(media: MediaStore, plan: RangePlan) -> dict[str, Any] | None:
 def find_chunk(media: MediaStore, anchor: str, key: str, revision: int) -> str | None:
     """The media id of the cached chunk `key`, only while the project is still at `revision`: after an edit the old
     key is gone for good."""
-    entry = next((e for e in _read_index(media, anchor) if e["key"] == key), None)
+    with _INDEX_LOCK:  # the index is rewritten in place (not atomically) by `lookup` and `_store`
+        entry = next((e for e in _read_index(media, anchor) if e["key"] == key), None)
     if entry is None or entry["revision"] != revision or not media.is_file(entry["media"]):
         return None
     return str(entry["media"])
