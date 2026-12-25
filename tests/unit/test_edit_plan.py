@@ -33,13 +33,13 @@ FILES = {
 
 
 class World:
-    def __init__(self, kind: str, tmp_path) -> None:
+    def __init__(self, kind: str, tmp_path, make_project_store=None) -> None:
         self.kind = kind
-        if kind == "memory":
+        if kind in ("memory", "postgres"):
             self.media = InMemoryMediaStore()
             for name, (data, info) in FILES.items():
                 self.media.add(name, data, info=info)
-            self.store = InMemoryProjectStore()
+            self.store = InMemoryProjectStore() if kind == "memory" else make_project_store("postgres")
         else:
             self.media = LocalMediaStore(tmp_path)
             for name, (data, _) in FILES.items():

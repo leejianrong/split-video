@@ -133,3 +133,51 @@ def s3_area(moto_s3_endpoint):
             keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
             if keys:
                 client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
+
+
+# The ProjectStore contract runs against "postgres" too: a real database named by SPLIT_VIDEO_TEST_DATABASE_URL (the CI
+# `hosted-contract` job's service container; a developer can point it at any scratch database). There is no fake of
+# Postgres: without the variable those tests skip with that reason. Each test gets its own tenant, so tests share a
+# database but never a row, and its rows are deleted afterwards.
+
+
+@pytest.fixture(scope="session")
+def pg_pool():
+    url = os.environ.get("SPLIT_VIDEO_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("SPLIT_VIDEO_TEST_DATABASE_URL is not set (no Postgres; runs in the CI hosted-contract job)")
+    pytest.importorskip("psycopg_pool", reason="the hosted extra (psycopg) is not installed")
+    from split_video import postgres_store
+
+    pool = postgres_store.make_pool(url, max_size=12)
+    postgres_store.migrate(pool)
+    yield pool
+    pool.close()
+
+
+@pytest.fixture
+def make_project_store(request, tmp_path):
+    """`make_project_store("memory" | "local" | "postgres")` builds a fresh, empty ProjectStore of that kind."""
+    import uuid
+
+    from split_video.local_store import LocalProjectStore
+    from split_video.store import InMemoryProjectStore
+
+    cleanups = []
+
+    def make(kind: str):
+        if kind == "memory":
+            return InMemoryProjectStore()
+        if kind == "local":
+            return LocalProjectStore(tmp_path)
+        from split_video.postgres_store import PostgresProjectStore
+
+        pool = request.getfixturevalue("pg_pool")
+        tenant = f"test-{uuid.uuid4().hex}"
+        cleanups.append((pool, tenant))
+        return PostgresProjectStore(pool, tenant)
+
+    yield make
+    for pool, tenant in cleanups:
+        with pool.connection() as conn:
+            conn.execute("DELETE FROM sv_projects WHERE tenant = %s", (tenant,))

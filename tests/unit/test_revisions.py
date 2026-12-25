@@ -1,4 +1,4 @@
-"""Project revisions: the ProjectStore contract, run against both stores, and concurrent writers.
+"""Project revisions: the ProjectStore contract, run against every store (memory, local, Postgres), and concurrent writers.
 
 Every project carries a revision (0 = never saved, +1 per save). A write with a `base_revision` is a
 compare-and-swap; one without applies to the latest version. The local store makes both atomic across
@@ -26,9 +26,9 @@ from split_video.store import (
 from split_video.timeline import ProjectNotFoundError, TimelineError
 
 
-@pytest.fixture(params=["memory", "local"])
-def store(request, tmp_path):
-    return InMemoryProjectStore() if request.param == "memory" else LocalProjectStore(tmp_path)
+@pytest.fixture(params=["memory", "local", "postgres"])
+def store(request, make_project_store):
+    return make_project_store(request.param)
 
 
 def seg(end: float, label: str = "") -> SavedSegment:
@@ -510,9 +510,9 @@ def test_older_readers_ignore_the_extra_revision_key(tmp_path):
 # --- peek_revisions (SPL-37): how the event stream notices other processes' writes -------------
 
 
-@pytest.mark.parametrize("kind", ["local", "memory"])
-def test_peek_revisions_reports_timelines_and_the_requested_split_projects(tmp_path, kind):
-    store = LocalProjectStore(tmp_path) if kind == "local" else InMemoryProjectStore()
+@pytest.mark.parametrize("kind", ["local", "memory", "postgres"])
+def test_peek_revisions_reports_timelines_and_the_requested_split_projects(make_project_store, kind):
+    store = make_project_store(kind)
     assert store.peek_revisions() == {}
     store.create_timeline("a")
     store.create_timeline("b")
