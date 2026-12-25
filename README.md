@@ -67,6 +67,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/mcp.md](docs/mcp.md) | The MCP server |
 | [docs/api.md](docs/api.md) | HTTP API (`/api/v1`, [openapi.json](openapi.json)) and API token |
 | [docs/revisions.md](docs/revisions.md) | Editing one project from several places |
+| [docs/hosted/](docs/hosted/mvp-scope.md) | Hosted service planning: [capacity](docs/hosted/capacity-model.md), [threat model](docs/hosted/threat-model.md), [MVP scope](docs/hosted/mvp-scope.md) (ADR 0005, not built) |
 | [docs/errors.md](docs/errors.md) | Error codes (generated) |
 | [docs/edit-plan.md](docs/edit-plan.md), [docs/edit-ops.md](docs/edit-ops.md) | Edit plan and edit operation formats |
 | [docs/highlights.md](docs/highlights.md), [docs/media-report.md](docs/media-report.md), [docs/time-index.md](docs/time-index.md), [docs/not-speaker.md](docs/not-speaker.md), [docs/camera-link.md](docs/camera-link.md) | Highlight scoring, media report, time index, not-the-speaker range and linked camera formats |
