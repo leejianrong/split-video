@@ -29,11 +29,11 @@ transcribe = [
 
 # Hosted service (docs/adr/0005-hosted-service.md, docs/hosted/storage-backends.md): an S3-compatible object store for
 # media and Postgres for projects. Not part of the default install or the Docker image. boto3 is AWS's own client,
-# talks to any S3 API (Ceph, Garage, SeaweedFS, R2) and is what moto fakes; psycopg 3 is the maintained Postgres driver (psycopg2
-# is in maintenance mode) with a pure binary wheel, so no libpq is needed.
+# talks to any S3 API (Ceph, Garage, SeaweedFS, R2) and is what moto fakes; psycopg 3 (with its pool package) is the
+# maintained Postgres driver (psycopg2 is in maintenance mode) with a pure binary wheel, so no libpq is needed.
 hosted = [
     "boto3>=1.36",
-    "psycopg[binary]>=3.2",
+    "psycopg[binary,pool]>=3.2",
 ]
 
 [project.scripts]
@@ -49,7 +49,7 @@ dev = [
     # The hosted extra's libraries plus moto's in-process S3 server, so the S3 contract tests run without Docker.
     "boto3>=1.36",
     "moto[s3,server]>=5.0",
-    "psycopg[binary]>=3.2",
+    "psycopg[binary,pool]>=3.2",
     "pytest>=8.0",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.6",

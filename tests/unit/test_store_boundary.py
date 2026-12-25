@@ -96,6 +96,7 @@ GUARDED = [
     "editor/errors.py",
     "preview_range.py",
     "thumbnails.py",
+    "hosted_db_cli.py",
 ]
 FORBIDDEN = re.compile(
     r"_project_path|project_path|FILE_SUFFIX|\.split-video-project\.json|\.split-video-timeline\.json"
@@ -112,6 +113,7 @@ def test_module_does_not_build_project_paths(module):
 ENGINE = [
     "agent_guide/__init__.py",
     "project.py",
+    "project_documents.py",
     "split_model.py",
     "timeline_service.py",
     "history.py",
@@ -235,6 +237,7 @@ ADAPTERS = [
     "captions_cli.py",
     "ops_cli.py",
     "cleanup_cli.py",
+    "hosted_db_cli.py",
 ]
 MEDIA_FORBIDDEN = re.compile(
     r"\.split-video-cache|CACHE_DIR_NAME|cache_store|resolve_within_root|resolve_source|relative_source"
@@ -332,4 +335,4 @@ def test_the_local_store_is_the_one_place_with_the_project_lock_file():
 def test_the_revision_bump_has_one_announcement_point():
     # SPL-37 hooks `store.announce_revision`; both stores must go through it and nothing else may fire it.
     callers = [p.name for p in SRC.rglob("*.py") if "announce_revision(" in _code(str(p.relative_to(SRC)))]
-    assert sorted(callers) == ["local_store.py", "store.py"]
+    assert sorted(callers) == ["local_store.py", "postgres_store.py", "store.py"]

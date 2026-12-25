@@ -202,13 +202,24 @@ jobs:
         run: uv run pytest -n auto
 
   # The storage-contract tests against real services (docs/hosted/storage-backends.md). The same suites run in `test`
-  # against local, in-memory and moto; this adds a real S3 server (and, since SPL-213, Postgres), so a fake that drifts from
-  # the real thing is caught. Not a required check, so a flaky service image cannot block a merge; make it required once
-  # it has a track record.
+  # against local, in-memory and moto (Postgres is skipped there); this adds a real S3 server and Postgres, so a fake
+  # that drifts from the real thing is caught. Not a required check, so a flaky service image cannot block a merge;
+  # make it required once it has a track record.
   hosted-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # A throwaway database that exists only for this job; not a secret.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     env:
+      SPLIT_VIDEO_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       SPLIT_VIDEO_TEST_S3_ENDPOINT_URL: http://127.0.0.1:8000
       # The throwaway key pair of the S3 container started below (it exists only for this job); not a secret.
       SPLIT_VIDEO_TEST_S3_ACCESS_KEY: accessKey1
@@ -245,7 +256,10 @@ jobs:
           exit 1
 
       - name: Storage contract tests
-        run: uv run pytest tests/unit/test_media_store_contract.py -q -rs
+        run: >-
+          uv run pytest -q -rs -n 2
+          tests/unit/test_media_store_contract.py tests/unit/test_revisions.py tests/unit/test_history.py
+          tests/unit/test_project_transfer.py
 
   build-and-push:
     needs: [test, lint]
