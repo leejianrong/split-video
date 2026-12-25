@@ -1,6 +1,6 @@
 # 0005: Hosted service
 
-Status: proposed (2026-12-23). Board cards: SPL-208 (this ADR), epics SPL-E26 to SPL-E32. Builds on [0002](0002-agent-first-hosted-ready.md).
+Status: accepted (2026-12-25, Jian). Board cards: SPL-208 (this ADR), epics SPL-E26 to SPL-E32. Builds on [0002](0002-agent-first-hosted-ready.md).
 
 Decisions are recorded below. Nothing here is built or deployed. Design overview: the artifact shared with Jian on 2026-12-23.
 
@@ -30,7 +30,9 @@ What does not: remote storage, a durable queue and workers, accounts, per-user i
 4. **Transcription: CPU workers first**, measured before wider use.
 5. **Uploaded content policy:** SPL-210.
 
-Still open: how invitees reach the cluster (a tunnel with sign-in, recommended, or a VPN), and which identity provider (a self-hosted one on the cluster fits). Backups and a single node mean no availability promise; invitees are told so.
+6. **Reaching the cluster: a Cloudflare Tunnel**, with sign-in, invite-only accounts and per-key rate limits (no open ports at home). Tunnel providers often cap request body size, so uploads go direct to the object store on its own address, not through the API route; confirm the limit before building the upload path (SPL-228).
+
+Still open: which identity provider (a self-hosted one on the cluster fits). Backups and a single node mean no availability promise; invitees are told so.
 
 ## Risks
 
