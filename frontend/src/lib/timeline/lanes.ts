@@ -3,10 +3,12 @@
  * they sit and what a lock does are the engine's; this turns them into rows.
  *
  * Top to bottom: overlay and text tracks (the later the track, the higher: it draws on top), then the main video
- * track and the main track's audio, then audio tracks ("Music"). Lanes appear only when they have content, except the
- * two main lanes (ux-spec decision 13).
+ * track and the main track's audio, then audio tracks ("Music", or "Linked audio" for the sound detached from a
+ * picture). Lanes appear only when they have content, except the two main lanes (ux-spec decision 13). The main
+ * track's audio lane shows the clips whose sound is still part of the clip; a detached sound is on its own lane.
  */
 import type { ClipOut, ProjectOut, TrackOut } from '../api/client';
+import { hasSeparateSound } from './links';
 
 type LaneKind = 'text' | 'overlay' | 'video' | 'main-audio' | 'music';
 
@@ -26,6 +28,8 @@ export interface Lane {
   canHide: boolean;
   canMute: boolean;
   main: boolean;
+  /** The sound detached from a picture: every clip on this audio track is linked to one. */
+  linked: boolean;
 }
 
 const LANE_HEIGHT: Record<LaneKind, number> = {
@@ -68,6 +72,7 @@ export function buildLanes(timeline: ProjectOut | null): Lane[] {
     canHide: kind === 'text' || kind === 'overlay',
     canMute: kind === 'music' || kind === 'main-audio',
     main: false,
+    linked: false,
     ...extra,
   });
 
@@ -87,11 +92,17 @@ export function buildLanes(timeline: ProjectOut | null): Lane[] {
         id: `${main.id}:audio`,
         main: true,
         canHide: false,
+        clips: main.clips.filter((c) => !hasSeparateSound(timeline, c)),
       }),
     );
   }
   for (const track of timeline.tracks.filter((t) => t.kind === 'audio' && t.clips.length > 0)) {
-    rows.push(make(track, 'music', numbered('Music', counts)));
+    const detached = track.clips.every((c) => !!c.link);
+    rows.push(
+      make(track, 'music', numbered(detached ? 'Linked audio' : 'Music', counts), {
+        linked: detached,
+      }),
+    );
   }
   let top = 0;
   return rows.map((row) => {
@@ -119,10 +130,10 @@ export function canDropOn(from: Lane, target: Lane): boolean {
 }
 
 /** Segment names that the analysis produces get their own colour; everything else uses the plain one. */
-type ClipTone = 'song' | 'segment' | 'text' | 'overlay' | 'music';
+type ClipTone = 'song' | 'segment' | 'text' | 'overlay' | 'music' | 'linked';
 
 export function clipTone(lane: Lane, clip: ClipOut): ClipTone {
-  if (lane.kind === 'music') return 'music';
+  if (lane.kind === 'music') return lane.linked ? 'linked' : 'music';
   if (lane.kind === 'text' || clip.kind === 'text') return 'text';
   if (lane.kind === 'overlay') return 'overlay';
   return /^song\b/i.test(clip.label ?? '') ? 'song' : 'segment';

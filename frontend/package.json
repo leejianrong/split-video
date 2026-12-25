@@ -18,15 +18,17 @@
     "e2e:quarantine": "E2E_QUARANTINE=1 playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "svelte": "5.60.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@hey-api/openapi-ts": "0.99.0",
-    "@types/node": "26.6.6",
     "@playwright/test": "1.65.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@types/node": "26.6.6",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-svelte": "3.24.1",

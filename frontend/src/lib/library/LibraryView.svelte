@@ -39,9 +39,9 @@
     <div class="head">
       <h1>Your recordings</h1>
       {#if state.kind === 'ready'}
-        <span class="where" data-testid="library-path">
-          {state.listing.cwd || 'All recordings'}
-        </span>
+        {#if state.listing.cwd}
+          <span class="where" data-testid="library-path">{state.listing.cwd}</span>
+        {/if}
         {#if state.listing.parent !== null}
           <a class="up" href={hrefTo({ view: 'library', dir: state.listing.parent })}>
             <Icon name="arrowUp" size={16} /> Up one folder
@@ -107,6 +107,8 @@
   }
 
   .where {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
   }
@@ -136,11 +138,19 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
+    box-shadow: var(--shadow-edge);
     color: var(--color-text);
     text-decoration: none;
+    transition:
+      background var(--duration-fast),
+      border-color var(--duration-fast);
   }
   .entry:hover {
+    border-color: var(--color-border-strong);
     background: var(--color-surface-hover);
+  }
+  .entry:hover .action {
+    color: var(--color-text);
   }
 
   .name {

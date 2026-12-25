@@ -33,7 +33,17 @@
     type EditOp,
     type Placed,
   } from './edits';
+  import {
+    deleteSelection,
+    detachSelection,
+    linkSelection,
+    selectionMenu,
+    unlinkSelection,
+  } from './actions';
   import { buildLanes, clipName, laneAt, lanesHeight, mainTrack, type Lane } from './lanes';
+  import { hasSeparateSound, withLinked } from './links';
+  import ClipMenu from './ClipMenu.svelte';
+  import { aloneOps, type MenuItem } from './sides';
   import Button from '../ui/Button.svelte';
   import LaneHeader from './LaneHeader.svelte';
   import LaneView from './LaneView.svelte';
@@ -168,7 +178,8 @@
 
   // --- editing: every gesture ends in `commit`, one engine call -----------------------------------------------------
   async function commit(ops: EditOp[], what: string, subject = ''): Promise<boolean> {
-    const ok = await project.applyOps(ops);
+    // With linked selection off an edit touches the clip alone (the engine's `linked: false`).
+    const ok = await project.applyOps(clipSelection.linked ? ops : aloneOps(ops));
     if (ok) {
       const edited = ops.find((op) => typeof op.clip === 'string')?.clip as string | undefined;
       const clip = edited ? lanes.flatMap((l) => l.clips).find((c) => c.id === edited) : undefined;
@@ -234,6 +245,22 @@
     return points;
   }
 
+  /** Pick a clip, with the clips linked to it while linked selection is on; `additive` toggles them in or out. */
+  function pick(id: string, additive = false): void {
+    const ids = clipSelection.linked ? withLinked(project.timeline, [id]) : [id];
+    if (!additive) clipSelection.selectAll(ids);
+    else if (clipSelection.has(id))
+      clipSelection.ids = clipSelection.ids.filter((x) => !ids.includes(x));
+    else clipSelection.ids = [...new Set([...clipSelection.ids, ...ids])];
+  }
+
+  /** Alt-click: the clip alone, whatever it is linked to; on the main track's picture or sound lane, that half. */
+  function pickAlone(lane: Lane, clip: ClipOut): void {
+    if (lane.main && clip.kind === 'media' && !hasSeparateSound(project.timeline, clip)) {
+      clipSelection.selectHalf(clip.id, lane.kind === 'main-audio' ? 'audio' : 'video');
+    } else clipSelection.selectAll([clip.id]);
+  }
+
   let collapseTo: string | null = null;
   let lastPointer = { x: 0, y: 0, alt: false };
   let dragFrame = 0;
@@ -252,9 +279,13 @@
     const additive = event.shiftKey || event.ctrlKey || event.metaKey;
     // Pressing a clip that is part of a multi-selection keeps the selection so the group can be dragged; if the press
     // turns out to be a click, `onRelease` narrows it to that clip.
+    const alone = event.altKey && !additive;
     collapseTo =
-      !additive && clipSelection.has(clip.id) && clipSelection.ids.length > 1 ? clip.id : null;
-    if (collapseTo === null) clipSelection.select(clip.id, additive);
+      !additive && !alone && clipSelection.has(clip.id) && clipSelection.ids.length > 1
+        ? clip.id
+        : null;
+    if (alone) pickAlone(lane, clip);
+    else if (collapseTo === null) pick(clip.id, additive);
     if (lane.track.locked || lane.kind === 'main-audio') return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     lastPointer = { x: event.clientX, y: event.clientY, alt: event.altKey };
@@ -273,7 +304,7 @@
 
   async function onRelease(event: PointerEvent): Promise<void> {
     if (!drag.active) {
-      if (collapseTo) clipSelection.select(collapseTo);
+      if (collapseTo) pick(collapseTo);
       collapseTo = null;
       return;
     }
@@ -281,7 +312,7 @@
     dragFrame = 0;
     drag.update(event.clientX, event.clientY, laneY(event.clientY), event.altKey);
     const outcome = await drag.finish(); // commits one edit; `commit` announces it or shows the engine's refusal
-    if (outcome === 'click' && collapseTo) clipSelection.select(collapseTo);
+    if (outcome === 'click' && collapseTo) pick(collapseTo);
     collapseTo = null;
   }
 
@@ -338,19 +369,46 @@
     } else if (direction !== 0 && !event.shiftKey && !primary) {
       const next = lane.clips[index + direction];
       if (next) {
-        clipSelection.select(next.id);
+        pick(next.id);
         void focusClip(lane.id, next.id);
       }
     } else if (event.key === 'Home' || event.key === 'End') {
       const target = event.key === 'Home' ? lane.clips[0] : lane.clips[lane.clips.length - 1];
       if (target) {
-        clipSelection.select(target.id);
+        pick(target.id);
         void focusClip(lane.id, target.id);
       }
     } else if (event.key === 'Enter' || event.key === ' ') {
-      clipSelection.select(clip.id, event.shiftKey);
+      pick(clip.id, event.shiftKey);
     } else handled = false;
     if (handled) event.preventDefault();
+  }
+
+  // --- the clip menu (right-click): detach the sound, link, unlink, delete -----------------------------------------
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  function onContextMenu(event: MouseEvent): void {
+    const el = (event.target as Element).closest<HTMLElement>('[data-clip-id]');
+    if (!el) return;
+    event.preventDefault();
+    const id = el.dataset.clipId as string;
+    const lane = lanes.find((l) => l.id === el.dataset.laneId);
+    const clip = lane?.clips.find((c) => c.id === id);
+    if (!lane || !clip) return;
+    if (!clipSelection.has(id)) {
+      if (event.altKey) pickAlone(lane, clip);
+      else pick(id);
+    }
+    const state = selectionMenu();
+    const items: MenuItem[] = [];
+    if (state.detach.length) {
+      items.push({ id: 'detach', label: 'Detach audio', run: () => void detachSelection() });
+    }
+    if (state.link) items.push({ id: 'link', label: 'Link', run: () => void linkSelection() });
+    if (state.unlink)
+      items.push({ id: 'unlink', label: 'Unlink', run: () => void unlinkSelection() });
+    items.push({ id: 'delete', label: 'Delete', run: () => void deleteSelection() });
+    menu = { x: event.clientX, y: event.clientY, items };
   }
 
   // --- lane toggles --------------------------------------------------------------------------------------------------
@@ -442,6 +500,8 @@
       announce(`Selected ${clipSelection.ids.length} clips`);
     }),
   );
+  $effect(() => registerAction('timeline.delete', () => void deleteSelection()));
+  $effect(() => registerAction('timeline.rippleDelete', () => void deleteSelection(true)));
   $effect(() =>
     registerAction('selection.copy', () => {
       const entries: ClipboardEntry[] = selectedClips().map(({ clip, trackId, main }) => ({
@@ -513,6 +573,7 @@
       data-testid="lanes"
       data-drop-target="asset"
       onpointerdown={onLanesPress}
+      oncontextmenu={onContextMenu}
       ondragover={onDragOver}
       ondragleave={() => (dropLaneId = null)}
       ondrop={onDrop}
@@ -594,6 +655,10 @@
     </div>
   </div>
 
+  {#if menu}
+    <ClipMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+  {/if}
+
   <div class="overlay">
     {#if playheadX >= -6 && playheadX <= width + 6}
       <div
@@ -639,7 +704,8 @@
     grid-column: 1;
     grid-row: 1;
     border-right: 1px solid var(--color-border);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
     box-sizing: border-box;
   }
 
@@ -665,6 +731,7 @@
     width: var(--size-lane-header-width);
     box-sizing: border-box;
     border-right: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
 
   .head-slot {
@@ -678,6 +745,7 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    background: var(--color-bg);
   }
 
   .lanes.over {
@@ -701,16 +769,17 @@
     width: 2px;
     margin-left: -1px;
     background: var(--color-playhead);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-bg) 55%, transparent);
   }
 
   .grip {
     position: absolute;
     top: 0;
-    left: -5px;
-    width: 12px;
-    height: 12px;
+    left: -6px;
+    width: 14px;
+    height: 14px;
     background: var(--color-playhead);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
     cursor: col-resize;
     pointer-events: auto;
     touch-action: none;
@@ -721,7 +790,7 @@
     top: 0;
     border-right: 2px solid var(--color-accent);
     border-left: 2px solid var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
     box-sizing: border-box;
     pointer-events: none;
     z-index: 3;
@@ -731,6 +800,7 @@
     position: absolute;
     width: 3px;
     margin-left: -1px;
+    border-radius: var(--radius-full);
     background: var(--color-accent);
     pointer-events: none;
     z-index: 4;
@@ -739,8 +809,8 @@
   .guide {
     position: absolute;
     top: 0;
-    width: 1px;
-    background: var(--color-accent);
+    width: 0;
+    border-left: 1px dashed var(--color-accent);
     pointer-events: none;
     z-index: 4;
   }
@@ -748,10 +818,12 @@
   .hint {
     position: absolute;
     padding: 1px var(--space-2);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-readout-edge);
     border-radius: var(--radius-sm);
-    background: var(--color-surface-raised);
-    color: var(--color-text);
+    background: var(--color-readout-bg);
+    box-shadow: var(--shadow-recess);
+    color: var(--color-accent);
+    font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: nowrap;
     pointer-events: none;
@@ -774,6 +846,9 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
+    margin: var(--space-2);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
     color: var(--color-text-muted);
     pointer-events: none;
   }

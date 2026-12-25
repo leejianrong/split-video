@@ -104,7 +104,7 @@
   aria-selected={selected}
   aria-label="{name}, {formatLength(clip.duration)}, starts at {formatClock(clip.start)}{locked
     ? ', locked'
-    : ''}"
+    : ''}{clip.link ? ', linked' : ''}"
   tabindex={active ? 0 : -1}
   title={name}
   style:left="{left}px"
@@ -113,6 +113,7 @@
   style:transform={drag && drag.dy ? `translateY(${drag.dy}px)` : undefined}
   data-testid="clip"
   data-clip-id={clip.id}
+  data-link={clip.link || undefined}
   data-lane-id={lane.id}
   data-kind={lane.kind}
   data-start={clip.start}
@@ -141,6 +142,11 @@
   {/if}
   {#if locked}
     <span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
+  {/if}
+  {#if clip.link && !audio}
+    <span class="chain" aria-hidden="true" title="Linked: edited together">
+      <Icon name="link" size={12} />
+    </span>
   {/if}
   {#each diamonds as diamond (diamond.at)}
     {@const time = moving?.at === diamond.at ? moving.time : diamond.time}
@@ -180,6 +186,7 @@
 
 <style>
   .clip {
+    --clip-base: var(--clip-color, var(--clip-bg));
     position: absolute;
     top: 4px;
     bottom: 4px;
@@ -188,9 +195,10 @@
     min-width: 1px;
     overflow: hidden;
     box-sizing: border-box;
-    border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--clip-base) 65%, var(--color-text));
     border-radius: var(--radius-md);
-    background: var(--clip-color, var(--clip-bg));
+    background: var(--clip-base);
+    box-shadow: var(--shadow-edge);
     color: var(--color-text);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
@@ -211,37 +219,44 @@
   .tone-music {
     --clip-bg: var(--color-clip-music);
   }
+  .tone-linked {
+    --clip-bg: var(--color-clip-linked);
+  }
   .tone-text {
     --clip-bg: var(--color-clip-text);
-    color: var(--color-clip-text-ink);
   }
 
   .audio {
     background: transparent;
     border-color: transparent;
+    box-shadow: none;
     cursor: default;
   }
 
+  /* Selection is the tungsten outline and a lit label: the accent means "you are acting on this". */
   .clip.selected {
-    outline: 2px solid var(--color-text);
+    outline: 2px solid var(--color-accent);
     outline-offset: -2px;
   }
 
+  .clip.selected .label {
+    background: var(--color-accent);
+    color: var(--color-accent-text);
+  }
+
+  /* Keyboard focus is a ring with a dark gap, so it still shows on a selected clip. */
   .clip:focus-visible {
-    outline: 2px solid var(--color-focus);
+    outline: var(--focus-ring-width) solid var(--color-focus);
     outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px var(--color-bg);
     z-index: 2;
-  }
-
-  .clip.selected:focus-visible {
-    outline-color: var(--color-focus);
   }
 
   .dragging {
     z-index: 3;
-    opacity: 0.9;
+    opacity: 0.92;
     cursor: grabbing;
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--color-bg) 70%, transparent);
+    box-shadow: var(--shadow-popover);
   }
 
   .diamond {
@@ -252,7 +267,7 @@
     margin-left: -5px;
     box-sizing: border-box;
     transform: rotate(45deg);
-    border: 1px solid var(--color-bg);
+    border: 1px solid var(--color-readout-bg);
     background: var(--color-accent);
     cursor: ew-resize;
     z-index: 1;
@@ -264,25 +279,40 @@
 
   .locked {
     cursor: not-allowed;
+    filter: saturate(0.5);
   }
 
   .label {
     position: relative;
     min-width: 0;
     max-width: 100%;
-    padding: 3px var(--space-2);
+    margin: 2px;
+    padding: 0 var(--space-2);
     overflow: hidden;
+    border-radius: var(--radius-sm);
+    line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
     pointer-events: none;
+    z-index: 2;
+    transition: background var(--duration-fast);
   }
 
   /* A label over a filmstrip needs its own backing to stay readable on any frame. */
   .filmstrip .label {
-    margin: 2px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+    background: color-mix(in srgb, var(--color-readout-bg) 70%, transparent);
+  }
+
+  /* The chain badge: this picture and its sound move and trim together. */
+  .chain {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+    display: inline-flex;
+    padding: 2px;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--color-readout-bg) 70%, transparent);
+    pointer-events: none;
   }
 
   .lock {
@@ -290,14 +320,18 @@
     right: var(--space-1);
     bottom: var(--space-1);
     display: inline-flex;
+    padding: 2px;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--color-readout-bg) 70%, transparent);
     pointer-events: none;
   }
 
+  /* Trim handles: a grip shows on hover and selection, the hit area is wider than the grip. */
   .handle {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 7px;
+    width: 9px;
     cursor: ew-resize;
     z-index: 1;
   }
@@ -307,8 +341,21 @@
   .handle.end {
     right: 0;
   }
-  .clip:hover .handle,
-  .clip.selected .handle {
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
+  .handle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    width: 3px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: var(--radius-full);
+    background: var(--color-text);
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .clip:hover .handle::after,
+  .clip.selected .handle::after {
+    opacity: 0.85;
   }
 </style>

@@ -51,8 +51,10 @@
     position: relative;
     height: var(--size-ruler-height);
     overflow: hidden;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
     color: var(--color-text-muted);
+    font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     cursor: col-resize;
     user-select: none;
@@ -63,12 +65,13 @@
     position: absolute;
     bottom: 0;
     height: 5px;
-    border-left: 1px solid var(--color-border-strong);
+    border-left: 1px solid color-mix(in srgb, var(--color-border-strong) 60%, transparent);
     pointer-events: none;
   }
 
   .tick.major {
     height: 100%;
+    border-left-color: var(--color-border-strong);
   }
 
   .label {

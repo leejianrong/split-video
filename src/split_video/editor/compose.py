@@ -106,6 +106,7 @@ class ClipOut(BaseModel):
     label_color: str | None = None  # the segment's band colour (`#rrggbb`) if it has one
     included: bool = True  # false: the segment is left out of an "each segment" export (the split flag)
     keyframes: dict[str, list[KeyframeOut]] = {}  # property -> keyframes (docs/edit-ops.md); empty: none
+    link: str = ""  # id shared by the clips edited together (the picture and the detached sound); "" = not linked
 
 
 class TrackOut(BaseModel):

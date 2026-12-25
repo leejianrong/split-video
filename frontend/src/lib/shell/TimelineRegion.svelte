@@ -8,7 +8,9 @@
   import { snapping } from '../state/snapping.svelte';
   import { toasts } from '../state/toasts.svelte';
   import { timelineView } from '../state/timelineView.svelte';
+  import { deleteSelection } from '../timeline/actions';
   import { splitOps, splitTargets } from '../timeline/edits';
+  import { aloneOps } from '../timeline/sides';
   import { buildLanes } from '../timeline/lanes';
   import { sliderToZoom, zoomToSlider } from '../timeline/scale';
   import ClassControl from '../timeline/ClassControl.svelte';
@@ -16,8 +18,7 @@
   import IconButton from '../ui/IconButton.svelte';
   import Slider from '../ui/Slider.svelte';
 
-  // The timeline region: the toolbar (ux-spec #timeline) and the timeline itself (lib/timeline). The delete tool
-  // is a placeholder until its card.
+  // The timeline region: the toolbar (ux-spec #timeline) and the timeline itself (lib/timeline).
   const zoomValue = $derived(
     zoomToSlider(timelineView.pxPerSecond, timelineView.duration, timelineView.width),
   );
@@ -35,7 +36,8 @@
       });
       return;
     }
-    if (!(await project.applyOps(splitOps(targets, time)))) {
+    const split = splitOps(targets, time);
+    if (!(await project.applyOps(clipSelection.linked ? split : aloneOps(split)))) {
       reportEditError();
       return;
     }
@@ -95,7 +97,24 @@
       disabled={!project.timeline?.tracks.some((t) => t.clips.length)}
       onclick={splitAtPlayhead}
     />
-    <IconButton label="Delete" icon="trash" action="timeline.delete" size="sm" disabled />
+    <IconButton
+      label="Delete"
+      icon="trash"
+      action="timeline.delete"
+      size="sm"
+      disabled={clipSelection.ids.length === 0}
+      data-testid="delete-tool"
+      onclick={() => deleteSelection()}
+    />
+    <IconButton
+      label="Linked selection"
+      icon="link"
+      size="sm"
+      aria-pressed={clipSelection.linked}
+      data-testid="linked-toggle"
+      onclick={() =>
+        announce(clipSelection.toggleLinked() ? 'Linked selection on' : 'Linked selection off')}
+    />
     <IconButton
       label="Snapping"
       icon="magnet"
@@ -169,9 +188,12 @@
     height: var(--size-toolbar-height);
     padding: 0 var(--space-3);
     border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-edge);
   }
 
   .status {
+    margin: 0 var(--space-2) 0 var(--space-1);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
     white-space: nowrap;
@@ -182,6 +204,14 @@
   }
 
   .zoom {
-    width: 200px;
+    flex: 0 1 200px;
+    min-width: 72px;
+  }
+
+  /* A narrow window drops the words (the pressed buttons carry the state) before it clips a tool. */
+  @media (max-width: 1100px) {
+    .status {
+      display: none;
+    }
   }
 </style>

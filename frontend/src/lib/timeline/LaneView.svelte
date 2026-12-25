@@ -53,6 +53,14 @@
     return peer ? { ...drag, ...peer, dy: 0 } : null;
   }
 
+  /** A clip is drawn selected on a lane unless only the other half of a main-track clip is picked (Alt-click). */
+  function pickedHere(clip: ClipOut): boolean {
+    if (!clipSelection.has(clip.id)) return false;
+    const half = clipSelection.half(clip.id);
+    if (!half || !lane.main) return true;
+    return (half === 'audio') === (lane.kind === 'main-audio');
+  }
+
   const OVERSCAN_PX = 240;
   const range = $derived(visibleRange(view, width, OVERSCAN_PX));
   const slice = $derived(visibleSlice(lane.clips, range.start, range.end));
@@ -96,7 +104,7 @@
       {lane}
       {clip}
       {view}
-      selected={clipSelection.has(clip.id)}
+      selected={pickedHere(clip)}
       active={clip.id === activeId}
       drag={dragOf(clip.id)}
       visibleFrom={range.start}
@@ -124,8 +132,13 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .kind-main-audio {
-    background: var(--color-bg);
+  /* A locked lane is dimmed and hatched so it reads as "not editable" without relying on the icon alone. */
+  .locked {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--color-text) 4%, transparent) 6px 7px
+    );
   }
 
   .hidden {
@@ -138,5 +151,6 @@
 
   .target {
     background: var(--color-accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--color-accent);
   }
 </style>

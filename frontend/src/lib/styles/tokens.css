@@ -1,51 +1,58 @@
 /*
-  Design tokens (SPL-61). Dark theme only (docs/ux-spec.md decision 10), teal accent. Every colour is a custom
+  Design tokens (SPL-61, SPL-204). Dark theme only (docs/ux-spec.md decision 10): warm graphite surfaces, a tungsten
+  accent for what you act on, teal kept for the recording's own signal. The palette is named in docs/DESIGN.md. Every colour is a custom
   property so a second theme stays possible, but none is shipped. Component CSS uses these and nothing else:
   a test fails on a hard-coded colour under src/lib. Text and control pairs are checked for WCAG AA by
   src/lib/styles/contrast.test.ts (add the pair there when a component uses a new one).
 */
 :root {
   /* Surfaces, darkest to lightest */
-  --color-bg: #0f1115;
-  --color-surface: #171a21;
-  --color-surface-raised: #1f232c;
-  --color-surface-hover: #272c37;
-  --color-surface-active: #313745;
+  --color-bg: #131211;
+  --color-surface: #1b1a18;
+  --color-surface-raised: #242220;
+  --color-surface-hover: #2e2c29;
+  --color-surface-active: #3a3733;
 
   /* Borders: subtle dividers, and a strong one for control outlines (3:1 against surfaces) */
-  --color-border: #2c313c;
-  --color-border-strong: #727b8e;
+  --color-border: #2f2d2a;
+  --color-border-strong: #8a8379;
 
   /* Text */
-  --color-text: #e8eaed;
-  --color-text-muted: #a0a6b2;
-  --color-text-disabled: #6b7280;
+  --color-text: #efebe4;
+  --color-text-muted: #aaa398;
+  --color-text-disabled: #6f6a62;
 
-  /* Accent (teal) */
-  --color-accent: #2dd4bf;
-  --color-accent-hover: #5eead4;
-  --color-accent-active: #14b8a6;
-  --color-accent-text: #04201c;
-  --color-accent-subtle: #123a3a;
+  /* Accent (tungsten) */
+  --color-accent: #f2a93b;
+  --color-accent-hover: #f7bd63;
+  --color-accent-active: #d98f1f;
+  --color-accent-text: #1c1303;
+  --color-accent-subtle: #3a2a0e;
 
   /* Status: the plain colour is for text and icons on dark surfaces, the solid one carries white text */
   --color-danger: #ff7b72;
   --color-danger-solid: #c4302b;
   --color-danger-hover: #a8261f;
   --color-danger-text: #ffffff;
-  --color-warn: #f5b942;
+  --color-warn: #e8cf5a;
   --color-ok: #4ade80;
 
-  --color-focus: #5eead4;
+  --color-focus: #f7bd63;
+
+  /* The timecode readout: a recessed display, tungsten digits, dimmed padding zeros (docs/DESIGN.md#signature) */
+  --color-readout-bg: #0c0b0a;
+  --color-readout-dim: #9a8458;
+  --color-readout-edge: #3a3733;
   --color-overlay: rgb(5 6 8 / 72%);
 
-  /* Timeline clips (docs/ux-spec.md#timeline) */
-  --color-clip-segment: #27424a;
-  --color-clip-song: #1f5a58;
-  --color-clip-overlay: #3b4a8f;
+  /* Timeline clips, one hue per kind so a lane reads at a glance (docs/DESIGN.md#timeline). Tungsten is never a clip
+     colour: it is selection and action. Labels are paper on all of them. */
+  --color-clip-segment: #394452;
+  --color-clip-song: #2c5148;
+  --color-clip-overlay: #4a4d8f;
   --color-clip-music: #6a3f7a;
-  --color-clip-text: #c98a1f;
-  --color-clip-text-ink: #1a1200;
+  --color-clip-linked: #7b3f55;
+  --color-clip-text: #8a4a2f;
   --color-waveform: #3dc0aa;
   --color-playhead: #ff5a5f;
 
@@ -71,14 +78,15 @@
   --space-7: 48px;
 
   /* Radii */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
   --radius-full: 999px;
 
   /* Type (ux-spec: text is at least 12 px) */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Bundled with the build (@fontsource-variable, imported in main.ts); the system stack is the fallback while they load */
+  --font-sans: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-size-xs: 12px;
   --font-size-sm: 13px;
   --font-size-base: 14px;
@@ -88,6 +96,7 @@
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-bold: 600;
+  --letter-spacing-heading: -0.01em;
   --line-height-tight: 1.25;
   --line-height-base: 1.45;
 
@@ -104,6 +113,9 @@
   --focus-ring-offset: 2px;
 
   /* Elevation and motion */
+  --shadow-recess: inset 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-recess-deep: inset 0 2px 4px rgb(0 0 0 / 60%);
+  --shadow-edge: inset 0 1px 0 rgb(255 255 255 / 5%);
   --shadow-popover: 0 4px 16px rgb(0 0 0 / 45%);
   --shadow-dialog: 0 12px 40px rgb(0 0 0 / 60%);
   --duration-fast: 120ms;

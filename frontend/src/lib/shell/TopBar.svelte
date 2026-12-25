@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/icons/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
+  import InfoTip from '../ui/InfoTip.svelte';
   import ServerStatus from './ServerStatus.svelte';
 
   // The top bar (docs/ux-spec.md#layout): logo, project name and length, save state, canvas ratio, server status,
@@ -16,12 +17,15 @@
 </script>
 
 <header class="bar" data-region="top-bar">
-  <a class="logo" href={hrefTo({ view: 'start' })}>split-video</a>
+  <a class="logo" href={hrefTo({ view: 'start' })}>
+    <span class="mark" aria-hidden="true"></span>split-video
+  </a>
   <a class="library" href={hrefTo({ view: 'library', dir: '' })}>
     <Icon name="folder" size={16} /> Library
   </a>
 
   {#if project.project}
+    <span class="slash" aria-hidden="true">/</span>
     <span class="name" data-testid="project-name">{project.project.filename}</span>
     <span class="muted" data-testid="project-length">{formatLength(project.project.duration)}</span>
     <span
@@ -38,7 +42,6 @@
     <select
       class="ratio"
       aria-label="Canvas ratio"
-      title="Canvas ratio: the output shape; the preview follows it"
       data-testid="ratio"
       value={project.canvas}
       disabled={!project.timeline}
@@ -52,6 +55,7 @@
         <option value={c.id}>{c.id}</option>
       {/each}
     </select>
+    <InfoTip label="About the canvas ratio">The output shape. The preview follows it.</InfoTip>
     <ServerStatus />
     <IconButton
       label="Keyboard shortcuts"
@@ -87,10 +91,31 @@
   }
 
   .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--color-text);
     font-weight: var(--font-weight-bold);
     font-size: var(--font-size-md);
+    letter-spacing: var(--letter-spacing-heading);
     text-decoration: none;
+  }
+
+  /* A playhead with a cut in it: the one mark of the product */
+  .mark {
+    width: 6px;
+    height: 18px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+      to bottom,
+      var(--color-accent) 0 42%,
+      transparent 42% 58%,
+      var(--color-accent) 58%
+    );
+  }
+
+  .slash {
+    color: var(--color-border-strong);
   }
 
   .library {
@@ -114,7 +139,11 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
     white-space: nowrap;
+  }
+  [data-testid='project-length'] {
+    font-family: var(--font-mono);
   }
 
   .saved {
@@ -129,7 +158,7 @@
     padding: 0 5px;
     border-radius: var(--radius-full);
     background: var(--color-accent-text);
-    color: var(--color-accent);
+    color: var(--color-accent-hover);
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -141,7 +170,10 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background: var(--color-bg);
+    box-shadow: var(--shadow-recess);
     color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
 

@@ -129,7 +129,7 @@
     transform: translateY(-50%);
     padding: 0 var(--space-2);
     border-radius: var(--radius-sm);
-    background: var(--color-surface);
+    background: var(--color-surface-raised);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
     pointer-events: none;

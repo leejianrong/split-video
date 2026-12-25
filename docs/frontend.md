@@ -4,6 +4,8 @@ The editor is one Svelte 5 app (decisions: [ADR 0004](adr/0004-frontend-stack-an
 layout contract: [ux-spec.md](ux-spec.md)). Today it has the shell (top bar, tab rail and panel, preview, inspector, timeline), a start page and a library, the
 Media tab (see [below](#the-media-tab)), the Highlights tab (see [below](#the-highlights-tab)), the Transcript tab (see [below](#the-transcript-tab)), the Captions tab (see [below](#the-captions-tab)), the [export dialog and render queue](#export), the timeline (see [below](#the-timeline)), the Text and Audio clip lists and an empty panel for the Effects tab (colour, fades, speed and crop live in the inspector), served at **`/app/`**. `/`, `/index.html` and `/compose.html` redirect there; the old vanilla-JS editor is removed (SPL-132).
 
+The look (palette, fonts, the timecode readout, the (i) pattern) is in [DESIGN.md](DESIGN.md); fonts are bundled with the build (`@fontsource-variable/*`, imported in `main.ts`), so the editor works offline.
+
 ## Views and the shell
 
 One hash selects the view ([ADR 0004, Routing](adr/0004-frontend-stack-and-structure.md#routing)); there is no router
@@ -30,7 +32,7 @@ The editor shell is `lib/shell/EditorShell.svelte`, a CSS grid of the ux-spec re
 | Inspector | `aside` | 280 to 440 px (340) |
 | Timeline | `section` | 200 px to 60% of the window height (292), full width at the bottom |
 
-Below 1280 px wide the editor shows a "window too small" notice instead of the grid. The regions hold no logic; panel
+Below 800 px wide the editor shows a "window too small" notice instead of the grid. Between 800 and 1280 px the limits are compact (`state/layout.ts`: panel 200, inspector 220, preview 280 px) and the timeline toolbar hides its status words and the class legend. The start and library pages stack to one column under 900 px and drop the top bar note under 640 px, so they work on a phone-sized window. The regions hold no logic; panel
 contents, preview, the inspector's controls are described [below](#the-inspector); lanes are in [the timeline](#the-timeline).
 
 **Resizing.** A `ResizeHandle` sits on the panel's right edge, the inspector's left edge and the timeline's top edge
@@ -453,11 +455,12 @@ applied" (the same path as every edit); a refused edit (a locked lane, an overla
 | Piece | File | Notes |
 |---|---|---|
 | Mapping | `timeline/scale.ts` | Pure: `x = time * pxPerSecond - scrollLeft`, zoom around an anchor, limits (the whole timeline to 400 px/s), the log zoom slider, adaptive ruler ticks (0.05 s to 4 h spacing), `visibleSlice` (two binary searches). |
-| Lanes | `timeline/lanes.ts` | Tracks to rows: overlay and text tracks (latest on top), Main · Video, Main · Audio, then audio tracks ("Music"); a lane exists only with content, except the two main ones. |
+| Lanes | `timeline/lanes.ts` | Tracks to rows: overlay and text tracks (latest on top), Main · Video, Main · Audio, then audio tracks ("Music", or "Linked audio" when every clip on it is linked to a picture); a lane exists only with content, except the two main ones. The main audio lane lists only the clips whose sound is still part of the clip; a detached sound is on its own lane (SPL-199). `Lane.linked` marks the "Linked audio" lane: its clips take the rose `clip-linked` tone and its header shows a chain. Colours per kind are in [DESIGN.md](DESIGN.md#timeline). |
 | Edits | `timeline/edits.ts`, `drag.svelte.ts` | Pointer maths to ops: `trim_clip` (clamped to the source, the shortest clip and, on a free track, the neighbours), `move_clip` (main track: the index among the clips by their middles), `place_clip` (free tracks: time and lane of its kind), `add_clip` for a dropped card. One commit on release; Escape cancels. |
 | View | `state/timelineView.svelte.ts` | Zoom and scroll; starts fitted; Ctrl+wheel zooms around the pointer, `+` `-` around the playhead, Shift+Z fits, Shift+wheel scrolls. |
 | Playhead | `state/playhead.svelte.ts` | Click or drag the ruler or the red head; the preview readout and still follow. The preview does not play yet. |
-| Selection | `state/clipSelection.svelte.ts` | Click, Shift- or Ctrl-click adds, Escape clears; the inspector header names it ("Selected: Song 2, 4 min 12 s"). |
+| Selection | `state/clipSelection.svelte.ts` | Click, Shift- or Ctrl-click adds, Escape clears; the inspector header names it ("Selected: Song 2, 4 min 12 s"). A click also picks the clips linked to the clip (the picture and its detached sound) while the toolbar's linked selection toggle is on; Alt-click picks one clip alone, and on the main track's picture or sound lane of a whole clip, that half. With the toggle off, trim, move, place, split and remove are sent with `linked: false`. |
+| Picture and sound | `timeline/links.ts`, `sides.ts`, `actions.ts`, `ClipMenu.svelte` | SPL-199, SPL-200. The right-click menu offers Detach audio, Link, Unlink and Delete; Delete and Shift+Delete work on the selection. Delete on the audio half of a whole clip detaches it and removes the new sound in one batch; a picture picked without its sound goes alone on a free track, but on the main track (which keeps its clips back to back) the whole clip goes. The Audio tab of an audio-track clip has fades; a video clip's offers Detach audio. All of it is ops of [edit ops](edit-ops.md#linked-clips); the UI holds no rule. |
 | Filmstrip | `timeline/thumbs.ts`, `state/thumbs.svelte.ts` | Frames from `GET /assets/{id}/frame` for the visible part of each clip only, on a time grid shared across zoom levels, 4 requests at a time, never the same URL twice; a tile that has not arrived is not drawn. |
 | Waveform | `timeline/waveform.ts`, `state/waveforms.svelte.ts` | From `GET /assets/{id}/waveform` (the server decodes once, as a `waveform` job; "Preparing the waveform..." until then, from a 202 `preparing` answer, so the console stays free of 4xx). The finer of the two stored curves is drawn as columns for the visible part. |
 | Waveform on audio lanes | `timeline/LaneView.svelte` | Drawn on the main track's audio lane and, over the clips, on Music lanes (SPL-89). Only the on-screen columns are computed, from the stored curves, so a 3 h recording costs the same as a short one (`waveform.test.ts`). |

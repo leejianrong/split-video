@@ -3,7 +3,10 @@
   import { announce } from '../a11y/announce';
   import { assets } from '../state/assets.svelte';
   import { project } from '../state/project.svelte';
+  import InfoTip from '../ui/InfoTip.svelte';
   import { reportEditError } from '../state/editErrors';
+  import { clipHasAudio, detachSelection } from '../timeline/actions';
+  import { hasSeparateSound, menuState } from '../timeline/links';
   import Button from '../ui/Button.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
   import Select from '../ui/Select.svelte';
@@ -43,6 +46,10 @@
     entries.every((e) => e.track.kind === 'video' && !e.track.magnetic && e.clip.kind !== 'text'),
   );
   const locked = $derived(entries.some((e) => e.track.locked));
+  const separateSound = $derived(hasSeparateSound(project.timeline, clip));
+  const canDetach = $derived(
+    menuState(project.timeline, [clip.id], clipHasAudio).detach.length > 0,
+  );
 
   type TabId = 'video' | 'audio' | 'speed' | 'keyframes' | 'crop' | 'captions';
   const tabs = $derived.by(() => {
@@ -146,6 +153,10 @@
   ];
 </script>
 
+{#snippet about(label: string, text: string)}
+  <div class="about"><InfoTip {label}>{text}</InfoTip></div>
+{/snippet}
+
 <div class="clip-inspector" data-testid="clip-inspector">
   {#if locked}
     <p class="note" role="status">
@@ -217,17 +228,19 @@
         <div class="group" data-testid="inspector-{id}">
           {#if (id as TabId) === 'video'}
             {#if !many}
-              <Select
-                label="Canvas fit"
-                value={clip.fit ?? 'default'}
-                disabled={locked}
-                options={FIT_OPTIONS}
-                onchange={(e) => void setProps({ fit: e.currentTarget.value }, 'Canvas fit')}
-              />
-              <p class="hint">
-                How a picture of another shape fills the frame. "Export setting" follows the Export
-                dialog; Crop to fill and Letterbox override it for this clip.
-              </p>
+              <div class="with-info">
+                <Select
+                  label="Canvas fit"
+                  value={clip.fit ?? 'default'}
+                  disabled={locked}
+                  options={FIT_OPTIONS}
+                  onchange={(e) => void setProps({ fit: e.currentTarget.value }, 'Canvas fit')}
+                />
+                <InfoTip label="About clip fit">
+                  How a picture of another shape fills the frame. "Export setting" follows the
+                  Export dialog; Crop to fill and Letterbox override it for this clip.
+                </InfoTip>
+              </div>
             {/if}
             <ClipSlider
               label="Scale"
@@ -289,10 +302,10 @@
               disabled={locked}
               oncommit={(v) => void setProps({ fade_out: v }, 'Fade out')}
             />
-            <p class="hint">
-              The picture and the sound ramp over this long at the clip's ends. Together the two
-              fades cannot be longer than the clip.
-            </p>
+            {@render about(
+              'About fades',
+              "The picture and the sound ramp over this long at the clip's ends. Together the two fades cannot be longer than the clip.",
+            )}
             {#if !many}
               <ClipSlider
                 label="Brightness"
@@ -357,6 +370,46 @@
               disabled={locked}
               onchange={(e) => void setProps({ muted: e.currentTarget.checked }, 'Mute')}
             />
+            {#if allAudioTrack}
+              <ClipSlider
+                label="Fade in (s)"
+                value={clip.fade_in ?? 0}
+                min={0}
+                max={10}
+                step={0.1}
+                format={seconds}
+                disabled={locked}
+                oncommit={(v) => void setProps({ fade_in: v }, 'Fade in')}
+              />
+              <ClipSlider
+                label="Fade out (s)"
+                value={clip.fade_out ?? 0}
+                min={0}
+                max={10}
+                step={0.1}
+                format={seconds}
+                disabled={locked}
+                oncommit={(v) => void setProps({ fade_out: v }, 'Fade out')}
+              />
+            {:else if !many && separateSound}
+              <p class="hint" data-testid="sound-detached-note">
+                The sound of this clip is a clip of its own on an audio lane. Select it (Alt-click
+                picks it alone) to change its volume or fades; this clip stays silent.
+              </p>
+            {:else if !many && canDetach}
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="detach-audio"
+                onclick={() => void detachSelection([clip.id])}
+              >
+                Detach audio
+              </Button>
+              {@render about(
+                'About detaching audio',
+                'Gives the sound a clip of its own, linked to the picture, so the two can be faded, trimmed or offset separately.',
+              )}
+            {/if}
           {:else if (id as TabId) === 'keyframes'}
             <KeyframesPanel {clip} track={first.track} {locked} />
           {:else if (id as TabId) === 'speed'}
@@ -385,10 +438,10 @@
             >
               Normal speed
             </Button>
-            <p class="hint" data-testid="speed-note">
-              The clip plays this many times as fast, with the pitch of the sound kept, and lasts
-              {seconds(clip.duration)} on the timeline. Clips after it move to make room.
-            </p>
+            {@render about(
+              'About speed',
+              `The clip plays this many times as fast, with the pitch of the sound kept, and lasts ${seconds(clip.duration)} on the timeline. Clips after it move to make room.`,
+            )}
           {:else if (id as TabId) === 'crop'}
             <div class="presets" role="group" aria-label="Crop to a shape">
               {#each ['9:16', '1:1', '16:9'] as const as preset (preset)}
@@ -419,10 +472,10 @@
                 The picture size of this clip is not known yet, so the shapes are off.
               </p>
             {/if}
-            <p class="hint">
-              Region of the source picture, in percent. Dragging a box on the preview arrives with
-              the preview.
-            </p>
+            {@render about(
+              'About crop',
+              'Region of the source picture, in percent. Dragging a box on the preview arrives with the preview.',
+            )}
             <div class="row">
               {#each [['x', 'Left'], ['y', 'Top'], ['w', 'Width'], ['h', 'Height']] as const as [field, name] (field)}
                 <NumberField
@@ -482,6 +535,18 @@
     flex-direction: column;
     gap: var(--space-3);
     padding-top: var(--space-3);
+  }
+
+  .with-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2);
+  }
+
+  .about {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .row {
