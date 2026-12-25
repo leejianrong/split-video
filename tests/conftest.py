@@ -76,7 +76,14 @@ def _s3_client(endpoint: str):
         region_name="us-east-1",
         aws_access_key_id=os.environ.get("SPLIT_VIDEO_TEST_S3_ACCESS_KEY", "accessKey1"),
         aws_secret_access_key=os.environ.get("SPLIT_VIDEO_TEST_S3_SECRET_KEY", "verySecretKey1"),
-        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}, connect_timeout=5, read_timeout=30),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=5,
+            read_timeout=30,
+            request_checksum_calculation="when_required",  # see S3Config.client
+            response_checksum_validation="when_required",
+        ),
     )
 
 
