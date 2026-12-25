@@ -187,3 +187,29 @@ def test_a_preview_is_fast_on_the_typical_project(workspace, project, capsys):
     with capsys.disabled():
         print(f"\npreview_frame, 1080p main+overlay+title, 640 wide: worst of 3 {seen}")
     assert max(seen.values()) < CI_BUDGET
+
+
+def test_a_chunk_is_found_while_the_index_is_being_rewritten(tmp_path):
+    """A chunk request racing a cache-hit `lookup` read a half-written index and 404ed (SPL-237)."""
+    import threading
+
+    workspace = LocalMediaStore(tmp_path.resolve())
+    entry = {"key": "k", "media": "k.mp4", "revision": 1, "bytes": 1}
+    preview_range._write_index(workspace, "a.timeline", [entry])
+    workspace.write_bytes("k.mp4", b"x")
+    stop = threading.Event()
+
+    def rewrite():
+        while not stop.is_set():
+            with preview_range._INDEX_LOCK:
+                preview_range._write_index(workspace, "a.timeline", [entry] * 200)
+            time.sleep(0.0005)  # let a reader take the lock
+
+    writer = threading.Thread(target=rewrite)
+    writer.start()
+    try:
+        misses = sum(preview_range.find_chunk(workspace, "a.timeline", "k", 1) is None for _ in range(300))
+    finally:
+        stop.set()
+        writer.join()
+    assert misses == 0
