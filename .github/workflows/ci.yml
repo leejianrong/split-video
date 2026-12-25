@@ -237,7 +237,8 @@ jobs:
             -e SCALITY_ACCESS_KEY_ID="$SPLIT_VIDEO_TEST_S3_ACCESS_KEY" \
             -e SCALITY_SECRET_ACCESS_KEY="$SPLIT_VIDEO_TEST_S3_SECRET_KEY" zenko/cloudserver:8.2.7
           for i in $(seq 1 60); do
-            curl -fs http://127.0.0.1:8000/_/healthcheck >/dev/null && exit 0
+            # Any HTTP answer means it is up (the healthcheck route refuses addresses other than localhost: 403).
+            curl -s -o /dev/null http://127.0.0.1:8000/ && exit 0
             sleep 1
           done
           docker logs s3
