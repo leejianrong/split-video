@@ -201,6 +201,48 @@ jobs:
       - name: Run tests
         run: uv run pytest -n auto
 
+  # The storage-contract tests against real services (docs/hosted/storage-backends.md). The same suites run in `test`
+  # against local, in-memory and moto; this adds a real MinIO (and, since SPL-213, Postgres), so a fake that drifts from
+  # the real thing is caught. Not a required check, so a flaky service image cannot block a merge; make it required once
+  # it has a track record.
+  hosted-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SPLIT_VIDEO_TEST_S3_ENDPOINT_URL: http://127.0.0.1:9000
+      # The throwaway root user of the MinIO container started below; not a secret.
+      SPLIT_VIDEO_TEST_S3_ACCESS_KEY: minioadmin
+      SPLIT_VIDEO_TEST_S3_SECRET_KEY: minioadmin
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ffmpeg
+        timeout-minutes: 8
+        uses: ./.github/actions/install-ffmpeg
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # MinIO needs a `server /data` command, which a `services:` container cannot be given, so it is started here.
+      - name: Start MinIO
+        timeout-minutes: 3
+        run: |
+          docker run -d --name minio -p 9000:9000 quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:9000/minio/health/ready && exit 0
+            sleep 1
+          done
+          docker logs minio
+          exit 1
+
+      - name: Storage contract tests
+        run: uv run pytest tests/unit/test_media_store_contract.py -q -rs
+
   build-and-push:
     needs: [test, lint]
     if: |

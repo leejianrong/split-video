@@ -74,6 +74,30 @@ class BrowseListing:
     entries: list[BrowseEntry]
 
 
+@dataclass(frozen=True)
+class PresignedRequest:
+    """A short-lived URL for one verb on one object. A client must send `headers` with the request."""
+
+    url: str
+    method: str  # "GET" or "PUT"
+    headers: dict[str, str]
+    expires_in: int  # seconds
+
+
+@runtime_checkable
+class PresigningMediaStore(Protocol):
+    """What an object-store `MediaStore` adds: bytes move straight between the client and the store (the local
+    store has no such thing; the editor serves its files itself)."""
+
+    def presign_get(self, media_id: str, expires_in: int = 900) -> PresignedRequest:
+        """Read one object (HTTP `Range` honoured) until the URL expires. `MediaNotFoundError` if it isn't there."""
+        ...
+
+    def presign_put(self, media_id: str, expires_in: int = 900, content_type: str | None = None) -> PresignedRequest:
+        """Write one object at `media_id` in a single request, until the URL expires."""
+        ...
+
+
 @runtime_checkable
 class MediaStore(Protocol):
     """Source media, written outputs and derived caches, by opaque `media_id`."""
