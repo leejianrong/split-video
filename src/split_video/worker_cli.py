@@ -22,6 +22,13 @@ CONCURRENCY_OPT = typer.Option(1, "--concurrency", min=1, max=8, help="Jobs this
 LIMIT_OPT = typer.Option(
     None, "--kind-limit", help="Cap a kind across all workers, as KIND=N (repeatable), e.g. render=2."
 )
+CPUS_OPT = typer.Option(
+    None,
+    "--cpus",
+    min=1,
+    envvar="SPLIT_VIDEO_WORKER_CPUS",
+    help="Use only this many CPUs (ffmpeg and x264 size their thread pools from the CPUs they can run on).",
+)
 TIMEOUT_OPT = typer.Option(
     None, "--kind-timeout", help="Hard time limit of a kind in seconds, as KIND=SECONDS (repeatable)."
 )
@@ -38,6 +45,17 @@ def _pairs(items: list[str] | None, option: str, cast: type) -> dict:
         except ValueError:
             raise typer.BadParameter(f"{option} must look like KIND=NUMBER, got {item!r}") from None
     return out
+
+
+def limit_cpus(count: int) -> int:
+    """Pin this process, and so the ffmpeg children it starts, to `count` of the CPUs it may use (Linux). Without it
+    ffmpeg sees every core of the node whatever the container's CPU quota says and starts that many threads. Returns
+    how many CPUs are in use; platforms without `sched_setaffinity` are left alone."""
+    if not hasattr(os, "sched_setaffinity"):
+        return count
+    allowed = sorted(os.sched_getaffinity(0))
+    os.sched_setaffinity(0, allowed[:count])
+    return min(count, len(allowed))
 
 
 def env_factory(pool: object):
@@ -64,6 +82,7 @@ def worker_cmd(
     concurrency: int = CONCURRENCY_OPT,
     kind_limit: list[str] | None = LIMIT_OPT,
     kind_timeout: list[str] | None = TIMEOUT_OPT,
+    cpus: int | None = CPUS_OPT,
 ) -> None:
     """Claim jobs from the Postgres queue and run them until SIGTERM or Ctrl-C, then hand unfinished ones back."""
     from split_video import job_work, postgres_store  # noqa: F401  (job_work registers the handlers)
@@ -77,6 +96,8 @@ def worker_cmd(
         kind_limits=_pairs(kind_limit, "--kind-limit", int),
         timeouts={**DEFAULT_TIMEOUTS, **_pairs(kind_timeout, "--kind-timeout", float)},
     )
+    if cpus is not None:
+        limit_cpus(cpus)
     try:
         pool = postgres_store.pool_from_env()
         env_for = env_factory(pool)

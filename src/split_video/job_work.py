@@ -10,6 +10,7 @@ implementation. All that is added here is wiring the operation's progress callba
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
 from typing import Any
 
 from split_video import (
@@ -27,10 +28,11 @@ from split_video import (
 )
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, WaveformCache
+from split_video.job_specs import SpecWork, WorkerEnv, register_handler
 from split_video.jobs import PROXY, SPLIT, JobContext, JobQueue
 from split_video.media_store import MediaStore
 from split_video.store import ProjectStore
-from split_video.timeline import Project
+from split_video.timeline import Project, from_dict, to_dict
 
 # A render reports a 0..1 fraction; as a job it counts thousandths of the output.
 RENDER_STEPS = 1000
@@ -126,6 +128,27 @@ def report_prepare_work(media: MediaStore, asset_id: str) -> Callable[[JobContex
     return work
 
 
+def _captions_to_json(request: captions.CaptionRequest | None) -> dict[str, Any] | None:
+    if request is None:
+        return None
+    data = asdict(request)
+    data["range"] = list(request.range) if request.range else None
+    data["tracks"] = list(request.tracks) if request.tracks else None
+    return data
+
+
+def _captions_from_json(data: dict[str, Any] | None) -> captions.CaptionRequest | None:
+    if data is None:
+        return None
+    return captions.CaptionRequest(
+        **{
+            **data,
+            "range": tuple(data["range"]) if data.get("range") else None,
+            "tracks": tuple(data["tracks"]) if data.get("tracks") else None,
+        }
+    )
+
+
 def render_work(
     timeline: Project,
     media: MediaStore,
@@ -137,9 +160,11 @@ def render_work(
     fit: str | None = None,
     name: str | None = None,
     caption_request: captions.CaptionRequest | None = None,
-) -> Callable[[JobContext], dict[str, Any]]:
+) -> SpecWork:
     """Render the timeline to `out_id`. Progress is `RENDER_STEPS` thousandths; the result is
-    `timeline_service.render_result` (name, output, duration and the preset, fit, size, fps and captions report)."""
+    `timeline_service.render_result` (name, output, duration and the preset, fit, size, fps and captions report).
+    The work is a `SpecWork`: the local queue calls it like a function, and the durable queue stores its payload (a
+    snapshot of the timeline and the options) for a worker's `render` handler to rebuild with its own `media`."""
 
     def work(ctx: JobContext) -> dict[str, Any]:
         def on_progress(fraction: float) -> None:
@@ -151,10 +176,37 @@ def render_work(
         )  # fmt: skip
         return timeline_service.render_result(name or filename, filename, timeline, used)
 
-    return work
+    payload = {
+        "timeline": to_dict(timeline),
+        "out_id": out_id,
+        "filename": filename,
+        "width": width,
+        "height": height,
+        "preset": preset,
+        "fit": fit,
+        "name": name,
+        "captions": _captions_to_json(caption_request),
+    }
+    return SpecWork("render", payload, work)
 
 
-def proxy_work(media: MediaStore, asset_id: str, *, force: bool = False) -> Callable[[JobContext], dict[str, Any]]:
+@register_handler("render")
+def _render_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return render_work(
+        from_dict(payload["timeline"]),
+        env.media,
+        payload["out_id"],
+        payload["filename"],
+        payload.get("width"),
+        payload.get("height"),
+        payload.get("preset"),
+        payload.get("fit"),
+        payload.get("name"),
+        _captions_from_json(payload.get("captions")),
+    )
+
+
+def proxy_work(media: MediaStore, asset_id: str, *, force: bool = False) -> SpecWork:
     """Make the asset's proxy and thumbnail strip (`proxy.prepare`). Progress is `proxy.STEPS` steps; the
     result is `prepare`'s `{asset, proxy, thumbnails, made}`."""
 
@@ -165,7 +217,12 @@ def proxy_work(media: MediaStore, asset_id: str, *, force: bool = False) -> Call
         ctx.progress(0, proxy.STEPS)
         return proxy.prepare(media, asset_id, force=force, on_progress=on_progress, cancel=ctx)
 
-    return work
+    return SpecWork("proxy", {"asset_id": asset_id, "force": force}, work)
+
+
+@register_handler("proxy")
+def _proxy_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return proxy_work(env.media, payload["asset_id"], force=bool(payload.get("force")))
 
 
 def waveform_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], dict[str, Any]]:
