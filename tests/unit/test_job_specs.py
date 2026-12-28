@@ -1,5 +1,7 @@
 """Work as data (`SpecWork`), the handler registry and the worker's context, none of which needs Postgres."""
 
+import re
+
 import pytest
 from typer.testing import CliRunner
 
@@ -47,7 +49,9 @@ def test_worker_context_runs_cancel_callbacks_once_and_at_once_when_already_stop
 def test_the_worker_command_exists_and_needs_a_database(monkeypatch):
     monkeypatch.delenv("SPLIT_VIDEO_DATABASE_URL", raising=False)
     runner = CliRunner()
-    assert "--concurrency" in runner.invoke(app, ["worker", "--help"]).output
+    # CI renders colour, which splits option names with escape codes.
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", runner.invoke(app, ["worker", "--help"]).output)
+    assert "--concurrency" in help_text
     result = runner.invoke(app, ["worker"])
     assert result.exit_code != 0 and "SPLIT_VIDEO_DATABASE_URL" in result.output
     bad = runner.invoke(app, ["worker", "--kind-limit", "render"])
