@@ -260,7 +260,8 @@ jobs:
           uv run pytest -q -rs -n 2
           tests/unit/test_media_store_contract.py tests/unit/test_revisions.py tests/unit/test_history.py
           tests/unit/test_project_transfer.py tests/unit/test_resumable_upload.py
-          tests/integration/test_upload_surfaces.py
+          tests/integration/test_upload_surfaces.py tests/unit/test_postgres_jobs.py
+          tests/integration/test_hosted_job_events.py
 
   build-and-push:
     needs: [test, lint]

@@ -97,6 +97,7 @@ GUARDED = [
     "preview_range.py",
     "thumbnails.py",
     "hosted_db_cli.py",
+    "worker_cli.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
@@ -171,6 +172,9 @@ ENGINE = [
     "editor/cache.py",
     "jobs.py",
     "job_work.py",
+    "job_specs.py",
+    "job_worker.py",
+    "postgres_jobs.py",
     "identity.py",
     "store_provider.py",
     "editor/compose.py",
@@ -240,6 +244,7 @@ ADAPTERS = [
     "ops_cli.py",
     "cleanup_cli.py",
     "hosted_db_cli.py",
+    "worker_cli.py",
 ]
 MEDIA_FORBIDDEN = re.compile(
     r"\.split-video-cache|CACHE_DIR_NAME|cache_store|resolve_within_root|resolve_source|relative_source"

@@ -51,6 +51,41 @@ from split_video.timeline import Project, ProjectExistsError, ProjectNotFoundErr
 
 log = logging.getLogger(__name__)
 
+# The durable job queue (postgres_jobs.py), in the same schema and version sequence as the projects.
+JOBS_MIGRATION = """
+CREATE TABLE sv_jobs (
+    id               text PRIMARY KEY,
+    tenant           text NOT NULL,
+    kind             text NOT NULL,
+    handler          text NOT NULL,
+    payload          jsonb NOT NULL,
+    label            text,
+    owner            text,
+    group_id         text,
+    state            text NOT NULL CHECK (state IN ('queued', 'running', 'done', 'error', 'cancelled')),
+    completed        double precision NOT NULL DEFAULT 0,
+    total            double precision NOT NULL DEFAULT 0,
+    message          text,
+    result           jsonb,
+    error            text,
+    error_code       text,
+    error_info       jsonb,
+    created_at       double precision NOT NULL,
+    started_at       double precision,
+    finished_at      double precision,
+    updated_at       double precision NOT NULL,
+    cancel_requested boolean NOT NULL DEFAULT false,
+    attempts         integer NOT NULL DEFAULT 0,
+    max_attempts     integer NOT NULL DEFAULT 3,
+    run_after        double precision NOT NULL DEFAULT 0,
+    lease_until      double precision,
+    worker           text
+);
+CREATE INDEX sv_jobs_claim ON sv_jobs (state, run_after, created_at);
+CREATE INDEX sv_jobs_tenant ON sv_jobs (tenant, created_at DESC);
+CREATE INDEX sv_jobs_updated ON sv_jobs (updated_at);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -65,6 +100,7 @@ MIGRATIONS = [
         PRIMARY KEY (tenant, kind, project_id)
     )
     """,
+    JOBS_MIGRATION,
 ]
 
 

@@ -1,0 +1,96 @@
+"""`split-video worker`: run jobs from the hosted job queue until stopped (docs/hosted/workers.md).
+
+An operator command for hosted mode, not an agent capability, so it has no API or MCP twin. Everything comes from
+the environment (`SPLIT_VIDEO_DATABASE_URL`, `SPLIT_VIDEO_S3_*`); no secret is ever an argument or printed.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import socket
+import threading
+import uuid
+
+import typer
+
+from split_video.job_specs import WorkerEnv
+
+KINDS_OPT = typer.Option(None, "--kind", help="Only run jobs of this kind (repeatable). Default: every kind.")
+CONCURRENCY_OPT = typer.Option(1, "--concurrency", min=1, max=8, help="Jobs this worker runs at once.")
+LIMIT_OPT = typer.Option(
+    None, "--kind-limit", help="Cap a kind across all workers, as KIND=N (repeatable), e.g. render=2."
+)
+TIMEOUT_OPT = typer.Option(
+    None, "--kind-timeout", help="Hard time limit of a kind in seconds, as KIND=SECONDS (repeatable)."
+)
+
+
+def _pairs(items: list[str] | None, option: str, cast: type) -> dict:
+    out = {}
+    for item in items or []:
+        key, sep, value = item.partition("=")
+        try:
+            if not sep or not key:
+                raise ValueError
+            out[key] = cast(value)
+        except ValueError:
+            raise typer.BadParameter(f"{option} must look like KIND=NUMBER, got {item!r}") from None
+    return out
+
+
+def env_factory(pool: object):
+    """`tenant -> WorkerEnv`: that tenant's Postgres projects and its own prefix of the object store."""
+    from split_video import postgres_store
+    from split_video.s3_media_store import S3Config, S3MediaStore
+
+    config = S3Config.from_env()
+    client = config.client()
+
+    def env_for(tenant: str) -> WorkerEnv:
+        prefix = f"{config.prefix}{tenant}/" if tenant else config.prefix
+        return WorkerEnv(
+            tenant=tenant,
+            media=S3MediaStore(client, config.bucket, prefix),
+            store=postgres_store.PostgresProjectStore(pool, tenant),
+        )
+
+    return env_for
+
+
+def worker_cmd(
+    kinds: list[str] | None = KINDS_OPT,
+    concurrency: int = CONCURRENCY_OPT,
+    kind_limit: list[str] | None = LIMIT_OPT,
+    kind_timeout: list[str] | None = TIMEOUT_OPT,
+) -> None:
+    """Claim jobs from the Postgres queue and run them until SIGTERM or Ctrl-C, then hand unfinished ones back."""
+    from split_video import job_work, postgres_store  # noqa: F401  (job_work registers the handlers)
+    from split_video.job_worker import DEFAULT_TIMEOUTS, JobWorker, WorkerConfig
+    from split_video.postgres_jobs import JobClaims
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    config = WorkerConfig(
+        kinds=tuple(kinds) if kinds else None,
+        concurrency=concurrency,
+        kind_limits=_pairs(kind_limit, "--kind-limit", int),
+        timeouts={**DEFAULT_TIMEOUTS, **_pairs(kind_timeout, "--kind-timeout", float)},
+    )
+    try:
+        pool = postgres_store.pool_from_env()
+        env_for = env_factory(pool)
+    except RuntimeError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    worker_id = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    typer.echo(f"worker {worker_id} started (kinds: {', '.join(config.kinds) if config.kinds else 'all'})")
+    with pool:
+        JobWorker(JobClaims(pool, worker_id, lease_seconds=config.lease_seconds), env_for, config).run(stop)
+    typer.echo("worker stopped")
+
+
+def register(app: typer.Typer) -> None:
+    app.command("worker")(worker_cmd)
