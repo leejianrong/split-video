@@ -49,6 +49,32 @@ split-video worker --kind render --kind-limit render=2 --concurrency 1
 
 `split-video worker` is an operator command with no API or MCP twin. Options: `--kind` (repeatable, default every kind), `--concurrency` (jobs at once in this process, default 1), `--kind-limit KIND=N`, `--kind-timeout KIND=SECONDS`. Each job's media is the tenant's own prefix of the bucket (`SPLIT_VIDEO_S3_PREFIX` plus the tenant id). One worker process is one container: its CPU and memory limits bound the ffmpeg children.
 
+## Render and proxy workers (SPL-217)
+
+`render` and `proxy` are the two handlers so far. `job_work.render_work` and `proxy_work` return a `SpecWork`, so the editor routes, the render queue and the library scan are unchanged: locally the closure runs in process, and with a `PostgresJobQueue` the same call stores its payload.
+
+| Handler | Payload | Runs |
+| --- | --- | --- |
+| `render` | `{timeline, out_id, filename, width, height, preset, fit, name, captions}`: a JSON snapshot of the timeline (`timeline.to_dict`) and the options | `timeline_service.run_render` with the tenant's `MediaStore`; the output is written to `out_id` in the object store |
+| `proxy` | `{asset_id, force}` | `proxy.prepare`: the 640 px proxy and the thumbnail strip, stored beside the original |
+
+The worker fetches nothing itself: `S3MediaStore.local_path` and `write_local` stage files in `$TMPDIR` for ffmpeg, which every command already runs with `-nostdin`. A cancelled, failed or timed-out render deletes its partial output. Handlers for transcription and analysis come with SPL-218; a job whose handler this worker does not know fails with `UnknownHandlerError`, so deploy workers before the API that submits a new handler.
+
+### Limits
+
+What the worker enforces itself: the per-attempt time limit (render 2 h, proxy 1 h), the per-kind caps across workers, `--concurrency`, and `--cpus N` (also `SPLIT_VIDEO_WORKER_CPUS`), which pins the process and so its ffmpeg children to N CPUs. Without it ffmpeg sees every core of the node whatever the container's CPU quota says and starts that many threads; the capacity model asks for 8 threads per render. What the container runtime enforces (Kubernetes manifests are SPL-231):
+
+| Worker | CPU limit | Memory limit | Scratch (`emptyDir` at `/scratch`) | Basis |
+| --- | --- | --- | --- | --- |
+| render, `--concurrency 1 --kind render --kind-limit render=2 --cpus 8` | 8 | 2 GiB | 30 GiB | about 0.8 GB RAM per render, measured; headroom for 4K and captions (est.). Scratch holds the staged sources and the output; 10 GB is the upload cap. |
+| proxy, `--concurrency 2 --kind proxy --cpus 2` | 2 | 1 GiB | 30 GiB | cheap, but it delays renders (est.) |
+
+These numbers are proposals for Jian to approve (MVP milestone M2), not measured on the node.
+
+### Image
+
+`Dockerfile.worker` builds a small image: Python, ffmpeg, the `hosted` extra, no frontend and no models. It runs as a non-root user (uid 10001) and writes only to `/scratch`. The rest of the pod hardening in the [threat model](threat-model.md) (read-only root, no egress except Postgres and the object store, dropped capabilities, default seccomp) is runtime configuration for SPL-231 and card N2; none of it can be set in an image. The image has not been built or run yet (no Docker on the development machine); the same install steps were run by hand (`uv sync --frozen --no-dev --extra hosted`, then `split-video worker --help`). One pod per job (threat model U1) is a later step; today a worker pod runs jobs one after another.
+
 ## Tests
 
-`tests/unit/test_postgres_jobs.py` (queue, claim races, retries, leases, cancel, timeouts, tenants, events) and `tests/integration/test_hosted_job_events.py` (a real worker process and the SSE stream) need a Postgres named by `SPLIT_VIDEO_TEST_DATABASE_URL` and skip without it; the CI `hosted-contract` job runs them. Each test uses its own tenant and job kind, so tests share a database without claiming each other's jobs.
+`tests/unit/test_postgres_jobs.py` (queue, claim races, retries, leases, cancel, timeouts, tenants, events), `tests/unit/test_worker_handlers.py` (a real render and proxy through the queue, the time limit and a cancel killing real ffmpeg) and `tests/integration/test_hosted_job_events.py` (a real worker process and the SSE stream) need a Postgres named by `SPLIT_VIDEO_TEST_DATABASE_URL` and skip without it; the CI `hosted-contract` job runs them. Each test uses its own tenant and job kind, so tests share a database without claiming each other's jobs.
