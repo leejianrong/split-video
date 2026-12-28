@@ -105,6 +105,10 @@ split-video upload complete UPLOAD_ID
 split-video upload abort UPLOAD_ID
 ```
 
+## Worker (hosted deployments)
+
+`split-video worker [--kind K] [--concurrency N] [--kind-limit K=N] [--kind-timeout K=SECONDS]` claims jobs from the hosted Postgres queue and runs them until SIGTERM. It is an operator command with no API or MCP twin; configuration is environment only. See [workers](hosted/workers.md).
+
 ## Run without Docker (uv)
 
 Requires `ffmpeg`/`ffprobe` on your `PATH`. Install and run locally with `uv`:

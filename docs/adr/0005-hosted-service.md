@@ -34,7 +34,7 @@ What does not: remote storage, a durable queue and workers, accounts, per-user i
 
 Still open: which identity provider (a self-hosted one on the cluster fits). Backups and a single node mean no availability promise; invitees are told so.
 
-Planning documents from SPL-209 to SPL-211: [capacity model](../hosted/capacity-model.md), [threat model and abuse policy](../hosted/threat-model.md), [MVP scope and milestones](../hosted/mvp-scope.md).
+Planning documents from SPL-209 to SPL-211: [capacity model](../hosted/capacity-model.md), [threat model and abuse policy](../hosted/threat-model.md), [MVP scope and milestones](../hosted/mvp-scope.md). Job queue and workers: [workers](../hosted/workers.md).
 
 ## Risks
 
