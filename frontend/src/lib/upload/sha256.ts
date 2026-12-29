@@ -104,7 +104,7 @@ export interface Sliceable {
   slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
 }
 
-export const HASH_CHUNK = 8 * 1024 * 1024;
+const HASH_CHUNK = 8 * 1024 * 1024;
 
 /** Hash a file by reading it `HASH_CHUNK` bytes at a time. `onProgress` gets the bytes hashed so far. */
 export async function hashSliceable(

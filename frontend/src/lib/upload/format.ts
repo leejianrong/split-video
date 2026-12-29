@@ -14,7 +14,7 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
 }
 
-export const formatSpeed = (bytesPerSecond: number): string => `${formatBytes(bytesPerSecond)}/s`;
+const formatSpeed = (bytesPerSecond: number): string => `${formatBytes(bytesPerSecond)}/s`;
 
 /** The words for a hosted upload's stage. Numbers (percent, speed, time left) are shown beside it, not in it. */
 export function stageLabel(p: UploadProgress): string {

@@ -5,7 +5,7 @@ import {
 } from '../api/client';
 import { isFinished, jobs } from './jobs.svelte';
 
-export interface Started {
+interface Started {
   jobId: string;
   /** The chunk was already rendered for this revision: nothing to wait for. */
   cached: boolean;
