@@ -5,6 +5,8 @@ through the fake OIDC provider.
 """
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -148,3 +150,57 @@ def test_the_raw_body_upload_is_refused_on_a_hosted_server(world):
     response = ann.post("/api/v1/assets/upload", params={"name": "gig.mp4"}, content=b"x" * 100)
     assert response.status_code == 403 and response.json()["code"] == "upload.use_resumable"
     assert ann.post("/api/v1/uploads", json={"name": "gig.mp4", "size": 1, "sha256": "0" * 64}).status_code != 403
+
+
+async def test_queued_renders_belong_to_the_caller_and_render_timeline_is_refused(world):
+    world.add_media("ann", "gig.mp4")
+    async with world.serving():
+        async with world.client(world.key("ann")) as ann:
+            await call(ann, "scan_library", folder="")
+            await call(ann, "create_timeline", name="reel")
+            await call(ann, "add_clip_to_timeline", name="reel", video="gig.mp4")
+            assert error_of(await call_error(ann, "render_timeline", name="reel"))["code"] == "render.use_queue"
+            queued = await call(ann, "queue_renders", renders=[{"project": "reel", "output": "reel.mp4"}])
+            batch = queued["batch_id"]
+            assert [j["output"] for j in (await call(ann, "render_queue_status", batch_id=batch))["jobs"]] == [
+                "reel.mp4"
+            ]
+        async with world.client(world.key("bob")) as bob:
+            assert (await call(bob, "render_queue_status"))["total"] == 0
+            assert error_of(await call_error(bob, "render_queue_status", batch_id=batch))["code"] == "job.unknown"
+            assert error_of(await call_error(bob, "cancel_renders", batch_id=batch))["code"] == "job.unknown"
+
+
+async def test_download_urls_are_a_read_tool_and_take_exactly_one_target(world):
+    async with world.serving(), world.client(world.key("ann", ["read"], "ro")) as ann:
+        assert "get_download_url" in {t.name for t in (await ann.list_tools()).tools}
+        assert error_of(await call_error(ann, "get_download_url"))["code"] == "request.invalid"
+        both = await call_error(ann, "get_download_url", job_id="x", media_id="y")
+        assert error_of(both)["code"] == "request.invalid"
+        assert error_of(await call_error(ann, "get_download_url", job_id="nope"))["code"] == "job.unknown"
+
+
+async def test_get_job_can_wait_for_the_job_to_finish(world):
+    mine = world.jobs.record_done("analysis", result={"n": 1}, owner=world.browser("ann").account_id)
+    started = threading.Event()
+    release = threading.Event()
+
+    def work(ctx):
+        started.set()
+        release.wait(10)
+        return {"ok": True}
+
+    slow = world.jobs.submit("analysis", work, owner=world.browser("ann").account_id)
+    started.wait(5)
+    async with world.serving(), world.client(world.key("ann")) as ann:
+        t0 = time.monotonic()
+        waited = await call(ann, "get_job", job_id=slow, wait_seconds=0.3)
+        assert waited["state"] == "running" and 0.25 < time.monotonic() - t0 < 5  # it waited, then answered as it was
+        threading.Timer(0.2, release.set).start()
+        done = await call(ann, "get_job", job_id=slow, wait_seconds=10)
+        assert done["state"] == "done" and done["result"] == {"ok": True}
+        assert (await call(ann, "get_job", job_id=mine, wait_seconds=10))["state"] == "done"  # already done: at once
+    http = world.browser("ann")
+    assert http.get(f"/api/v1/jobs/{slow}", params={"wait": 1}).json()["state"] == "done"
+    assert http.get(f"/api/v1/jobs/{slow}", params={"wait": 99}).status_code == 422
+    assert world.browser("bob").get(f"/api/v1/jobs/{slow}", params={"wait": 1}).status_code == 404

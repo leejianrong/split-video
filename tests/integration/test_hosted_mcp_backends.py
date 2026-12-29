@@ -6,8 +6,10 @@ without it); S3 is moto's in-process server.
 """
 
 import hashlib
+import json
 import os
 import subprocess
+import threading
 import uuid
 
 import anyio.to_thread
@@ -118,3 +120,83 @@ async def test_an_agent_uploads_and_works_while_another_user_sees_nothing(hosted
     assert asset["path"] == "gig.mp4"
     # the same project through the HTTP API of the same account
     assert world.browser("ann").get(f"{API}/compose/projects").json()["projects"] == ["reel"]
+
+
+async def test_render_on_a_worker_then_download_by_presigned_url(hosted_app, idp, clip_bytes, pg_pool):
+    """The whole agent flow of docs/hosted/agents.md: upload, edit, queue a render, wait, download, all by URL."""
+    from split_video.identity import Principal
+    from split_video.job_specs import WorkerEnv
+    from split_video.job_worker import JobWorker, WorkerConfig
+    from split_video.postgres_jobs import JobClaims
+
+    provider = hosted_app.state.stores
+
+    def env_for(tenant):
+        who = Principal(id=tenant, kind="user")
+        return WorkerEnv(tenant, provider.media_store(who), provider.project_store(who))
+
+    worker = JobWorker(
+        JobClaims(pg_pool, "test-worker"),
+        env_for,
+        WorkerConfig(kinds=("render",), heartbeat_interval=0.1, poll_interval=0.05),
+    )
+    stop = threading.Event()
+    thread = threading.Thread(target=worker.run, args=(stop,), daemon=True)
+    thread.start()
+    log = []
+
+    async def step(client, tool, /, **args):
+        result = await call(client, tool, **args)
+        log.append({"tool": tool, "arguments": args, "result": result})
+        return result
+
+    world = Assembled(hosted_app, idp)
+    sha = hashlib.sha256(clip_bytes).hexdigest()
+    try:
+        async with world.serving(), world.client(world.key("ann")) as agent, world.client(world.key("bob")) as other:
+            started = await step(agent, "start_upload", name="gig.mp4", size=len(clip_bytes), sha256=sha)
+            urls = await step(agent, "get_upload_part_urls", upload_id=started["upload_id"], part_numbers=[1])
+            part = urls["parts"][0]
+            put = await anyio.to_thread.run_sync(
+                lambda: httpx.put(part["url"], content=clip_bytes, headers=part["headers"], timeout=60)
+            )
+            assert put.status_code == 200
+            await step(agent, "complete_upload", upload_id=started["upload_id"])
+            await step(agent, "scan_library", folder="")
+            await step(agent, "create_timeline", name="reel")
+            await step(agent, "add_clip_to_timeline", name="reel", video="gig.mp4")
+            assert error_of(await call_error(agent, "render_timeline", name="reel"))["code"] == "render.use_queue"
+            queued = await step(agent, "queue_renders", renders=[{"project": "reel", "output": "reel.mp4"}])
+            job_id = queued["jobs"][0]["job_id"]
+            early = error_of(await call_error(agent, "get_download_url", job_id=job_id))
+            assert early["code"] in ("download.not_ready", "download.not_found")
+            for _ in range(8):  # one call of 25 s replaces a polling loop; a few rounds guard a slow runner
+                job = await step(agent, "get_job", job_id=job_id, wait_seconds=25)
+                if job["state"] in ("done", "error", "cancelled"):
+                    break
+            assert job["state"] == "done", job
+            link = await step(agent, "get_download_url", job_id=job_id, filename="My reel.mp4")
+            got = await anyio.to_thread.run_sync(lambda: httpx.get(link["url"], timeout=60))
+            assert got.status_code == 200 and len(got.content) == link["size"] > 1000
+            assert got.content[4:8] == b"ftyp" and "My%20reel.mp4" in got.headers["content-disposition"]
+            # another user cannot get the job's file, by job id or by name
+            assert error_of(await call_error(other, "get_download_url", job_id=job_id))["code"]
+            assert (
+                error_of(await call_error(other, "get_download_url", media_id="reel.mp4"))["code"]
+                == "download.not_found"
+            )
+        http = world.browser("ann")
+        assert http.get(f"{API}/downloads", params={"job_id": job_id}).json()["filename"] == "reel.mp4"
+        assert http.get(f"{API}/jobs/{job_id}", params={"wait": 1}).json()["state"] == "done"
+    finally:
+        stop.set()
+        thread.join(30)
+    dump_transcript(log)
+
+
+def dump_transcript(log):
+    """How the example in docs/hosted/agents.md was captured: set SPLIT_VIDEO_DUMP_TRANSCRIPT to a file name."""
+    target = os.environ.get("SPLIT_VIDEO_DUMP_TRANSCRIPT")
+    if target:
+        with open(target, "w") as out:
+            json.dump(log, out, indent=1)

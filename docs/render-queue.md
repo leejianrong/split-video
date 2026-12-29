@@ -91,3 +91,5 @@ A request that is wrong as a whole (unknown mode, missing `video`/`project`/`tim
 more than 50 files) is an error before anything is queued (`export.invalid` and the usual codes). A file that cannot be
 written (it exists, unknown timeline, missing source, ffmpeg error) comes back `failed` with `{code, message, fix}` and
 the others carry on.
+
+Waiting: `GET /api/v1/jobs/{id}?wait=25` (MCP `get_job` with `wait_seconds`) answers as soon as the job has finished, or after that many seconds (at most 30) with its current state, so a client does not need a polling loop.

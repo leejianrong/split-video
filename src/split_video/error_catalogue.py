@@ -330,6 +330,37 @@ _register(
     "Re-encode the file within the limits (`limits` of the upload shows them) and upload it again.",
 )
 
+# --- downloads and renders on a hosted server ---------------------------------------------------------------------
+
+_register(
+    "download.not_found",
+    "There is no file to download: the media id names nothing in the workspace, or the finished job has no output file.",
+    "Pass the `output` of a finished render (a `media_id` from `list_videos`, or the `job_id` of the render), and check "
+    "that the job is `done` and that its output file exists.",
+    status=404,
+)
+_register(
+    "download.not_ready",
+    "The job whose output was asked for has not finished (or failed or was cancelled), so there is no file yet.",
+    "Wait for it: `get_job` with `wait_seconds` (HTTP `GET /api/v1/jobs/ID?wait=25`) returns when it is done; if it "
+    "failed, its `error_info` says why.",
+    status=409,
+)
+_register(
+    "download.unsupported_backend",
+    "A download URL was asked for on a workspace of local files; presigned downloads need the hosted object-store backend.",
+    "The output is a file in the workspace folder (`details.path`); copy it from there, or open "
+    "`GET /api/v1/media/file?path=...` on the local editor.",
+    status=501,
+)
+_register(
+    "render.use_queue",
+    "`render_timeline` renders inside the server process, which a hosted server never does (renders run on workers).",
+    "Use `queue_renders` with one item (the same options plus `project`), then follow it with `get_job` or "
+    "`render_queue_status`, and fetch the file with `get_download_url`.",
+    status=409,
+)
+
 # --- sign-in (hosted mode) ----------------------------------------------------------------------------------------
 
 _register(

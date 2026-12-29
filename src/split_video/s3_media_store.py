@@ -338,11 +338,17 @@ class S3MediaStore:
         return PresignedRequest(url=url, method=verb, headers=headers, expires_in=expires_in)
 
     def presign_get(
-        self, media_id: str, expires_in: int = DEFAULT_PRESIGN_SECONDS, content_type: str | None = None
+        self,
+        media_id: str,
+        expires_in: int = DEFAULT_PRESIGN_SECONDS,
+        content_type: str | None = None,
+        content_disposition: str | None = None,
     ) -> PresignedRequest:
         """A URL that reads this one object (with `Range` support) until it expires."""
         self._head(media_id)
-        extra = {"ResponseContentType": content_type} if content_type else {}
+        extra: dict[str, Any] = {"ResponseContentType": content_type} if content_type else {}
+        if content_disposition:
+            extra["ResponseContentDisposition"] = content_disposition
         return self._presign("get_object", media_id, expires_in, extra)
 
     def presign_put(

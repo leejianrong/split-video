@@ -50,7 +50,9 @@ HOSTED_INSTRUCTIONS = (
     + """
 This is a hosted workspace: every path is inside your own private storage, never a local disk. Bring a file in with
 start_upload / get_upload_part_urls / complete_upload (PUT the bytes to the URLs yourself, never through a tool call),
-then use its `media_id` as the video path or scan_library it.
+then use its `media_id` as the video path or scan_library it. Renders run on workers: queue_renders (render_timeline
+is refused), poll with get_job `wait_seconds=25`, and fetch the finished file with get_download_url (a presigned URL:
+GET it yourself, never through a tool call).
 """
 )
 
@@ -188,7 +190,14 @@ def build_server(provider: StoreProvider, jobs: JobQueue) -> MCPServer:
     store, media = tenant_stores(provider)
     policy = ScopePolicy()
     server = create_server(
-        Path("."), store, media, PrincipalJobs(jobs), policy=policy, instructions=HOSTED_INSTRUCTIONS
+        Path("."),
+        store,
+        media,
+        PrincipalJobs(jobs),
+        policy=policy,
+        instructions=HOSTED_INSTRUCTIONS,
+        inline_render=False,
+        caller=current_principal,
     )
     policy.read_only = server.read_only  # type: ignore[attr-defined]  # known only once the tools are registered
     return server

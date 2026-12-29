@@ -99,6 +99,8 @@ GUARDED = [
     "thumbnails.py",
     "hosted_db_cli.py",
     "worker_cli.py",
+    "download_cli.py",
+    "editor/downloads.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
@@ -118,6 +120,7 @@ ENGINE = [
     "project.py",
     "project_documents.py",
     "resumable_upload.py",
+    "downloads.py",
     "split_model.py",
     "timeline_service.py",
     "history.py",
@@ -253,6 +256,8 @@ ADAPTERS = [
     "cleanup_cli.py",
     "hosted_db_cli.py",
     "worker_cli.py",
+    "download_cli.py",
+    "editor/downloads.py",
     "hosted_app.py",
     "hosted_cli.py",
 ]

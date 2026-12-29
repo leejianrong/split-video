@@ -155,6 +155,10 @@ def _samples() -> dict[str, BaseException]:
         "upload.incomplete": _upload_error("upload.incomplete", missing=[2], wrong_size=[]),
         "upload.checksum_mismatch": _upload_error("upload.checksum_mismatch"),
         "upload.limit_exceeded": _upload_error("upload.limit_exceeded", limit="max_fps"),
+        "download.not_found": _download_error("download.not_found"),
+        "download.not_ready": _download_error("download.not_ready"),
+        "download.unsupported_backend": _download_error("download.unsupported_backend"),
+        "render.use_queue": _upload_error("render.use_queue"),
         "auth.not_configured": _auth_error("auth.not_configured"),
         "auth.signup_closed": _auth_error("auth.signup_closed"),
         "auth.account_disabled": _auth_error("auth.account_disabled"),
@@ -194,6 +198,12 @@ def _samples() -> dict[str, BaseException]:
         "request.invalid": SearchQueryError("cursor is not one returned by this tool"),
         "error.internal": RuntimeError("boom"),
     }
+
+
+def _download_error(code, **details):
+    from split_video.downloads import DownloadError
+
+    return DownloadError("a download problem", code, **details)
 
 
 def _upload_error(code, **details):
