@@ -30,7 +30,7 @@ def make_clip(tmp_path_factory, source, seconds=1):
         "-i",
         f"{source}=size=320x240:rate=10:duration={seconds}",
     ]
-    cmd += ["-c:v", "rawvideo", "-pix_fmt", "yuv420p", str(path)]
+    cmd += ["-c:v", "mpeg4", "-q:v", "5", str(path)]  # a codec the upload gate accepts
     try:
         subprocess.run(cmd, check=True, timeout=60, capture_output=True)
     except (FileNotFoundError, subprocess.CalledProcessError) as exc:

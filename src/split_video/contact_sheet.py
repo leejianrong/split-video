@@ -47,7 +47,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from split_video import assets, proxy
-from split_video.ffmpeg import ExtractError, _require_binary, run_cancellable, stop_on_cancel
+from split_video.ffmpeg import ExtractError, _require_binary, run_cancellable, spawn, stop_on_cancel
 from split_video.frames import (
     END_TOLERANCE,
     FORMATS,
@@ -346,7 +346,7 @@ def make_sheet(
         "image2pipe",
         "-",
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = spawn(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     detach = stop_on_cancel(proc, cancel)
     try:
         stdout, stderr = proc.communicate(b"".join(frames_raw))

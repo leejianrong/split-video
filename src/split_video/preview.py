@@ -30,7 +30,7 @@ from typing import Any
 
 from split_video import chapter_cards as chapter_cards_module
 from split_video import frames, presets, proxy, render
-from split_video.ffmpeg import ExtractError, _require_binary
+from split_video.ffmpeg import ExtractError, _require_binary, run_command
 from split_video.media_store import MediaStore
 from split_video.timeline import Clip, Project, Track
 
@@ -192,7 +192,7 @@ def preview_frame(
             "-frames:v", "1", "-an", *codec, "-f", "image2pipe", "-",
         ]  # fmt: skip
         try:
-            result = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, check=False, timeout=TIMEOUT)
+            result = run_command(cmd, capture_output=True, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise ExtractError(
                 f"ffmpeg took more than {TIMEOUT:g} s to render the preview frame and was killed"

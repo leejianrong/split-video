@@ -9928,6 +9928,10 @@
             "title": "Max Fps",
             "type": "number"
           },
+          "max_height": {
+            "title": "Max Height",
+            "type": "integer"
+          },
           "max_width": {
             "title": "Max Width",
             "type": "integer"
@@ -9937,6 +9941,7 @@
           "max_bytes",
           "max_duration_seconds",
           "max_width",
+          "max_height",
           "max_fps"
         ],
         "title": "UploadLimitsOut",
@@ -24857,7 +24862,7 @@
     },
     "/api/v1/uploads/{upload_id}/complete": {
       "post": {
-        "description": "Join the parts and accept the file: it must be whole, match the SHA-256 given at the start and be readable\nmedia within the limits (10 GB, 6 h, 4096 px wide, 60 fps), otherwise it is deleted. Calling it again returns\nthe same answer. Register the result as an asset with `POST /assets/register` (`path`: the `media_id`).",
+        "description": "Join the parts and accept the file: it must be whole, match the SHA-256 given at the start and be readable\nmedia within the limits (10 GB, 6 h, 4096 px wide and high, 60 fps), otherwise it is deleted. Calling it again returns\nthe same answer. Register the result as an asset with `POST /assets/register` (`path`: the `media_id`).",
         "operationId": "complete_upload_api_v1_uploads__upload_id__complete_post",
         "parameters": [
           {

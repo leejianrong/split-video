@@ -38,6 +38,71 @@ WAVEFORM_SAMPLE_RATE = 8000
 PROBE_TIMEOUT_SECONDS = 120.0
 
 
+# Hosted hardening (SPL-238, docs/hosted/threat-model.md U1, U2). A hosted process (the API and the workers) calls
+# `set_hardened()` once; from then on EVERY ffmpeg and ffprobe command goes through `harden()`, which pins the input
+# protocols to local files and pipes and closes stdin. A hostile upload that names `http://...` or `file:...` inside
+# an HLS or concat playlist, a subtitle track or a filter then cannot make ffmpeg open anything else. The only way to
+# start an ffmpeg process is `run_command` / `spawn` / the `run_*` helpers below, which call it (a test enforces it).
+PROTOCOL_WHITELIST = "file,pipe"  # an input that is a path
+STDIN_WHITELIST = (
+    "pipe,fd"  # an input that is `-` or `pipe:N` (frames fed through stdin); ffmpeg's pipe uses `fd` inside
+)
+HARDEN_ENV = "SPLIT_VIDEO_HARDEN_FFMPEG"
+_hardened = False
+
+
+def set_hardened(on: bool = True) -> None:
+    global _hardened
+    _hardened = on
+
+
+def is_hardened() -> bool:
+    return _hardened or os.environ.get(HARDEN_ENV, "") == "1"
+
+
+def harden(cmd: list[str]) -> list[str]:
+    """`cmd` with `-protocol_whitelist file,pipe` (`pipe,fd` for an input read from stdin) before every input (ffmpeg)
+    or at the front (ffprobe) and `-nostdin`
+    (ffmpeg; ffprobe has no such option and is always started with stdin closed). Any whitelist already in the command
+    is replaced. A command that is not ffmpeg or ffprobe, and every command outside hosted mode, comes back unchanged."""
+    name = os.path.basename(cmd[0]) if cmd else ""
+    if not is_hardened() or not name.startswith(("ffmpeg", "ffprobe")):
+        return cmd
+    rest: list[str] = []
+    args = iter(cmd[1:])
+    for arg in args:
+        if arg == "-protocol_whitelist":
+            next(args, None)
+        else:
+            rest.append(arg)
+    if name.startswith("ffprobe"):
+        return [cmd[0], "-protocol_whitelist", _whitelist_for(rest[-1] if rest else ""), *rest]
+    out = [cmd[0]]
+    if "-nostdin" not in rest:
+        out.append("-nostdin")
+    for index, arg in enumerate(rest):
+        if arg == "-i":
+            out += ["-protocol_whitelist", _whitelist_for(rest[index + 1] if index + 1 < len(rest) else "")]
+        out.append(arg)
+    return out
+
+
+def _whitelist_for(source: str) -> str:
+    return STDIN_WHITELIST if source == "-" or source.startswith("pipe:") else PROTOCOL_WHITELIST
+
+
+def run_command(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+    """`subprocess.run` for an ffmpeg or ffprobe command, hardened in hosted mode. Stdin is closed unless given."""
+    if "input" not in kwargs:
+        kwargs.setdefault("stdin", subprocess.DEVNULL)
+    return subprocess.run(harden(cmd), check=False, **kwargs)
+
+
+def spawn(cmd: list[str], **kwargs: Any) -> subprocess.Popen[Any]:
+    """`subprocess.Popen` for an ffmpeg or ffprobe command, hardened in hosted mode."""
+    return subprocess.Popen(harden(cmd), **kwargs)
+
+
 def _require_binary(name: str) -> str:
     path = shutil.which(name)
     if path is None:
@@ -132,10 +197,8 @@ def run_cancellable(
     is terminated at once and `JobCancelledError` is raised in place of a result. Without a token
     this is a plain `subprocess.run`. `env` replaces the child's environment when given."""
     if cancel is None:
-        return subprocess.run(cmd, capture_output=True, text=text, check=False, env=env, stdin=subprocess.DEVNULL)
-    proc = subprocess.Popen(
-        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text, env=env
-    )
+        return run_command(cmd, capture_output=True, text=text, env=env)
+    proc = spawn(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text, env=env)
     detach = stop_on_cancel(proc, cancel)
     try:
         stdout, stderr = proc.communicate()
@@ -153,7 +216,7 @@ def run_with_progress(
     once and gets `JobCancelledError`. `cmd[0]` must be the ffmpeg binary. stdout carries the
     progress, so the output must be a file; stderr is returned (its last 8 KiB)."""
     full = [cmd[0], "-nostdin", "-nostats", "-progress", "pipe:1", *cmd[1:]]
-    proc = subprocess.Popen(full, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = spawn(full, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     tail: list[str] = []
 
     def drain() -> None:
@@ -186,7 +249,7 @@ def iter_stdout_lines(cmd: list[str], cancel: CancelToken | None = None, what: s
     must be the ffmpeg binary. stderr is drained on a thread (its last lines are kept for the error). A cancelled
     job terminates ffmpeg at once and gets `JobCancelledError`; closing the generator early stops ffmpeg too; a
     failing ffmpeg raises `ExtractError` saying `what` failed, with the tail of stderr."""
-    proc = subprocess.Popen(
+    proc = spawn(
         [cmd[0], "-nostdin", "-nostats", *cmd[1:]],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -223,9 +286,7 @@ def iter_stdout_lines(cmd: list[str], cancel: CancelToken | None = None, what: s
 
 def _run_ffprobe(cmd: list[str], path: Path) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(
-            cmd, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL, timeout=PROBE_TIMEOUT_SECONDS
-        )
+        return run_command(cmd, capture_output=True, text=True, timeout=PROBE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         raise ProbeError(f"ffprobe did not finish reading '{path}' within {PROBE_TIMEOUT_SECONDS:.0f} s") from None
 
@@ -308,28 +369,49 @@ class MediaInfo:
     audio_tracks: tuple[AudioTrack, ...] = ()  # every audio stream, in file order (empty without audio)
 
 
-def probe_media(path: Path) -> MediaInfo:
-    """Duration, video size and whether there's an audio stream, in one ffprobe call."""
+class FormatNotAllowedError(ProbeError):
+    """ffprobe found a container outside the `format_whitelist` it was given (an HLS or concat playlist, say)."""
+
+
+PROBE_ENTRIES = (
+    "format=format_name,duration,nb_streams"
+    ":stream=index,codec_type,codec_name,channels,width,height,avg_frame_rate:stream_tags=language,title"
+    ":stream_disposition=attached_pic"
+)
+
+
+def probe_json(path: Path, *, format_whitelist: str | None = None) -> dict[str, Any]:
+    """What one ffprobe call says about a file: `{"format": {...}, "streams": [...]}`. `format_whitelist` (a comma list
+    of ffmpeg demuxer names) refuses any other container before it is opened: `FormatNotAllowedError`. Other problems
+    are `ProbeError`."""
     ffprobe = _require_binary("ffprobe")
-    result = _run_ffprobe(
-        [
-            ffprobe,
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration:stream=codec_type,codec_name,channels,width,height,avg_frame_rate:stream_tags=language,title",
-            "-of",
-            "json",
-            str(path),
-        ],
-        path,
-    )
+    cmd = [ffprobe, "-v", "error"]
+    if format_whitelist:
+        cmd += ["-format_whitelist", format_whitelist]
+    cmd += ["-show_entries", PROBE_ENTRIES, "-of", "json", str(path)]
+    result = _run_ffprobe(cmd, path)
     if result.returncode != 0:
-        raise ProbeError(f"could not read '{path}': {result.stderr.strip()}")
+        message = f"could not read '{path}': {result.stderr.strip()}"
+        if "not on whitelist" in result.stderr:
+            raise FormatNotAllowedError(message)
+        raise ProbeError(message)
     try:
         data = json.loads(result.stdout)
-        duration = float(data["format"]["duration"])
-    except (json.JSONDecodeError, KeyError, ValueError):
+    except json.JSONDecodeError:
+        raise ProbeError(f"could not read '{path}'") from None
+    return data if isinstance(data, dict) else {}
+
+
+def probe_media(path: Path) -> MediaInfo:
+    """Duration, video size and whether there's an audio stream, in one ffprobe call."""
+    return media_info(probe_json(path), path)
+
+
+def media_info(data: dict[str, Any], path: Path | str = "") -> MediaInfo:
+    """The `MediaInfo` of `probe_json`'s answer (`ProbeError` when it has no duration)."""
+    try:
+        duration = float((data.get("format") or {})["duration"])
+    except (KeyError, ValueError, TypeError):
         raise ProbeError(f"could not read a duration from '{path}'") from None
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video" and s.get("width")), None)
@@ -338,7 +420,7 @@ def probe_media(path: Path) -> MediaInfo:
         duration=duration,
         width=video["width"] if video else None,
         height=video["height"] if video else None,
-        has_audio=any(s.get("codec_type") == "audio" for s in streams),
+        has_audio=bool(audio),
         fps=_parse_rate(video.get("avg_frame_rate")) if video else None,
         audio_tracks=tuple(
             AudioTrack(
@@ -391,7 +473,7 @@ def detect_silence(
         "null",
         "-",
     ]
-    proc = subprocess.Popen(
+    proc = spawn(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace"
     )
     parser = SilenceParser()
@@ -441,7 +523,7 @@ def decode_pcm_window(path: Path, sample_rate: int, seconds: float, timeout: flo
     cmd = [ffmpeg, "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sample_rate)]
     cmd += ["-t", f"{seconds:g}", "-f", "s16le", "-"]
     try:
-        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False)
+        result = run_command(cmd, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ExtractError(f"ffmpeg took more than {timeout:g}s to decode audio from '{path.name}'") from None
     if result.returncode != 0:
@@ -472,7 +554,7 @@ def iter_pcm_chunks(
     the generator early (or an exception in the consumer) stops ffmpeg too."""
     ffmpeg = _require_binary("ffmpeg")
     cmd = [ffmpeg, "-nostdin", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "s16le", "-"]
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = spawn(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     tail: list[bytes] = []
 
     def drain() -> None:

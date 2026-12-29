@@ -1926,7 +1926,7 @@ export const getUploadApiV1UploadsUploadIdGet = <ThrowOnError extends boolean = 
  * Complete Upload
  *
  * Join the parts and accept the file: it must be whole, match the SHA-256 given at the start and be readable
- * media within the limits (10 GB, 6 h, 4096 px wide, 60 fps), otherwise it is deleted. Calling it again returns
+ * media within the limits (10 GB, 6 h, 4096 px wide and high, 60 fps), otherwise it is deleted. Calling it again returns
  * the same answer. Register the result as an asset with `POST /assets/register` (`path`: the `media_id`).
  */
 export const completeUploadApiV1UploadsUploadIdCompletePost = <ThrowOnError extends boolean = true>(options: Options<CompleteUploadApiV1UploadsUploadIdCompletePostData, ThrowOnError>): RequestResult<CompleteUploadApiV1UploadsUploadIdCompletePostResponses, CompleteUploadApiV1UploadsUploadIdCompletePostErrors, ThrowOnError> => (options.client ?? client).post<CompleteUploadApiV1UploadsUploadIdCompletePostResponses, CompleteUploadApiV1UploadsUploadIdCompletePostErrors, ThrowOnError>({

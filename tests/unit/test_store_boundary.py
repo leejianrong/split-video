@@ -134,6 +134,7 @@ ENGINE = [
     "project.py",
     "project_documents.py",
     "resumable_upload.py",
+    "upload_validation.py",
     "downloads.py",
     "split_model.py",
     "timeline_service.py",

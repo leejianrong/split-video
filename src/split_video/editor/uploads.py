@@ -47,6 +47,7 @@ class UploadLimitsOut(BaseModel):
     max_bytes: int
     max_duration_seconds: int
     max_width: int
+    max_height: int
     max_fps: float
 
 
@@ -160,7 +161,7 @@ def make_router(provider: StoreProvider, *, hosted: bool = False) -> APIRouter:
     @router.post("/uploads/{upload_id}/complete", response_model=UploadOut)
     async def complete_upload(upload_id: str, ctx: RequestContext = ctx_dep) -> dict[str, Any]:
         """Join the parts and accept the file: it must be whole, match the SHA-256 given at the start and be readable
-        media within the limits (10 GB, 6 h, 4096 px wide, 60 fps), otherwise it is deleted. Calling it again returns
+        media within the limits (10 GB, 6 h, 4096 px wide and high, 60 fps), otherwise it is deleted. Calling it again returns
         the same answer. Register the result as an asset with `POST /assets/register` (`path`: the `media_id`)."""
         return await resumable(ctx, resumable_upload.complete, upload_id)
 

@@ -6149,6 +6149,10 @@ export type UploadLimitsOut = {
      */
     max_fps: number;
     /**
+     * Max Height
+     */
+    max_height: number;
+    /**
      * Max Width
      */
     max_width: number;

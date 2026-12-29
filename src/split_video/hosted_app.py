@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from split_video import postgres_store
+from split_video import ffmpeg, postgres_store
 from split_video.admission import UploadAdmission
 from split_video.editor.app import create_app
 from split_video.editor.identity_auth import HostedAuth
@@ -47,6 +47,7 @@ DEFAULTS = StateParams(silence_threshold=-35.0, min_silence_duration=2.0, min_so
 def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient | None = None) -> FastAPI:
     """The app for `env` (default: the process environment). `oidc` replaces the client built from `SPLIT_VIDEO_OIDC_*`."""
     env = dict(os.environ) if env is None else env
+    ffmpeg.set_hardened()  # hosted: ffmpeg and ffprobe only ever open local files and pipes (SPL-238)
     pool = postgres_store.pool_from_env(dict(env))
     config = S3Config.from_env(env)
     client = config.client()

@@ -104,10 +104,11 @@ def worker_cmd(
     cpus: int | None = CPUS_OPT,
 ) -> None:
     """Claim jobs from the Postgres queue and run them until SIGTERM or Ctrl-C, then hand unfinished ones back."""
-    from split_video import job_work, postgres_store  # noqa: F401  (job_work registers the handlers)
+    from split_video import ffmpeg, job_work, postgres_store  # noqa: F401  (job_work registers the handlers)
     from split_video.job_worker import DEFAULT_TIMEOUTS, JobWorker, WorkerConfig
     from split_video.postgres_jobs import JobClaims
 
+    ffmpeg.set_hardened()  # hosted: ffmpeg and ffprobe only ever open local files and pipes (SPL-238)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = WorkerConfig(
         kinds=tuple(kinds) if kinds else None,

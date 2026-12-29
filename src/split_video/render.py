@@ -46,7 +46,16 @@ from typing import Any
 
 from split_video import assets, presets, redactions, timeline_ops, transcribe
 from split_video import captions as captions_module
-from split_video.ffmpeg import ExtractError, MediaInfo, StallWatchdog, _require_binary, stall_seconds, stop_on_cancel
+from split_video.ffmpeg import (
+    ExtractError,
+    MediaInfo,
+    StallWatchdog,
+    _require_binary,
+    run_command,
+    spawn,
+    stall_seconds,
+    stop_on_cancel,
+)
 from split_video.jobs import CancelToken
 from split_video.media_store import MediaStore
 from split_video.timeline import Clip, Project, TimelineError, Track
@@ -733,7 +742,7 @@ def measure_noise_floor(path: str, start: float, seconds: float, stream: int = 0
         "-f", "null", "-",
     ]  # fmt: skip
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL, check=False)
+        done = run_command(cmd, capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return None
     levels = []
@@ -1024,7 +1033,7 @@ def _run_ffmpeg(
         *(["-f", "null"] if measuring else _encode_args(preset)),
         "-" if measuring else out_path,
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = spawn(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     assert proc.stdout is not None and proc.stderr is not None
     # stderr is drained on a thread: reading it only after stdout ends deadlocks once ffmpeg has written
     # more than a pipe buffer of log (it blocks on stderr, so stdout never ends).

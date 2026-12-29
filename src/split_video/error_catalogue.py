@@ -340,8 +340,24 @@ _register(
 )
 _register(
     "upload.limit_exceeded",
-    "The uploaded media is over a limit (6 hours, 4096 px wide or 60 fps); the file was deleted.",
+    "The uploaded media is over a limit (6 hours, 4096 px wide or high, or 60 fps); the file was deleted.",
     "Re-encode the file within the limits (`limits` of the upload shows them) and upload it again.",
+)
+_register(
+    "upload.unsupported_format",
+    "The uploaded file's container or one of its codecs is not on the hosted allow-list (MP4/MOV, Matroska/WebM, AVI, "
+    "MPEG-TS/PS, FLV, ASF, Ogg, MP3, WAV, FLAC, AAC with common video, audio and subtitle codecs), or it has more than "
+    "16 streams; the file was deleted. The probe decides, not the file extension.",
+    "Re-encode it to H.264 or H.265 video with AAC audio in an MP4 or MKV (for example `ffmpeg -i IN -c:v libx264 "
+    "-c:a aac OUT.mp4`) and upload that; `details.reason` says what was refused.",
+    status=415,
+)
+_register(
+    "upload.unsafe_input",
+    "The uploaded file is a playlist, concat script, manifest or other text that tells ffmpeg to open other files or "
+    "addresses (HLS `#EXTM3U`, `ffconcat`, DASH, SDP), whatever its extension; the file was deleted.",
+    "Send the media file itself, not a list that points to media: join the segments into one MP4 or MKV first.",
+    status=415,
 )
 
 # --- downloads and renders on a hosted server ---------------------------------------------------------------------
