@@ -6,7 +6,6 @@ the environment (`SPLIT_VIDEO_DATABASE_URL`, `SPLIT_VIDEO_S3_*`); no secret is e
 
 from __future__ import annotations
 
-import logging
 import os
 import signal
 import socket
@@ -134,11 +133,12 @@ def worker_cmd(
     """Claim jobs from the Postgres queue and run them until SIGTERM or Ctrl-C, then hand unfinished ones back."""
     from split_video import ffmpeg, job_work, postgres_store, transcription_worker  # noqa: F401  (job_work registers the handlers)
     from split_video.job_worker import DEFAULT_TIMEOUTS, JobWorker, WorkerConfig
+    from split_video.observability import configure_logging
     from split_video.postgres_jobs import JobClaims
     from split_video.queue_depth import DEFAULT_KIND_LIMITS
 
     ffmpeg.set_hardened()  # hosted: ffmpeg and ffprobe only ever open local files and pipes (SPL-238)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    configure_logging()
     try:
         settings = transcription_worker.Settings.from_env()
     except ValueError as exc:
