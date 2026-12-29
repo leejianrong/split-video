@@ -119,6 +119,9 @@ GUARDED = [
     "limits.py",
     "usage.py",
     "postgres_limits.py",
+    "queue_depth.py",
+    "editor/queue_depth.py",
+    "transcription_worker.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
@@ -203,6 +206,8 @@ ENGINE = [
     "job_work.py",
     "job_specs.py",
     "job_worker.py",
+    "queue_depth.py",
+    "transcription_worker.py",
     "postgres_jobs.py",
     "identity.py",
     "accounts.py",
@@ -293,6 +298,7 @@ ADAPTERS = [
     "download_cli.py",
     "editor/downloads.py",
     "editor/usage.py",
+    "editor/queue_depth.py",
     "keys_cli.py",
     "hosted_app.py",
     "hosted_cli.py",

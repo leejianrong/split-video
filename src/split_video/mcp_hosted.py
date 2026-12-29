@@ -30,6 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from split_video import queue_depth
 from split_video.editor.auth import bearer_token_of, identity_refusal, limit_response
 from split_video.identity import Principal, acting_as, acting_principal, can_see_job
 from split_video.identity_service import IdentityError, IdentityService
@@ -120,6 +121,8 @@ class PrincipalJobs:
     def record_failed(self, kind, *, owner=None, **kwargs):  # type: ignore[no-untyped-def]
         return self._jobs.record_failed(kind, owner=self._owner(owner), **kwargs)
 
+    durable = property(lambda self: getattr(self._jobs, "durable", False))
+
     def concurrency(self, kind: str) -> int:
         return self._jobs.concurrency(kind)
 
@@ -199,6 +202,7 @@ def build_server(
         caller=current_principal,
         usage=usage,
         reports=reports,
+        depth=lambda: queue_depth.report(jobs),
     )
     policy.read_only = server.read_only  # type: ignore[attr-defined]  # known only once the tools are registered
     return server

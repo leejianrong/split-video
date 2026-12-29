@@ -12,6 +12,7 @@ Hosted mode only. Nothing here is deployed; it is built and tested. The defaults
 | Renders running per user | 1 | workers will not claim a second render of a user who has one running (the user's others wait) | none, the job waits |
 | Renders queued per user | 5 | queueing a sixth render while five wait | 429 `queue.user_limit` |
 | Jobs queued overall | 20 | any new job while 20 wait, from all users | 503 `queue.full` |
+| Jobs queued per kind | 5 transcriptions, 10 per analysis kind | a new job of that kind while that many wait, from all users ([workers](workers.md#queue-depth-limits)) | 503 `queue.full`, `details.kind` |
 | New uploads, whole service | 85% full | starting a new upload (a deduplicated file stores nothing and is not asked) | 503 `capacity.full`, `Retry-After: 300` |
 | Abuse reports per account | 5 at once, then 1 a minute (`SPLIT_VIDEO_LIMIT_REPORTS_RPM`, `..._REPORTS_BURST`) | `POST /reports`, MCP `report_content`, `report create`; invalid reports count too ([safety](safety.md)) | 429 `rate.limited` |
 | Storage per user | 50 GB | starting an upload, asking for part URLs, joining the parts ([lifecycle](lifecycle.md)) | 413 `quota.storage_exceeded` |
@@ -55,6 +56,7 @@ Environment variables, read when the server starts. A value of 0 turns that limi
 | `SPLIT_VIDEO_LIMIT_RENDERS_RUNNING_PER_USER` | 1 (workers read it too; `split-video worker --user-kind-limit render=N` overrides) |
 | `SPLIT_VIDEO_LIMIT_RENDERS_QUEUED_PER_USER` | 5 |
 | `SPLIT_VIDEO_LIMIT_QUEUED_OVERALL` | 20 |
+| `SPLIT_VIDEO_LIMIT_QUEUED_TRANSCRIPTION`, `SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS` | 5, 10 |
 | `SPLIT_VIDEO_CLIENT_IP_HEADER` | unset (use the socket address) |
 
 Buckets live in Postgres (`sv_rate_buckets`), so every API replica shares them; each hit is one short transaction on one row. Tests and a single-process server can use `InMemoryRateLimiter` behind the same `RateLimiter` interface.
@@ -87,4 +89,4 @@ A runaway agent shows up as a key whose `requests` grows far faster than its sib
 
 ## Not built
 
-Quotas (storage, render minutes per month) and billing are SPL-215. The Cloudflare WAF rule in front of the device routes is still worth having, since an address limit in the app only protects the app. Limits are not per-route: the heavy tools that run inline in the API process (transcribe, analyze) are bounded by the request rate only.
+Quotas (storage, render minutes per month) and billing are SPL-215. The Cloudflare WAF rule in front of the device routes is still worth having, since an address limit in the app only protects the app. Limits are not per-route; transcription and analysis no longer run in the API process (they are worker jobs with queue depth caps, [workers](workers.md)), so the request rate no longer bounds them.

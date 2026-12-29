@@ -25,13 +25,33 @@ from typing import Any
 
 from split_video.error_catalogue import describe
 from split_video.job_specs import RetryableJobError, WorkerEnv, handler_for
-from split_video.jobs import PROXY, RENDER, JobCancelledError, JobError, _call_quietly, _json_safe
+from split_video.jobs import (
+    ANALYSIS,
+    OCR,
+    PROXY,
+    RENDER,
+    SCENE_ANALYSIS,
+    TRANSCRIPTION,
+    JobCancelledError,
+    JobError,
+    _call_quietly,
+    _json_safe,
+)
 from split_video.postgres_jobs import ClaimedJob, JobClaims
 
 log = logging.getLogger(__name__)
 
-# Hard limits on one attempt, from the capacity model: renders 2 h, proxies 1 h. Other kinds get the default.
-DEFAULT_TIMEOUTS: dict[str, float] = {RENDER: 7200.0, PROXY: 3600.0}
+# Hard limits on one attempt, from the capacity model: renders 2 h, proxies 1 h, transcription 3 h (3x real time of a
+# 1 h recording on `small.en`; `base.en` needs 3 min per hour, the longest accepted upload is 6 h). Analysis, scenes and
+# the rest get the default 1 h; on-screen text reads frames at 1 to 2 s each, so 2 h.
+DEFAULT_TIMEOUTS: dict[str, float] = {
+    RENDER: 7200.0,
+    PROXY: 3600.0,
+    TRANSCRIPTION: 10800.0,
+    ANALYSIS: 3600.0,
+    SCENE_ANALYSIS: 3600.0,
+    OCR: 7200.0,
+}
 DEFAULT_TIMEOUT = 3600.0
 
 

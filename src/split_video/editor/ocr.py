@@ -17,7 +17,7 @@ from split_video import assets, ocr
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
 from split_video.job_work import ocr_work
-from split_video.jobs import OCR, JobQueue
+from split_video.jobs import OCR, JobQueue, jobs_are_durable
 from split_video.media_store import MediaError
 from split_video.store_provider import StoreProvider
 from split_video.timeline import TimelineError
@@ -109,7 +109,8 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         if not asset.has_video:
             raise HTTPException(status_code=422, detail=AUDIO_ONLY)
         try:
-            ocr.require_available()
+            if not jobs_are_durable(jobs):  # a worker checks for itself: this process may not have tesseract
+                ocr.require_available()
         except ocr.OcrUnavailableError as exc:
             raise api_error(501, exc) from None
         job_id = jobs.submit(

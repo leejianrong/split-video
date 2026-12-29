@@ -59,10 +59,10 @@ Not verified: the Whisper numbers were not re-measured here (`faster-whisper` is
 | Max resolution / fps | 4096 px wide, 60 fps | `frames.py` already caps at 4096; refuse the rest at upload |
 | Concurrent renders per user | **1** running, 5 queued | a render saturates the node |
 | Concurrent renders overall | **2** (each limited to 8 threads) | repo default is 2; hard limit 8; RAM 0.8 GB each |
-| Concurrent transcriptions overall | **1**, `base.en` default, `small.en` on request | CPU first (ADR 0005 #4); 4 threads |
+| Concurrent transcriptions overall | **1**, `base.en` default, `small.en` on request | CPU first (ADR 0005 #4); 4 threads. Built: `transcription` worker pool, `--kind-limit transcription=1`, model by `SPLIT_VIDEO_TRANSCRIPTION_MODEL` ([workers](workers.md)) |
 | Concurrent proxy jobs | 2 overall | cheap, but they delay renders |
-| Job timeout | render 2 h, proxy 1 h, transcription 3x real time | the existing watchdog kills hung ffmpeg |
-| Queue depth shown to users | yes; refuse new jobs above 20 queued | visible queue depth is an ADR 0005 decision |
+| Job timeout | render 2 h, proxy 1 h, transcription 3 h, on-screen text 2 h, other analysis 1 h | the existing watchdog kills hung ffmpeg. A fixed 3 h stands in for "3x real time": a per-job limit would need the duration in the job row |
+| Queue depth shown to users | yes (`GET /api/v1/queue`); refuse new jobs above 20 queued, 5 transcriptions, 10 per analysis kind | visible queue depth is an ADR 0005 decision |
 | Global admission | refuse uploads above 85% disk | protects Postgres and the object store |
 | Retention: renders | 30 days after creation; user can pin | regenerable from the timeline |
 | Retention: derived files | evicted after 30 days unused, rebuilt on demand | |
@@ -77,6 +77,6 @@ Not verified: the Whisper numbers were not re-measured here (`faster-whisper` is
 | --- | --- | --- |
 | Disk used | above 70% | add disk or an object-store node; lower quotas meanwhile |
 | Render wait (p95 queued to started) | above 10 min over a week | second worker node; then raise the overall render cap |
-| Transcription backlog | above 1 h of audio queued | second CPU worker, or a GPU node (SPL-218 says GPU optional) |
+| Transcription backlog | above 1 h of audio queued | second CPU worker, or a GPU node (`--device cuda`, built but never run: no GPU here). Poll `GET /api/v1/queue` for the depth |
 | Uplink | above 70% for 15 min at peak | cap downloads, move previews to a CDN-cached path, or a bigger link |
 | Beyond friends: sign-up opens or people depend on the service | any | a second node and a backup of originals first; one node is a friends-beta risk only |

@@ -12,6 +12,7 @@ import signal
 import socket
 import threading
 import uuid
+from dataclasses import replace
 
 import typer
 
@@ -19,6 +20,17 @@ from split_video.job_specs import WorkerEnv
 from split_video.jobs import RENDER
 
 KINDS_OPT = typer.Option(None, "--kind", help="Only run jobs of this kind (repeatable). Default: every kind.")
+POOL_OPT = typer.Option(
+    None,
+    "--pool",
+    help="Serve a worker pool: transcription, analysis or render (repeatable; adds its kinds to --kind).",
+)
+DEVICE_OPT = typer.Option(
+    None,
+    "--device",
+    envvar="SPLIT_VIDEO_TRANSCRIPTION_DEVICE",
+    help="Where transcription runs: cpu (default) or cuda. Only passed to faster-whisper; needs a GPU build.",
+)
 CONCURRENCY_OPT = typer.Option(1, "--concurrency", min=1, max=8, help="Jobs this worker runs at once.")
 LIMIT_OPT = typer.Option(
     None, "--kind-limit", help="Cap a kind across all workers, as KIND=N (repeatable), e.g. render=2."
@@ -95,8 +107,22 @@ def env_factory(pool: object):
     return env_for
 
 
+def _kinds(kinds: list[str] | None, pools: list[str] | None) -> tuple[str, ...] | None:
+    """`--kind` plus the kinds of each `--pool`; None (every kind) when neither is given."""
+    from split_video.queue_depth import WORKER_POOLS
+
+    chosen = list(kinds or [])
+    for pool in pools or []:
+        if pool not in WORKER_POOLS:
+            raise typer.BadParameter(f"--pool must be one of {', '.join(WORKER_POOLS)}, got {pool!r}")
+        chosen += WORKER_POOLS[pool]
+    return tuple(dict.fromkeys(chosen)) or None
+
+
 def worker_cmd(
     kinds: list[str] | None = KINDS_OPT,
+    pool: list[str] | None = POOL_OPT,
+    device: str | None = DEVICE_OPT,
     concurrency: int = CONCURRENCY_OPT,
     kind_limit: list[str] | None = LIMIT_OPT,
     kind_timeout: list[str] | None = TIMEOUT_OPT,
@@ -104,16 +130,26 @@ def worker_cmd(
     cpus: int | None = CPUS_OPT,
 ) -> None:
     """Claim jobs from the Postgres queue and run them until SIGTERM or Ctrl-C, then hand unfinished ones back."""
-    from split_video import ffmpeg, job_work, postgres_store  # noqa: F401  (job_work registers the handlers)
+    from split_video import ffmpeg, job_work, postgres_store, transcription_worker  # noqa: F401  (job_work registers the handlers)
     from split_video.job_worker import DEFAULT_TIMEOUTS, JobWorker, WorkerConfig
     from split_video.postgres_jobs import JobClaims
+    from split_video.queue_depth import DEFAULT_KIND_LIMITS
 
     ffmpeg.set_hardened()  # hosted: ffmpeg and ffprobe only ever open local files and pipes (SPL-238)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        settings = transcription_worker.Settings.from_env()
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if device is not None:
+        if device not in transcription_worker.DEVICES:
+            raise typer.BadParameter(f"--device must be cpu or cuda, got {device!r}")
+        settings = replace(settings, device=device)
+    transcription_worker.configure(settings)
     config = WorkerConfig(
-        kinds=tuple(kinds) if kinds else None,
+        kinds=_kinds(kinds, pool),
         concurrency=concurrency,
-        kind_limits=_pairs(kind_limit, "--kind-limit", int),
+        kind_limits={**DEFAULT_KIND_LIMITS, **_pairs(kind_limit, "--kind-limit", int)},
         tenant_kind_limits=_user_limits(user_kind_limit),
         timeouts={**DEFAULT_TIMEOUTS, **_pairs(kind_timeout, "--kind-timeout", float)},
     )
@@ -134,5 +170,23 @@ def worker_cmd(
     typer.echo("worker stopped")
 
 
+def queue_depth_cmd() -> None:
+    """Print the queue depth per job kind as JSON (what an autoscaler polls; `GET /api/v1/queue` is the same JSON)."""
+    import json
+
+    from split_video import postgres_store, queue_depth
+    from split_video.limits import Limits
+    from split_video.postgres_jobs import PostgresJobQueue
+
+    try:
+        limits = Limits.from_env()
+        pool = postgres_store.pool_from_env()
+    except (RuntimeError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from None
+    with pool:
+        typer.echo(json.dumps(queue_depth.report(PostgresJobQueue(pool, None), limits.queue_limits()), indent=2))
+
+
 def register(app: typer.Typer) -> None:
     app.command("worker")(worker_cmd)
+    app.command("queue-depth")(queue_depth_cmd)

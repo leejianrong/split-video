@@ -51,6 +51,7 @@ from split_video.timeline import (
 )
 from split_video.transcribe import TranscriptionError, TranscriptionUnavailableError
 from split_video.transcript_search import TranscriptNotFoundError
+from split_video.transcription_worker import ModelMissingError
 from split_video.upload_guard import UploadBlocked
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -191,6 +192,7 @@ def _samples() -> dict[str, BaseException]:
         "queue.user_limit": LimitError("5 renders waiting", "queue.user_limit", 30.0, queued=5, limit=5),
         "capacity.full": CapacityFull(91.0, 85.0),
         "queue.full": LimitError("the queue is full", "queue.full", 30.0, queued=20, limit=20),
+        "transcription.model_missing": ModelMissingError("base.en", "/models"),
         "auth.not_configured": _auth_error("auth.not_configured"),
         "auth.signup_closed": _auth_error("auth.signup_closed"),
         "account.suspended": _auth_error("account.suspended"),
