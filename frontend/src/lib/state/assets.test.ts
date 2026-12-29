@@ -227,4 +227,26 @@ describe('AssetsStore uploads', () => {
     await vi.waitFor(() => expect(store.uploads).toEqual([]));
     expect(store.items).toEqual([]);
   });
+
+  it("shows a hosted upload's stages and speed, and Pause / Resume reach the upload", async () => {
+    const calls: string[] = [];
+    let finish: (a: AssetOut) => void = () => undefined;
+    const uploader = vi.fn(
+      (_f: File, o: { onState?: (p: unknown) => void; onControls?: (c: unknown) => void }) =>
+        new Promise<AssetOut>((resolve) => {
+          o.onControls?.({ pause: () => calls.push('pause'), resume: () => calls.push('resume') });
+          o.onState?.({ phase: 'uploading', loaded: 50, total: 100, speed: 10, eta: 5 });
+          finish = resolve;
+        }),
+    );
+    const { store } = setup(uploader);
+    store.enqueue([file('big.mp4')]);
+    await vi.waitFor(() => expect(store.uploads[0]?.progress?.phase).toBe('uploading'));
+    expect(store.uploads[0]).toMatchObject({ loaded: 50 });
+    store.pauseUpload(store.uploads[0]!.id);
+    store.resumeUpload(store.uploads[0]!.id);
+    expect(calls).toEqual(['pause', 'resume']);
+    finish(asset({ id: 'big' }));
+    await vi.waitFor(() => expect(store.uploads).toEqual([]));
+  });
 });

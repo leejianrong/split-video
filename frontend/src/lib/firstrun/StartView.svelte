@@ -9,6 +9,7 @@
   import { connectLive } from '../state/live';
   import { hrefTo } from '../state/route';
   import { router } from '../state/route.svelte';
+  import { session as signIn } from '../state/session.svelte';
   import { ui } from '../state/ui.svelte';
   import PageFrame from '../shell/PageFrame.svelte';
   import PickDialog from '../tabs/media/PickDialog.svelte';
@@ -16,6 +17,7 @@
   import Checkbox from '../ui/Checkbox.svelte';
   import Icon from '../ui/icons/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
+  import UploadStatus from '../upload/UploadStatus.svelte';
 
   // The first-run page (docs/ux-spec.md#first-run, wireframe board 3): add a recording, say what to make, watch the
   // preparation, open the editor. The goal runs the Media tab's quick action; nothing here edits the project.
@@ -109,7 +111,10 @@
   };
 </script>
 
-<PageFrame title="New project" note="Everything stays on this computer">
+<PageFrame
+  title="New project"
+  note={signIn.hosted ? undefined : 'Everything stays on this computer'}
+>
   <div class="columns">
     <section class="col" aria-labelledby="step1">
       <h1 id="step1">1. Add your recording</h1>
@@ -146,6 +151,9 @@
                 Dismiss
               </Button>
             </div>
+          {:else if upload.progress}
+            <div class="wide status-lines"><UploadStatus {upload} /></div>
+            <Button variant="ghost" onclick={() => assets.cancelUpload(upload.id)}>Cancel</Button>
           {:else}
             <p class="muted" data-testid="importing">
               {upload.status === 'queued'
@@ -519,5 +527,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
+  }
+
+  .status-lines {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    align-items: center;
+    color: var(--color-text-muted);
   }
 </style>

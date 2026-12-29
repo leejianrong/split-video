@@ -6,6 +6,8 @@
   import ProjectState from './lib/shell/ProjectState.svelte';
   import { project } from './lib/state/project.svelte';
   import { router } from './lib/state/route.svelte';
+  import { session } from './lib/state/session.svelte';
+  import SignInView from './lib/auth/SignInView.svelte';
   import { ui } from './lib/state/ui.svelte';
   import ShortcutHelp from './lib/ui/ShortcutHelp.svelte';
   import ToastHost from './lib/ui/ToastHost.svelte';
@@ -22,10 +24,18 @@
     return () => window.removeEventListener('resize', sync);
   });
 
+  // Hosted mode asks for a sign-in first; local mode (the server answers 501 to the session probe) shows the app as it was.
+  $effect(() => {
+    void session.load();
+  });
+
   // Opening: #/p/<id> loads that project, again after a reload, and again when the id changes.
   const route = $derived(router.current);
+  const gate = $derived(session.state.kind);
   $effect(() => {
-    if (route.view === 'editor') {
+    if (gate === 'checking' || gate === 'signed-out') {
+      if (project.id !== null) project.close();
+    } else if (route.view === 'editor') {
       if (project.id !== route.id) void project.open(route.id);
     } else if (project.id !== null) {
       project.close(); // leaving the editor: the next open reads the project again
@@ -33,7 +43,11 @@
   });
 </script>
 
-{#if route.view === 'editor'}
+{#if gate === 'checking'}
+  <!-- one quick request decides local or hosted; nothing is shown (and nothing else is asked) until it answers -->
+{:else if gate === 'signed-out'}
+  <SignInView />
+{:else if route.view === 'editor'}
   {#if project.status === 'ready' && project.id === route.id}
     <EditorShell />
   {:else}

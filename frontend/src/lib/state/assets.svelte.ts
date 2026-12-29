@@ -10,8 +10,11 @@ import {
   type UploadOptions,
 } from '../api/client';
 import { announce } from '../a11y/announce';
+import { hostedUpload, type UploadControls } from '../upload/uploadApi';
+import type { UploadProgress } from '../upload/resumableUpload';
 import { jobs as defaultJobs, type JobsStore } from './jobs.svelte';
 import { toProjectError, type ProjectError } from './project.svelte';
+import { session } from './session.svelte';
 
 /** The library: every asset in the workspace's asset table, plus the imports in flight (docs/library.md). */
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -25,12 +28,24 @@ export interface Upload {
   status: 'queued' | 'uploading' | 'failed';
   error: ProjectError | null;
   file: File;
+  /** Hosted uploads only: hashing, sending parts, speed and time left (null for a local import). */
+  progress: UploadProgress | null;
 }
 
 /** What a card shows (ux-spec #left-tabs, Media states). "Preparing preview" is a flag on a ready card. */
 type CardKind = 'ready' | 'importing' | 'failed' | 'missing';
 
-type Uploader = (file: File, options: UploadOptions) => Promise<AssetOut>;
+/** What a hosted upload adds to a local one: its detailed progress, and pause and resume. */
+interface UploadHooks {
+  onState?: (progress: UploadProgress) => void;
+  onControls?: (controls: UploadControls) => void;
+}
+
+type Uploader = (file: File, options: UploadOptions & UploadHooks) => Promise<AssetOut>;
+
+/** A signed-in (hosted) browser sends the file straight to the object store in resumable parts; locally the server writes it. */
+const chooseUploader: Uploader = (file, options) =>
+  session.hosted ? hostedUpload(file, options) : uploadFile(file, options);
 
 /** The still used as a thumbnail: one frame a little way in (a frame at 0 is often black), never past the end. */
 export function posterTime(duration: number): number {
@@ -61,10 +76,12 @@ export class AssetsStore {
   #onImported = new Map<number, (asset: AssetOut) => void>();
   #uploader: Uploader;
   #jobs: JobsStore;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  #controls = new Map<number, UploadControls>();
   #current: { id: number; abort: AbortController } | null = null;
   #pumping = false;
 
-  constructor(jobs: JobsStore = defaultJobs, uploader: Uploader = uploadFile) {
+  constructor(jobs: JobsStore = defaultJobs, uploader: Uploader = chooseUploader) {
     this.#jobs = jobs;
     this.#uploader = uploader;
     // A proxy job that ends changes what the card can say (the strip and the proxy exist now).
@@ -182,6 +199,7 @@ export class AssetsStore {
         status: 'queued',
         error: null,
         file,
+        progress: null,
       });
     }
     void this.#pump();
@@ -193,7 +211,17 @@ export class AssetsStore {
     upload.status = 'queued';
     upload.error = null;
     upload.loaded = 0;
+    upload.progress = null;
     void this.#pump();
+  }
+
+  /** Hosted uploads: stop sending, keeping what is stored; `resumeUpload` carries on. */
+  pauseUpload(id: number): void {
+    this.#controls.get(id)?.pause();
+  }
+
+  resumeUpload(id: number): void {
+    this.#controls.get(id)?.resume();
   }
 
   /** Stop an upload in flight (the server removes the partial file) or drop a failed or waiting one. */
@@ -231,6 +259,11 @@ export class AssetsStore {
         onProgress: (loaded) => {
           upload.loaded = loaded;
         },
+        onState: (progress) => {
+          upload.progress = progress;
+          upload.loaded = progress.loaded;
+        },
+        onControls: (controls) => this.#controls.set(id, controls),
       });
       this.uploads = this.uploads.filter((u) => u.id !== id);
       this.upsert(asset);
@@ -249,6 +282,7 @@ export class AssetsStore {
       }
     } finally {
       this.#current = null;
+      this.#controls.delete(id);
     }
   }
 }

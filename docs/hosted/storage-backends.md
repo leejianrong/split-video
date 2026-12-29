@@ -63,3 +63,5 @@ A file goes to the object store in parts of 64 MiB (under a tunnel's request-bod
 - Not built here: registering the result as an asset happens with the existing `POST /assets/register`; quotas are SPL-215.
 
 The job queue lives in the same database (`sv_jobs`, same `split-video db migrate`): see [workers](workers.md).
+
+The browser side of this (hashing in a worker, parallel parts, resume after a reload) and the Cloudflare Tunnel size limits are in [upload path](upload-path.md).

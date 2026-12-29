@@ -3,6 +3,7 @@
   import Button from '../../ui/Button.svelte';
   import Icon from '../../ui/icons/Icon.svelte';
   import ProgressBar from '../../ui/ProgressBar.svelte';
+  import UploadStatus from '../../upload/UploadStatus.svelte';
 
   // A file on its way in: importing (the bytes are being copied into the recordings folder, with a percent) or
   // failed (what went wrong, one thing to try, Retry). It becomes an AssetCard when the server has registered it.
@@ -35,6 +36,8 @@
             Dismiss
           </Button>
         </span>
+      {:else if upload.progress}
+        <UploadStatus {upload} />
       {:else}
         <span>
           {upload.status === 'queued' ? 'Waiting to import' : `Importing ${percent}%`}
