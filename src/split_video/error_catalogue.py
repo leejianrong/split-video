@@ -425,6 +425,34 @@ _register(
     status=503,
 )
 
+# --- the command line against a hosted server (SPL-225) -----------------------------------------------------------
+
+_register(
+    "remote.not_signed_in",
+    "The command line has no API key for the server, or the server did not accept the one it has (expired, revoked).",
+    "Run `split-video login --server URL` (or set `SPLIT_VIDEO_API_KEY`), then repeat the command.",
+    status=401,
+)
+_register(
+    "remote.unreachable",
+    "The command line could not reach the server: wrong address, no network or the server is down.",
+    "Check `--server` (or `SPLIT_VIDEO_SERVER`) and your network, then retry.",
+    status=503,
+)
+_register(
+    "remote.local_only",
+    "The command works on files on this machine only, and `--server` (or `SPLIT_VIDEO_SERVER`) asked for a hosted server.",
+    "Leave out `--server` and unset `SPLIT_VIDEO_SERVER` to run it locally; `split-video --server URL --help` lists the "
+    "commands that run against a server.",
+    status=422,
+)
+_register(
+    "remote.wait_timeout",
+    "`--timeout` seconds passed before the job finished; the job keeps running on the server.",
+    "Ask again with `split-video job wait JOB_ID`, or cancel it with `split-video job cancel JOB_ID`.",
+    status=504,
+)
+
 # --- sign-in (hosted mode) ----------------------------------------------------------------------------------------
 
 _register(

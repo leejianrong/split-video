@@ -40,6 +40,7 @@ class WorkerEnv:
     tenant: str
     media: MediaStore
     store: ProjectStore
+    jobs: Any = None  # this tenant's queue, for the one handler that queues more jobs (`library_scan` -> `proxy`)
 
 
 Handler = Callable[[WorkerEnv, dict[str, Any]], Callable[[JobContext], Any]]

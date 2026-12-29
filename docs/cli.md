@@ -105,6 +105,25 @@ split-video upload complete UPLOAD_ID
 split-video upload abort UPLOAD_ID
 ```
 
+## Against a hosted server (`--server`)
+
+`split-video --server URL COMMAND ...` (or `SPLIT_VIDEO_SERVER=URL`) runs the commands an agent needs against a hosted server over `/api/v1`, with the API key `split-video login --server URL` stored (`SPLIT_VIDEO_API_KEY` overrides it, for CI). It is a thin client: each command sends the request, prints the JSON the server answered with (the same shapes as the HTTP routes and the MCP tools, which are the local commands' shapes) and fails like a local command: `Error:` and `Fix:` on stderr, `--json-errors` for the payload `{code, message, fix, details}` on stdout, the catalogue's exit codes (3 for a revision conflict). Progress goes to stderr, so stdout is one JSON document. The key is never printed. The credentials file is `~/.config/split-video/credentials.json`, mode 0600.
+
+| Command | Does |
+| --- | --- |
+| `login --server URL [--scope ...]`, `logout` | the device flow; `logout` revokes the key. The last server signed in to is the profile's default for the commands marked * |
+| `whoami*`, `usage* [--days N] [--key ID]`, `queue-depth` | `GET /whoami`, `/usage`, `/queue` |
+| `upload put FILE [--folder F] [--resume ID]`, `upload status ID`, `upload abort ID` | resumable, parts go straight to the object store; running `put` again resumes |
+| `library scan [--folder F] [--proxies] [--wait]`, `library list` | record uploaded files as assets |
+| `compose list`, `compose new NAME`, `compose show NAME`, `compose delete NAME` | timeline projects (delete goes to the trash) |
+| `apply-ops DOC [--base-revision N] [--dry-run]` | an edit batch on the project the document names (`{"schema_version": 1, "project": "reel", "ops": [...]}`); a stale revision exits 3 |
+| `compose render NAME [--output F] [--preset P] [--captions S] [--wait]` | queues the render on a worker |
+| `analyze VIDEO`, `transcribe TARGET [--model M] [--vocab T] [--force]`, `highlights TARGET [--preset P] ...` | submit and, with `--wait [--timeout S]`, poll until done; `highlights` reads stored signals |
+| `job status ID`, `job cancel ID`, `job wait ID [--timeout S]`* | jobs; a failed job exits non-zero with its error |
+| `download-url MEDIA_ID`, `download* MEDIA_ID [-o FILE]` | a presigned URL; `download` saves the file (`FILE.part`, then renamed) and prints `{path, size}` |
+
+`TARGET` is an asset id or a path in the server's workspace. Without `--wait` a submitting command prints `{"job_id": ...}`; with it, the finished job (`GET /jobs/ID`). Failures a script can act on: 401 is `remote.not_signed_in` (run `login` again), 403 `auth.insufficient_scope`, 409 `revision.conflict`, 429 is retried after its `Retry-After` (up to 5 times) and then reported as `rate.limited`, 503 is `queue.full` or `capacity.full` with `details.retry_after`, an unreachable server `remote.unreachable`. Every other command works on files on this machine and fails with `remote.local_only` when a server is given; leave `--server` out (and unset `SPLIT_VIDEO_SERVER`) to run it locally. Not here: editing a single clip by number (`compose trim` ...), use `apply-ops`, and `--video` timelines.
+
 ## Trash (hosted, run on the server)
 
 `split-video trash list|delete-project NAME|delete-asset ID|restore ITEM|purge ITEM --account ID` prints the JSON of the `/api/v1/trash` routes. Deletes wait 7 days in the trash; `admin sweep --trash-days N` removes older items (a dry run unless `--execute`). Details in [trash](hosted/trash.md).
@@ -115,7 +134,7 @@ split-video upload abort UPLOAD_ID
 
 ## Worker (hosted deployments)
 
-`split-video login --server URL [--scope "read write render"]` signs the command line in to a hosted server with the OAuth device flow and keeps the API key it gets in `~/.config/split-video/credentials.json` (mode 0600; never printed). `split-video logout --server URL` revokes it. Account commands with no MCP twin; the other commands do not use the key yet. See [identity](hosted/identity.md).
+`split-video login --server URL [--scope "read write render"]` signs the command line in to a hosted server with the OAuth device flow and keeps the API key it gets in `~/.config/split-video/credentials.json` (mode 0600; never printed). `split-video logout --server URL` revokes it. Account commands with no MCP twin; `--server` commands use the key (above). See [identity](hosted/identity.md).
 
 `split-video queue-depth` prints the job queue depth per kind as JSON (the same as `GET /api/v1/queue`; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`). `split-video worker --pool transcription|analysis|render [--device cpu|cuda]` runs a worker pool ([workers](hosted/workers.md)).
 

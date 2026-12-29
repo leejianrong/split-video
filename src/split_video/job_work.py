@@ -404,7 +404,7 @@ def library_scan_work(
     jobs: JobQueue | None = None,
     owner: str | None = None,
     store: ProjectStore | None = None,
-) -> Callable[[JobContext], dict[str, Any]]:
+) -> SpecWork:
     """Scan `folder` into the asset table. Progress counts files, the message is the file just handled;
     the result is `ScanReport.to_dict()`. With `jobs`, a `proxy` job is queued for each newly added video
     asset once the scan is done, and the result gains `proxy_jobs`: `[{asset, job_id}]`. With `store`, the container
@@ -424,7 +424,14 @@ def library_scan_work(
             ]
         return result
 
-    return work
+    payload = {"folder": folder, "proxies": jobs is not None, "owner": owner}
+    return SpecWork("library_scan", payload, work)
+
+
+@register_handler("library_scan")
+def _library_scan_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    jobs = env.jobs if payload.get("proxies") else None
+    return library_scan_work(env.media, payload["folder"], jobs=jobs, owner=payload.get("owner"), store=env.store)
 
 
 def preview_range_work(media: MediaStore, plan: preview_range.RangePlan) -> Callable[[JobContext], dict[str, Any]]:

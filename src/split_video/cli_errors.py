@@ -61,6 +61,26 @@ def report(info: ErrorInfo, as_json: bool | None = None, *, always_json: bool = 
         typer.echo(json.dumps(info.to_dict(), indent=2))
 
 
+def report_payload(payload: dict, as_json: bool | None = None) -> typer.Exit:
+    """Print a catalogue payload that came from a remote server (`remote_client.RemoteError.payload`) like `report`
+    prints a local error, and return the exit to raise: the catalogue's exit code, or 1 for a code this CLI does not
+    know (a newer server)."""
+    from split_video.error_catalogue import REGISTRY
+
+    error_console.print(f"[red]Error:[/red] {escape(str(payload.get('message', '')))}", highlight=False, soft_wrap=True)
+    for issue in payload.get("errors") or []:  # a rejected plan or batch: one line per problem, as `report` does
+        error_console.print(
+            f"  {escape(str(issue.get('path') or '/'))}  {issue.get('code', '')}: {escape(str(issue.get('message', '')))}",
+            highlight=False,
+            soft_wrap=True,
+        )
+    error_console.print(f"[yellow]Fix:[/yellow] {escape(str(payload.get('fix', '')))}", highlight=False, soft_wrap=True)
+    if wants_json(as_json):
+        typer.echo(json.dumps(payload, indent=2))
+    spec = REGISTRY.get(str(payload.get("code")))
+    return typer.Exit(code=spec.exit_code if spec else 1)
+
+
 def fail(
     exc: BaseException, as_json: bool | None = None, *, always_json: bool = False, exit_code: int | None = None
 ) -> typer.Exit:

@@ -72,8 +72,9 @@ In hosted mode the API process never transcribes, analyses or reads on-screen te
 | `ocr` | `ocr` | `{asset_id, interval, max_frames, force}` | on-screen text |
 | `split` | `split` | `{source, silence_threshold, ..., base_revision}` | the segments (a revision conflict fails the job) |
 | `waveform` | `waveform` | `{asset_id}` | peaks and loudness |
+| `library_scan` | `library_scan` | `{folder, proxies, owner}` | the asset table (and `proxy` jobs when asked) |
 
-Highlights (`suggest_highlights`, `highlights_video`'s planning) only read what these jobs stored and are not heavy, so they stay in the API process; `highlights_video` queues its renders like any export. The two library jobs that need the queue itself (`library_scan`, `preview_range`) are not workers' yet.
+Highlights (`suggest_highlights`, `highlights_video`'s planning) only read what these jobs stored and are not heavy, so they stay in the API process; `highlights_video` queues its renders like any export. `library_scan` is a worker job too (`analysis` pool kind `library_scan`; with `proxies` its handler queues the `proxy` jobs through `WorkerEnv.jobs`, the tenant's own queue); `preview_range` still holds a closure and is not accepted by the durable queue.
 
 The doors: `POST /assets/{id}/transcribe`, `/scenes`, `/ocr`, `/waveform`, `/report/prepare`, `/assets/{id}/split` and `/analyze` return `{job_id}` as before. The MCP tools `transcribe_asset`, `analyze_audio`, `analyze_scenes`, `ocr_asset` and `prepare_asset` do the same on a hosted server (they return `{job_id, kind, queued}`, or the stored result straight away when it is current: a reusable transcript, a cached analysis), so follow them with `get_job` (`wait_seconds`) and stop them with `cancel_job`. Progress, `events` and cancel are the cross-process paths above; a cancelled transcription stops within about a second (the model runs on a helper thread that is abandoned after its current chunk) and stores nothing.
 
@@ -113,7 +114,7 @@ Every kind is listed, with zeros when idle. Scale a pool on `queued` per pool (s
 | Limit | Default | Refusal |
 | --- | --- | --- |
 | queued transcriptions, all users | 5 (`SPLIT_VIDEO_LIMIT_QUEUED_TRANSCRIPTION`) | 503 `queue.full`, `details.kind`, `Retry-After: 60` |
-| queued jobs of one analysis kind (`analysis`, `scene_analysis`, `ocr`, `split`, `waveform`) | 10 (`SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS`) | the same |
+| queued jobs of one analysis kind (`analysis`, `scene_analysis`, `ocr`, `split`, `waveform`, `library_scan`) | 10 (`SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS`) | the same |
 | queued jobs overall | 20 | 503 `queue.full` (existing) |
 
 These are the same refusal as SPL-227's global cap ([limits](limits.md)): the whole service is full, the caller did nothing wrong, so 503, not 429. 0 turns a limit off.

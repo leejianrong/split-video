@@ -91,6 +91,7 @@ def limit_cpus(count: int) -> int:
 def env_factory(pool: object):
     """`tenant -> WorkerEnv`: that tenant's Postgres projects and its own prefix of the object store."""
     from split_video import postgres_store
+    from split_video.postgres_jobs import PostgresJobQueue
     from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
 
     config = S3Config.from_env()
@@ -102,6 +103,7 @@ def env_factory(pool: object):
             tenant=tenant,
             media=S3MediaStore(client, config.bucket, prefix),
             store=postgres_store.PostgresProjectStore(pool, tenant),
+            jobs=PostgresJobQueue(pool, tenant),
         )
 
     return env_for
