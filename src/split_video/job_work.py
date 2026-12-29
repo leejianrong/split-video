@@ -25,6 +25,7 @@ from split_video import (
     scenes,
     timeline_service,
     transcribe,
+    transcription_worker,
 )
 from split_video.editor import classify
 from split_video.editor.cache import ClassificationCache, WaveformCache
@@ -47,11 +48,10 @@ def analysis_summary(cache: ClassificationCache) -> dict[str, Any]:
     return {"regions": len(cache.get_regions()), "duration": round(cache.total_duration, 3)}
 
 
-def analysis_work(
-    media: MediaStore, source: str, cache: ClassificationCache, thresholds: dict[str, float]
-) -> Callable[[JobContext], dict[str, Any]]:
+def analysis_work(media: MediaStore, source: str, cache: ClassificationCache, thresholds: dict[str, float]) -> SpecWork:
     """Classify `source`'s audio into `cache`. Progress counts model frames. The result is `{regions, duration}`
-    (`analysis_summary`); read the regions themselves with `GET /classification`."""
+    (`analysis_summary`); read the regions themselves with `GET /classification`. A `SpecWork`: a worker rebuilds the
+    cache from `source` (the cache is the sidecar next to it) and runs the same function."""
 
     def work(ctx: JobContext) -> dict[str, Any]:
         # An upfront estimate from the duration alone, so the progress bar isn't stuck at 0/0 during
@@ -61,7 +61,13 @@ def analysis_work(
         project.run_analysis(media, source, cache, thresholds, ctx.progress, cancel=ctx)
         return analysis_summary(cache)
 
-    return work
+    return SpecWork("analysis", {"source": source, "thresholds": dict(thresholds)}, work)
+
+
+@register_handler("analysis")
+def _analysis_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    cache = ClassificationCache(env.media, payload["source"])
+    return analysis_work(env.media, payload["source"], cache, payload["thresholds"])
 
 
 # A silence scan reports seconds of audio done; as a job it counts thousandths of the audio.
@@ -79,7 +85,7 @@ def split_work(
     padding: float = 0.15,
     label_prefix: str | None = None,
     base_revision: int | None = None,
-) -> Callable[[JobContext], dict[str, Any]]:
+) -> SpecWork:
     """Split the video at its silences and save the segments (`project.split_by_silence`). Progress counts
     thousandths of the audio; the result is `{video, segments, revision, labels}`. A cancelled job saves nothing."""
 
@@ -104,7 +110,21 @@ def split_work(
             on_progress=on_progress,
         )
 
-    return work
+    payload = {
+        "source": source,
+        "silence_threshold": silence_threshold,
+        "min_silence_duration": min_silence_duration,
+        "min_song_length": min_song_length,
+        "padding": padding,
+        "label_prefix": label_prefix,
+        "base_revision": base_revision,
+    }
+    return SpecWork("split", payload, work)
+
+
+@register_handler("split")
+def _split_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return split_work(env.media, env.store, **payload)
 
 
 def submit_split(jobs: JobQueue, media: MediaStore, store: ProjectStore, source: str, **options: Any) -> str:
@@ -116,7 +136,7 @@ def submit_split(jobs: JobQueue, media: MediaStore, store: ProjectStore, source:
     return jobs.submit(SPLIT, split_work(media, store, source, **options), label=source, owner=owner)
 
 
-def report_prepare_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], dict[str, Any]]:
+def report_prepare_work(media: MediaStore, asset_id: str) -> SpecWork:
     """Make the asset's missing cheap signals (`media_report.prepare_signals`: loudness, silence scan, audio
     classification). Progress is `media_report.PREPARE_STEPS` thousandths of the work; the result is `{asset,
     prepared, already, skipped}`. A cancelled job stores no half-made signal."""
@@ -125,7 +145,12 @@ def report_prepare_work(media: MediaStore, asset_id: str) -> Callable[[JobContex
         ctx.progress(0, media_report.PREPARE_STEPS)
         return media_report.prepare_signals(media, asset_id, on_progress=ctx.progress, cancel=ctx)
 
-    return work
+    return SpecWork("report_prepare", {"asset_id": asset_id}, work)
+
+
+@register_handler("report_prepare")
+def _report_prepare_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return report_prepare_work(env.media, payload["asset_id"])
 
 
 def _captions_to_json(request: captions.CaptionRequest | None) -> dict[str, Any] | None:
@@ -225,7 +250,7 @@ def _proxy_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobCont
     return proxy_work(env.media, payload["asset_id"], force=bool(payload.get("force")))
 
 
-def waveform_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], dict[str, Any]]:
+def waveform_work(media: MediaStore, asset_id: str) -> SpecWork:
     """Decode the asset's audio once (streamed, never all in memory) and store its peak envelope and loudness curve
     in the waveform cache next to the file (`WaveformCache`), which the timeline draws. Cancel stops ffmpeg and
     stores nothing. The result is `{asset, buckets, loudness_windows}`."""
@@ -239,7 +264,12 @@ def waveform_work(media: MediaStore, asset_id: str) -> Callable[[JobContext], di
         ctx.progress(1, 1)
         return {"asset": asset.id, "buckets": len(peaks.buckets), "loudness_windows": len(loudness.db)}
 
-    return work
+    return SpecWork("waveform", {"asset_id": asset_id}, work)
+
+
+@register_handler("waveform")
+def _waveform_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return waveform_work(env.media, payload["asset_id"])
 
 
 def transcribe_work(
@@ -250,16 +280,19 @@ def transcribe_work(
     language: str | None = None,
     vocabulary: list[str] | None = None,
     force: bool = False,
-) -> Callable[[JobContext], dict[str, Any]]:
+    worker: bool = False,
+) -> SpecWork:
     """Transcribe the asset (`transcribe.transcribe`). Progress counts thousandths of the audio; the result is the
     transcript's info `{asset, model, language, duration, segments, words, made}` (the transcript itself is
-    `GET /assets/{id}/transcript`)."""
+    `GET /assets/{id}/transcript`). `worker=True` (the handler's call) runs with the worker's own model settings
+    (`transcription_worker`: model name, model folder, device, no download unless allowed)."""
 
     def work(ctx: JobContext) -> dict[str, Any]:
         def on_progress(done: float, total: float) -> None:
             ctx.progress(round(done / max(total, 1e-9) * TRANSCRIBE_STEPS), TRANSCRIBE_STEPS)
 
         ctx.progress(0, TRANSCRIBE_STEPS)
+        extra = transcription_worker.transcribe_options() if worker else {}
         return transcribe.transcribe(
             media,
             asset_id,
@@ -269,9 +302,25 @@ def transcribe_work(
             force=force,
             on_progress=on_progress,
             cancel=ctx,
+            **extra,
         )
 
-    return work
+    payload = {"asset_id": asset_id, "model": model, "language": language, "vocabulary": vocabulary, "force": force}
+    return SpecWork("transcription", payload, work)
+
+
+@register_handler("transcription")
+def _transcription_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    asset_id = payload["asset_id"]
+    return transcribe_work(
+        env.media,
+        asset_id,
+        model=payload.get("model"),
+        language=payload.get("language"),
+        vocabulary=payload.get("vocabulary"),
+        force=bool(payload.get("force")),
+        worker=True,
+    )
 
 
 def scene_work(
@@ -282,7 +331,7 @@ def scene_work(
     min_gap: float = scenes.DEFAULT_MIN_GAP,
     screen_threshold: float = scenes.DEFAULT_SCREEN_THRESHOLD,
     force: bool = False,
-) -> Callable[[JobContext], dict[str, Any]]:
+) -> SpecWork:
     """Find the asset's scene changes and activity curve (`scenes.analyze`). Progress counts thousandths of the
     video; the result is the stored document's info `{asset, source, duration, threshold, min_gap,
     screen_threshold, scenes, activity_buckets, made}` (the signals themselves are `GET /assets/{id}/scenes`)."""
@@ -303,7 +352,19 @@ def scene_work(
             cancel=ctx,
         )
 
-    return work
+    payload = {
+        "asset_id": asset_id,
+        "threshold": threshold,
+        "min_gap": min_gap,
+        "screen_threshold": screen_threshold,
+        "force": force,
+    }
+    return SpecWork("scene_analysis", payload, work)
+
+
+@register_handler("scene_analysis")
+def _scene_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return scene_work(env.media, **payload)
 
 
 def ocr_work(
@@ -313,7 +374,7 @@ def ocr_work(
     interval: float = ocr.DEFAULT_INTERVAL,
     max_frames: int = ocr.DEFAULT_MAX_FRAMES,
     force: bool = False,
-) -> Callable[[JobContext], dict[str, Any]]:
+) -> SpecWork:
     """Read the asset's on-screen text (`ocr.recognize`). Progress counts frames (the total is known once the frames
     are chosen); the result is the stored document's counts `{asset, engine, duration, interval, max_frames,
     scenes_used, frames, scene_frames, ocr_frames, skipped_unchanged, capped, frames_before_cap, failed_frames,
@@ -327,7 +388,13 @@ def ocr_work(
             media, asset_id, interval=interval, max_frames=max_frames, force=force, on_progress=on_progress, cancel=ctx
         )
 
-    return work
+    payload = {"asset_id": asset_id, "interval": interval, "max_frames": max_frames, "force": force}
+    return SpecWork("ocr", payload, work)
+
+
+@register_handler("ocr")
+def _ocr_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return ocr_work(env.media, **payload)
 
 
 def library_scan_work(

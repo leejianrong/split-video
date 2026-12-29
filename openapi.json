@@ -4252,6 +4252,68 @@
         "title": "KeyframeOut",
         "type": "object"
       },
+      "KindDepthOut": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "oldest_queued_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Age of the longest-waiting queued job; null if none.",
+            "title": "Oldest Queued Age Seconds"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker pool that serves this kind (`split-video worker --pool`).",
+            "title": "Pool"
+          },
+          "queue_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Queued jobs of this kind above which new ones are refused (503).",
+            "title": "Queue Limit"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "pool",
+          "queued",
+          "running",
+          "oldest_queued_age_seconds",
+          "queue_limit"
+        ],
+        "title": "KindDepthOut",
+        "type": "object"
+      },
       "LibraryScanRequest": {
         "properties": {
           "folder": {
@@ -6669,6 +6731,57 @@
           "purged"
         ],
         "title": "PurgeOut",
+        "type": "object"
+      },
+      "QueueDepthOut": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindDepthOut"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "oldest_queued_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued Age Seconds"
+          },
+          "queue_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Queued jobs overall above which new ones are refused (503).",
+            "title": "Queue Limit"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "running",
+          "oldest_queued_age_seconds",
+          "queue_limit",
+          "kinds"
+        ],
+        "title": "QueueDepthOut",
         "type": "object"
       },
       "RangeBoundsOut": {
@@ -24767,6 +24880,58 @@
           }
         },
         "summary": "Undo Video"
+      }
+    },
+    "/api/v1/queue": {
+      "get": {
+        "description": "How many jobs wait and run, per job kind and in all, with the age of the oldest queued one: what an\nautoscaler polls to size the worker pools. Counts only, whole service (no job ids, labels or owners). CLI\n`queue-depth`, MCP `get_queue_depth`.",
+        "operationId": "get_queue_depth_api_v1_queue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueDepthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Queue Depth",
+        "tags": [
+          "jobs"
+        ]
       }
     },
     "/api/v1/reports": {

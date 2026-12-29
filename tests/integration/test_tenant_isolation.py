@@ -49,7 +49,8 @@ ACCOUNT = {
     "/whoami",
 }
 # Static or pure: no user data (schemas, presets, a computation on the request's own body, the server's default file).
-META = {"/caption-styles", "/presets", "/schemas/edit-ops", "/schemas/edit-plan", "/segments", "/session"}
+# `/queue` is counts per job kind for the whole service (an autoscaler's input): no ids, labels or owners.
+META = {"/caption-styles", "/presets", "/queue", "/schemas/edit-ops", "/schemas/edit-plan", "/segments", "/session"}
 # Server-sent events: owner-filtered by the bus (`test_sse_job_events_are_filtered_by_owner` in test_auth_api.py).
 STREAM = {"/events"}
 # Everything else reads or changes a user's projects, media, uploads or jobs.

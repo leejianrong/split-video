@@ -20,7 +20,7 @@ from split_video import assets, transcribe, transcript_digest, transcript_search
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.errors import api_error
 from split_video.job_work import TRANSCRIBE_STEPS, transcribe_work
-from split_video.jobs import TRANSCRIPTION, JobQueue
+from split_video.jobs import TRANSCRIPTION, JobQueue, jobs_are_durable
 from split_video.media_store import MediaError
 from split_video.store_provider import StoreProvider
 from split_video.timeline import TimelineError
@@ -184,7 +184,7 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         if not asset.has_audio:
             raise HTTPException(status_code=422, detail=f"{asset.path} has no audio track to transcribe")
         try:
-            if not transcribe.reusable(
+            if not jobs_are_durable(jobs) and not transcribe.reusable(
                 ctx.media,
                 asset,
                 model=request.model,

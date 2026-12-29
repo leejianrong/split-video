@@ -410,8 +410,10 @@ _register(
 )
 _register(
     "queue.full",
-    "The service has the most jobs queued that it takes (20), from all users together.",
-    "Try again in `details.retry_after` seconds; the queue drains as renders finish.",
+    "The service has the most jobs queued that it takes: 20 overall, or the cap of one kind (5 transcriptions, 10 "
+    "analysis jobs), from all users together.",
+    "Try again in `details.retry_after` seconds; the queue drains as jobs finish. `GET /api/v1/queue` shows the depth "
+    "per kind (`details.kind` names the full one, if any).",
     status=503,
 )
 
@@ -705,6 +707,13 @@ _register(
     "or use the Docker image built with `--build-arg WITH_TRANSCRIPTION=1`.",
     status=501,
     exit_code=4,
+)
+_register(
+    "transcription.model_missing",
+    "A transcription worker has no copy of the speech model and is not allowed to download one at job time.",
+    "Tell the operator: put the model `details.model` into the worker's model folder (`SPLIT_VIDEO_WORKER_MODEL_DIR`), or "
+    "set `SPLIT_VIDEO_TRANSCRIPTION_ALLOW_DOWNLOAD=1` on the worker; then queue the transcription again.",
+    status=503,
 )
 _register(
     "extra.ocr_missing",

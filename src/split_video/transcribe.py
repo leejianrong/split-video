@@ -218,14 +218,14 @@ def available() -> bool:
     return True
 
 
-def load_model(name: str, models_dir: str, *, cpu_threads: int = 0) -> ModelLike:
-    """The faster-whisper model `name` (CPU, int8) from `models_dir`, downloading it on first use. A model that is
-    already there is opened with no network access; only a missing one is fetched."""
+def load_model(name: str, models_dir: str, *, cpu_threads: int = 0, device: str = "cpu") -> ModelLike:
+    """The faster-whisper model `name` (CPU int8, or `device="cuda"` float16) from `models_dir`, downloading it on first
+    use. A model that is already there is opened with no network access; only a missing one is fetched."""
     module = _import_faster_whisper(models_dir)
     redact_logged_urls()
     kwargs: dict[str, Any] = {
-        "device": "cpu",
-        "compute_type": "int8",
+        "device": device,
+        "compute_type": "int8" if device == "cpu" else "float16",
         "cpu_threads": cpu_threads,
     }
     seed = os.environ.get(SEED_ENV)
@@ -636,9 +636,10 @@ def transcribe(
     on_progress: ProgressFn | None = None,
     cancel: CancelToken | None = None,
     model_factory: ModelFactory | None = None,
+    default_model: str | None = None,
 ) -> dict[str, Any]:
     """Transcribe the asset's audio and store the transcript, unless a current one made with the same `model` (and
-    `language` and `vocabulary`, if given) exists (`force` redoes it). `model` defaults to `DEFAULT_MODEL` for a new
+    `language` and `vocabulary`, if given) exists (`force` redoes it). `model` defaults to `default_model` (a hosted worker's own, `transcription_worker`), else `DEFAULT_MODEL`, for a new
     transcript but accepts any stored one. `vocabulary` is names and terms the speech contains, given to the model as a
     hint and stored in the transcript. Returns the transcript's info (see `info`) plus `made`,
     whether this call did the work.
@@ -658,7 +659,7 @@ def transcribe(
             return {**current, "made": False}
         if model_factory is None:
             require_available()
-        model = model or DEFAULT_MODEL
+        model = model or default_model or DEFAULT_MODEL
         with media.models_dir() as models:
             factory = model_factory or load_model
             loaded = _interruptibly(lambda: factory(model, str(models)), cancel)

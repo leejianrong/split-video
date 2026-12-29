@@ -21,7 +21,7 @@ The smallest slice that is useful to an invited user: **sign in, upload, edit, r
 
 | Out | Card | Comes back when |
 | --- | --- | --- |
-| Transcription and analysis workers | SPL-218 | first fast follow: agents need transcripts, so it is milestone M6, after the capacity benchmark |
+| Transcription and analysis workers | SPL-218 | built and tested ([workers](workers.md)); running them needs the deployment cards (SPL-231) and a model on the worker, so it is not live |
 | Remote CLI | SPL-225 | after MCP; same API |
 | Sharing by link | SPL-223 | after isolation tests have run for a while |
 | Conflict UI in the browser | SPL-230 | the server already returns 409; the browser shows a plain "reload" error until then |

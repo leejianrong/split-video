@@ -131,6 +131,8 @@ class PostgresJobQueue:
     caller only the jobs whose `owner` they are, `identity.can_see_job`), and a job it submits is filed under its
     `owner` as the tenant, so the worker builds that owner's stores. A job with no owner is refused in that mode."""
 
+    durable = True  # the work runs in worker processes (`jobs.jobs_are_durable`)
+
     def __init__(
         self,
         pool: Any,

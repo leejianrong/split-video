@@ -26,7 +26,8 @@ from dataclasses import dataclass, fields
 from typing import Any, Protocol, runtime_checkable
 
 from split_video.identity import Principal, acting_principal
-from split_video.jobs import RENDER, JobInfo, JobQueue
+from split_video.jobs import RENDER, TRANSCRIPTION, JobInfo, JobQueue
+from split_video.queue_depth import WORKER_POOLS
 from split_video.quota import StorageQuota
 from split_video.usage import UsageMeter
 
@@ -50,6 +51,21 @@ class Limits:
     renders_running_per_user: int = 1  # enforced by the workers (`tenant_kind_limits`)
     renders_queued_per_user: int = 5
     queued_overall: int = 20
+    queued_transcription: int = 5  # queued transcriptions overall: one runs at a time and each takes minutes (SPL-218)
+    queued_analysis: int = 10  # queued analysis jobs (audio, scenes, on-screen text, silence splits, waveforms)
+
+    def queue_limits(self) -> tuple[dict[str, int], int]:
+        """`({kind: depth limit}, overall limit)`, for `queue_depth.report`."""
+        kinds = [k for ks in WORKER_POOLS.values() for k in ks]
+        return {k: self.queue_limit(k) for k in kinds if self.queue_limit(k)}, self.queued_overall
+
+    def queue_limit(self, kind: str) -> int:
+        """The most jobs of `kind` that may wait at once, all users together (0: no limit of its own)."""
+        if kind == TRANSCRIPTION:
+            return self.queued_transcription
+        if kind in WORKER_POOLS["analysis"]:
+            return self.queued_analysis
+        return 0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Limits:
@@ -246,11 +262,29 @@ class LimitedJobs:
     def subscribe(self, listener: Callable[..., None]) -> Callable[[], None]:
         return self._jobs.subscribe(listener)
 
+    durable = property(lambda self: getattr(self._jobs, "durable", False))
+
+    def queue_limits(self) -> tuple[dict[str, int], int]:
+        """`({kind: depth limit}, overall limit)`, for `queue_depth.report`."""
+        return self._limits.queue_limits()
+
     def _refusal(self, kind: str, owner: str | None) -> LimitError | None:
         lim = self._limits
         queued: list[JobInfo] | None = None
-        if lim.queued_overall or (kind == RENDER and lim.renders_queued_per_user and owner):
+        kind_limit = lim.queue_limit(kind)
+        if lim.queued_overall or kind_limit or (kind == RENDER and lim.renders_queued_per_user and owner):
             queued = self._jobs.list(state="queued")
+        if kind_limit and queued is not None:
+            waiting = sum(1 for i in queued if i.kind == kind)
+            if waiting >= kind_limit:
+                return LimitError(
+                    f"{waiting} {kind} jobs are queued and the service takes no more until some start",
+                    "queue.full",
+                    60.0,
+                    queued=waiting,
+                    limit=kind_limit,
+                    kind=kind,
+                )
         if lim.queued_overall and queued is not None and len(queued) >= lim.queued_overall:
             return LimitError(
                 f"the service has {len(queued)} jobs queued and takes no more until some start",

@@ -74,6 +74,7 @@ from split_video.editor.preview import make_router as make_preview_router
 from split_video.editor.preview_range import make_router as make_preview_range_router
 from split_video.editor.proxies import make_router as make_proxies_router
 from split_video.editor.publish_metadata import make_router as make_publish_metadata_router
+from split_video.editor.queue_depth import make_router as make_queue_depth_router
 from split_video.editor.reframe import make_router as make_reframe_router
 from split_video.editor.report_routes import make_router as make_report_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
@@ -584,6 +585,7 @@ def create_app(
         prefix=API_PREFIX,
         **guard,
     )
+    app.include_router(make_queue_depth_router(jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_splits_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_video_timeline_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_proxies_router(provider, jobs), prefix=API_PREFIX, **guard)

@@ -23,11 +23,11 @@ A closure cannot leave the process, so durable jobs carry a **handler name and a
 | Lease and heartbeat | A running job has a 30 s lease its worker renews every second. A worker that dies stops renewing; the job goes back to `queued`. |
 | Retries | A lost worker, or work that raises `RetryableJobError`, requeues the job with backoff 5, 10, 20 ... up to 300 s, at most 3 attempts (`attempts`, `max_attempts`), then it fails (`WorkerLostError`). Any other exception fails the job at once: repeating a deterministic ffmpeg failure helps nobody. |
 | Cancel | A queued job becomes `cancelled` in the same statement and never runs. For a running job the flag `cancel_requested` is set; its worker sees it at the next heartbeat (within about a second) and runs the callbacks the work registered with `on_cancel`, which terminates ffmpeg. A cancel that arrives while the worker is lost wins over the retry. |
-| Time limit | Per kind, per attempt: render 2 h, proxy 1 h, anything else 1 h (`--kind-timeout KIND=SECONDS`). The worker stops the work like a cancel and the job fails with `JobTimeoutError`. |
+| Time limit | Per kind, per attempt: render 2 h, proxy 1 h, transcription 3 h, on-screen text 2 h, anything else 1 h (`--kind-timeout KIND=SECONDS`). The worker stops the work like a cancel and the job fails with `JobTimeoutError`. |
 | Shutdown | On SIGTERM a worker stops claiming and gives its running jobs back to the queue without using up an attempt. |
 | Progress | `ctx.progress` and `ctx.set_result` are kept in memory and written by the heartbeat, so ffmpeg never waits on the database. |
 
-Rows stay after a job finishes (the in-process queue forgets the oldest after 1000); pruning old rows is not built yet. Queue depth is capped (5 queued renders per user, 20 queued jobs overall) and a user's second render is not claimed while the first runs; see [limits](limits.md).
+Rows stay after a job finishes (the in-process queue forgets the oldest after 1000); pruning old rows is not built yet. Queue depth is capped (5 queued renders per user, 5 queued transcriptions and 10 queued jobs per analysis kind, 20 queued jobs overall) and a user's second render is not claimed while the first runs; see [limits](limits.md).
 
 ## Progress over SSE across processes
 
@@ -58,7 +58,65 @@ split-video worker --kind render --kind-limit render=2 --concurrency 1
 | `render` | `{timeline, out_id, filename, width, height, preset, fit, name, captions}`: a JSON snapshot of the timeline (`timeline.to_dict`) and the options | `timeline_service.run_render` with the tenant's `MediaStore`; the output is written to `out_id` in the object store |
 | `proxy` | `{asset_id, force}` | `proxy.prepare`: the 640 px proxy and the thumbnail strip, stored beside the original |
 
-The worker fetches nothing itself: `S3MediaStore.local_path` and `write_local` stage files in `$TMPDIR` for ffmpeg, which every command already runs with `-nostdin`. A cancelled, failed or timed-out render deletes its partial output. Handlers for transcription and analysis come with SPL-218; a job whose handler this worker does not know fails with `UnknownHandlerError`, so deploy workers before the API that submits a new handler.
+The worker fetches nothing itself: `S3MediaStore.local_path` and `write_local` stage files in `$TMPDIR` for ffmpeg, which every command already runs with `-nostdin`. A cancelled, failed or timed-out render deletes its partial output. Transcription and analysis are the next section; a job whose handler this worker does not know fails with `UnknownHandlerError`, so deploy workers before the API that submits a new handler.
+
+## Transcription and analysis workers (SPL-218)
+
+In hosted mode the API process never transcribes, analyses or reads on-screen text: the HTTP route (or MCP tool) validates the request, queues a job and answers at once, and a worker runs it. Local mode is unchanged (the same functions run in the in-process queue). Every one of these is a `SpecWork` whose payload is plain JSON (asset ids and options, never bytes or paths) and whose result is written back through the tenant's own `MediaStore` or `ProjectStore`:
+
+| Kind | Handler | Payload | Writes |
+| --- | --- | --- | --- |
+| `transcription` | `transcription` | `{asset_id, model, language, vocabulary, force}` | the transcript and its info, next to the asset |
+| `analysis` | `analysis`, `report_prepare` | `{source, thresholds}` (YAMNet audio classes); `{asset_id}` (loudness, silence scan, classification) | the classification cache, report signals |
+| `scene_analysis` | `scene_analysis` | `{asset_id, threshold, min_gap, screen_threshold, force}` | scene changes and the activity curve |
+| `ocr` | `ocr` | `{asset_id, interval, max_frames, force}` | on-screen text |
+| `split` | `split` | `{source, silence_threshold, ..., base_revision}` | the segments (a revision conflict fails the job) |
+| `waveform` | `waveform` | `{asset_id}` | peaks and loudness |
+
+Highlights (`suggest_highlights`, `highlights_video`'s planning) only read what these jobs stored and are not heavy, so they stay in the API process; `highlights_video` queues its renders like any export. The two library jobs that need the queue itself (`library_scan`, `preview_range`) are not workers' yet.
+
+The doors: `POST /assets/{id}/transcribe`, `/scenes`, `/ocr`, `/waveform`, `/report/prepare`, `/assets/{id}/split` and `/analyze` return `{job_id}` as before. The MCP tools `transcribe_asset`, `analyze_audio`, `analyze_scenes`, `ocr_asset` and `prepare_asset` do the same on a hosted server (they return `{job_id, kind, queued}`, or the stored result straight away when it is current: a reusable transcript, a cached analysis), so follow them with `get_job` (`wait_seconds`) and stop them with `cancel_job`. Progress, `events` and cancel are the cross-process paths above; a cancelled transcription stops within about a second (the model runs on a helper thread that is abandoned after its current chunk) and stores nothing.
+
+### Worker pools
+
+```bash
+split-video worker --pool transcription --concurrency 1 --cpus 4          # base.en, one at a time
+split-video worker --pool analysis --concurrency 2 --cpus 4               # analysis, scenes, ocr, split, waveform
+split-video worker --pool render --kind-limit render=2 --concurrency 1 --cpus 8   # render, proxy, preview_range
+```
+
+`--pool` adds its kinds to `--kind` (`transcription`, `analysis`, `render`; see `queue_depth.WORKER_POOLS`). `--kind-limit transcription=1` is the default and counts running transcriptions across **all** workers (the capacity model's "1 overall"); raise it with a second CPU node. `--concurrency 1` keeps one process to one model in memory (about 0.8 GB for `base.en`).
+
+| Setting | Meaning |
+| --- | --- |
+| `SPLIT_VIDEO_TRANSCRIPTION_MODEL` | the model used when the request names none; default `base.en` (the capacity model: about 3 min per hour of audio). A transcript that already exists is reused whatever model made it unless the request asks for a model by name. |
+| `SPLIT_VIDEO_WORKER_MODEL_DIR` | where the worker finds models (`SPLIT_VIDEO_MODEL_SEED` is the fallback): a mounted volume or the image. Models are not in git or in the bucket. |
+| `SPLIT_VIDEO_TRANSCRIPTION_ALLOW_DOWNLOAD=1` | let a job download a model it does not have (needs egress to the model host). Off by default: without it a missing model fails the job with `transcription.model_missing` (the message names the model and the folder; the fix is for the operator). A worker that lacks the optional package fails it with `extra.transcription_missing`. |
+| `--device cpu\|cuda` (`SPLIT_VIDEO_TRANSCRIPTION_DEVICE`) | passed to faster-whisper (`cuda` uses float16). CPU is the supported path; `cuda` has not been run: there is no GPU on the development machine. |
+
+The YAMNet model for `analysis` and the Tesseract program for `ocr` must be on the worker image; without them the job fails with `model.missing` or `extra.ocr_missing`, as locally. The API process needs none of these (its routes skip the "is it installed" check when the queue is durable).
+
+### Queue depth for an autoscaler
+
+`GET /api/v1/queue`, the MCP tool `get_queue_depth` and `split-video queue-depth` (an operator command that reads `SPLIT_VIDEO_DATABASE_URL`) return one JSON a scaler can poll. Any key with the `read` scope may ask: it holds counts, no job ids, labels or owners.
+
+```json
+{"queued": 3, "running": 1, "oldest_queued_age_seconds": 42.1, "queue_limit": 20,
+ "kinds": [{"kind": "transcription", "pool": "transcription", "queued": 2, "running": 1,
+            "oldest_queued_age_seconds": 42.1, "queue_limit": 5}, {"kind": "scene_analysis", "pool": "analysis", ...}]}
+```
+
+Every kind is listed, with zeros when idle. Scale a pool on `queued` per pool (sum its kinds) or on `oldest_queued_age_seconds`; the capacity model's trigger is "above 1 h of audio queued". No autoscaler manifest is written (SPL-231).
+
+### Queue depth limits
+
+| Limit | Default | Refusal |
+| --- | --- | --- |
+| queued transcriptions, all users | 5 (`SPLIT_VIDEO_LIMIT_QUEUED_TRANSCRIPTION`) | 503 `queue.full`, `details.kind`, `Retry-After: 60` |
+| queued jobs of one analysis kind (`analysis`, `scene_analysis`, `ocr`, `split`, `waveform`) | 10 (`SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS`) | the same |
+| queued jobs overall | 20 | 503 `queue.full` (existing) |
+
+These are the same refusal as SPL-227's global cap ([limits](limits.md)): the whole service is full, the caller did nothing wrong, so 503, not 429. 0 turns a limit off.
 
 ### Limits
 
@@ -77,4 +135,4 @@ These numbers are proposals for Jian to approve (MVP milestone M2), not measured
 
 ## Tests
 
-`tests/unit/test_postgres_jobs.py` (queue, claim races, retries, leases, cancel, timeouts, tenants, events), `tests/unit/test_worker_handlers.py` (a real render and proxy through the queue, the time limit and a cancel killing real ffmpeg) and `tests/integration/test_hosted_job_events.py` (a real worker process and the SSE stream) need a Postgres named by `SPLIT_VIDEO_TEST_DATABASE_URL` and skip without it; the CI `hosted-contract` job runs them. Each test uses its own tenant and job kind, so tests share a database without claiming each other's jobs.
+`tests/unit/test_postgres_jobs.py` (queue, claim races, retries, leases, cancel, timeouts, tenants, events), `tests/unit/test_worker_handlers.py` (a real render and proxy through the queue, the time limit and a cancel killing real ffmpeg) and `tests/integration/test_hosted_job_events.py` (a real worker process and the SSE stream), `tests/unit/test_heavy_workers.py` (transcription and the other heavy handlers through a real worker thread with a fake model, the missing-model rules, queue depth and its limits) and `tests/integration/test_hosted_heavy_jobs.py` (the HTTP routes and MCP tools queue, a worker runs them, cancel, scopes, a second user sees nothing, 503 when full) need a Postgres named by `SPLIT_VIDEO_TEST_DATABASE_URL` and skip without it; the CI `hosted-contract` job runs them. Each test uses its own tenant and job kind, so tests share a database without claiming each other's jobs.

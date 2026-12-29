@@ -60,6 +60,12 @@ RENDER_CONCURRENCY_ENV = "SPLIT_VIDEO_RENDER_CONCURRENCY"
 DEFAULT_MAX_RETAINED = 1000
 
 
+def jobs_are_durable(jobs: object) -> bool:
+    """True when `jobs` hands work to other processes (the Postgres queue): the process that submits must then not
+    need what the work needs (a model, tesseract), and must not run it inline."""
+    return bool(getattr(jobs, "durable", False))
+
+
 def check_render_concurrency(value: int) -> int:
     """`value` if it is a usable number of simultaneous renders (1..MAX_RENDER_CONCURRENCY), else ValueError."""
     if not 1 <= value <= MAX_RENDER_CONCURRENCY:

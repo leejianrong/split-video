@@ -2654,6 +2654,42 @@ export type KeyframeOut = {
 };
 
 /**
+ * KindDepthOut
+ */
+export type KindDepthOut = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Oldest Queued Age Seconds
+     *
+     * Age of the longest-waiting queued job; null if none.
+     */
+    oldest_queued_age_seconds: number | null;
+    /**
+     * Pool
+     *
+     * The worker pool that serves this kind (`split-video worker --pool`).
+     */
+    pool: string | null;
+    /**
+     * Queue Limit
+     *
+     * Queued jobs of this kind above which new ones are refused (503).
+     */
+    queue_limit: number | null;
+    /**
+     * Queued
+     */
+    queued: number;
+    /**
+     * Running
+     */
+    running: number;
+};
+
+/**
  * LibraryScanRequest
  */
 export type LibraryScanRequest = {
@@ -4121,6 +4157,34 @@ export type PurgeOut = {
      * Purged
      */
     purged: boolean;
+};
+
+/**
+ * QueueDepthOut
+ */
+export type QueueDepthOut = {
+    /**
+     * Kinds
+     */
+    kinds: Array<KindDepthOut>;
+    /**
+     * Oldest Queued Age Seconds
+     */
+    oldest_queued_age_seconds: number | null;
+    /**
+     * Queue Limit
+     *
+     * Queued jobs overall above which new ones are refused (503).
+     */
+    queue_limit: number | null;
+    /**
+     * Queued
+     */
+    queued: number;
+    /**
+     * Running
+     */
+    running: number;
 };
 
 /**
@@ -14004,6 +14068,39 @@ export type UndoVideoApiV1ProjectUndoPostResponses = {
 };
 
 export type UndoVideoApiV1ProjectUndoPostResponse = UndoVideoApiV1ProjectUndoPostResponses[keyof UndoVideoApiV1ProjectUndoPostResponses];
+
+export type GetQueueDepthApiV1QueueGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/queue';
+};
+
+export type GetQueueDepthApiV1QueueGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetQueueDepthApiV1QueueGetError = GetQueueDepthApiV1QueueGetErrors[keyof GetQueueDepthApiV1QueueGetErrors];
+
+export type GetQueueDepthApiV1QueueGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueDepthOut;
+};
+
+export type GetQueueDepthApiV1QueueGetResponse = GetQueueDepthApiV1QueueGetResponses[keyof GetQueueDepthApiV1QueueGetResponses];
 
 export type MyReportsApiV1ReportsGetData = {
     body?: never;

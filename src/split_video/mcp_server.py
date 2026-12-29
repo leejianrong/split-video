@@ -62,6 +62,7 @@ from split_video import (
     project,
     proxy,
     publish_metadata,
+    queue_depth,
     redact_secrets,
     reframe,
     render_queue,
@@ -93,9 +94,14 @@ from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
 from split_video.history import Step
 from split_video.identity import LOCAL_PRINCIPAL, Principal
 from split_video.identity_service import IdentityError
-from split_video.job_work import submit_split
+from split_video.job_work import analysis_work, ocr_work, proxy_work, scene_work, submit_split, transcribe_work
 from split_video.jobs import (
+    ANALYSIS,
+    OCR,
+    PROXY,
     RENDER,
+    SCENE_ANALYSIS,
+    TRANSCRIPTION,
     InProcessJobQueue,
     JobQueue,
     check_render_concurrency,
@@ -259,6 +265,7 @@ def create_server(
     caller: Callable[[], Principal] | None = None,
     usage: Callable[[int, str | None], dict[str, Any]] | None = None,
     reports: ReportService | None = None,
+    depth: Callable[[], dict[str, Any]] | None = None,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
     files next to the videos); tests pass in-memory ones. Queued renders (`queue_renders`) run on `jobs`, by
@@ -267,7 +274,9 @@ def create_server(
     that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused. `inline_render=False` (hosted: no ffmpeg
     inside the API process) makes `render_timeline` refuse and point at `queue_renders`, which runs on the job queue.
     `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's. `usage`
-    (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files."""
+    (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files. `depth` builds
+    the report `get_queue_depth` returns (default: this server's own `jobs`). With `inline_render=False` the heavy tools
+    (transcribe_asset, analyze_audio, analyze_scenes, ocr_asset, prepare_asset) queue a job for a worker instead."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -285,6 +294,11 @@ def create_server(
 
     def viewer() -> Principal:
         return principal() or LOCAL_PRINCIPAL
+
+    def queued(kind: str, work: Any, label: str) -> dict[str, Any]:
+        """Hosted: the heavy tools hand their work to the job queue (a worker runs it, never this process) and answer
+        `{job_id, kind, queued}` like `split_by_silence`; follow it with get_job, stop it with cancel_job."""
+        return {"job_id": jobs.submit(kind, work, label=label), "kind": kind, "queued": True}
 
     server = _StructuredServer("split-video", instructions=instructions)
     server.policy = policy
@@ -566,6 +580,9 @@ def create_server(
         most 500). While `next_cursor` is not null (`truncated` says so, `notices` explains) call again with
         `cursor` to continue; every region appears exactly once."""
         source = resolve(video)
+        if not inline_render and (force or not ClassificationCache(media, source).is_analyzed):
+            cache = ClassificationCache(media, source)
+            return await run(queued, ANALYSIS, analysis_work(media, source, cache, cache.get_thresholds()), source)
 
         def work() -> dict[str, Any]:
             cache = ClassificationCache(media, source)
@@ -718,7 +735,10 @@ def create_server(
             raise SourceNotFoundError(f"folder not found: {folder}") from None
         if proxies:
             ids = [a["id"] for a in report["added"] if (await run(assets.get_asset, media, a["id"])).has_video]
-            report["proxies"] = [await run(proxy.prepare, media, asset_id) for asset_id in ids]
+            if not inline_render:  # hosted: a worker makes them
+                report["proxy_jobs"] = [await run(queued, PROXY, proxy_work(media, i), i) for i in ids]
+            else:
+                report["proxies"] = [await run(proxy.prepare, media, asset_id) for asset_id in ids]
         return report
 
     @server.tool(annotations=_EDITS_PROJECT)
@@ -730,7 +750,10 @@ def create_server(
         the original is never changed and audio analysis still reads it. Returns `proxy` and `thumbnails`
         metadata (tile size, columns, rows, count and seconds per tile for the strip) and `made`, what this
         call produced (empty when everything was current). An audio-only asset has neither (`skipped`).
-        list_assets shows `proxy` and `thumbnails` per asset."""
+        list_assets shows `proxy` and `thumbnails` per asset. On a hosted server this queues a `proxy` job and returns
+        `{job_id}` (follow it with get_job)."""
+        if not inline_render:
+            return await run(queued, PROXY, proxy_work(media, asset, force=force), asset)
         return await run(proxy.prepare, media, asset, force=force)
 
     @server.tool(annotations=_EDITS_PROJECT)
@@ -751,7 +774,27 @@ def create_server(
         names, e.g. ["Kokoro", "OpenRouter"]): without it such words come out as near-misses. If a current
         transcript exists nothing is redone unless `force`, or a `model` or a different `vocabulary` is given. Returns `model`, `language`,
         `duration`, `segments` and `words` (counts) and `made` (false when the stored one was current). Without the
-        optional faster-whisper package a transcript that needs making is a tool error saying how to install it (a current stored one is returned, `made` false)."""
+        optional faster-whisper package a transcript that needs making is a tool error saying how to install it (a current stored one is returned, `made` false).
+        On a hosted server a transcript that needs making is queued on a transcription worker (`base.en` unless `model` is
+        given) and this returns `{job_id}` at once: follow it with get_job, stop it with cancel_job."""
+        if not inline_render:
+
+            def plan() -> dict[str, Any]:
+                found = assets.get_asset(media, asset)
+                current = transcribe.reusable(
+                    media, found, model=model, language=language, vocabulary=vocabulary, force=force
+                )
+                if current is not None:
+                    return {**current, "made": False}
+                return queued(
+                    TRANSCRIPTION,
+                    transcribe_work(
+                        media, found.id, model=model, language=language, vocabulary=vocabulary, force=force
+                    ),
+                    found.path,
+                )
+
+            return await run(plan)
         return await run(
             transcribe.transcribe, media, asset, model=model, language=language, vocabulary=vocabulary, force=force
         )
@@ -1109,7 +1152,17 @@ def create_server(
         once, not scrolling or typing; each scene has `kind` ("cut" or "screen"), `score` and `changed`. Activity is one 0..1 value per second: how much the picture changed (typing in a
         still editor reads low, a window switch spikes). Returns `source` ("proxy" or "original"), `duration`,
         counts of `scenes` and `activity_buckets`, and `made` (false when current signals existed unless `force`).
-        An audio-only asset returns `skipped`. list_assets shows `scenes` per asset."""
+        An audio-only asset returns `skipped`. list_assets shows `scenes` per asset. On a hosted server this queues a
+        `scene_analysis` job and returns `{job_id}` (follow it with get_job)."""
+        if not inline_render:
+            return await run(
+                queued,
+                SCENE_ANALYSIS,
+                scene_work(
+                    media, asset, threshold=threshold, min_gap=min_gap, screen_threshold=screen_threshold, force=force
+                ),
+                asset,
+            )
         try:
             return await run(
                 scenes.analyze,
@@ -1151,7 +1204,11 @@ def create_server(
         time. If current text made with these settings exists nothing is redone unless `force`. Returns `engine`,
         `duration`, `frames`, `scene_frames`, `ocr_frames`, `skipped_unchanged`, `capped`, `note` (a remark when the
         schedule was capped or there were no scenes) and `made`. An audio-only asset returns `skipped`. Without the
-        tesseract program this is a tool error saying how to install it. list_assets shows `ocr` per asset."""
+        tesseract program this is a tool error saying how to install it. list_assets shows `ocr` per asset. On a hosted
+        server this queues an `ocr` job and returns `{job_id}` (follow it with get_job)."""
+        if not inline_render:
+            work = ocr_work(media, asset, interval=interval, max_frames=max_frames, force=force)
+            return await run(queued, OCR, work, asset)
         try:
             ocr.require_available()  # before any frame is decoded
             return await run(ocr.recognize, media, asset, interval=interval, max_frames=max_frames, force=force)
@@ -2516,6 +2573,14 @@ def create_server(
         renders never start; running ones have ffmpeg terminated and their partial output file deleted. Finished
         renders are left alone, and the others are not affected. Returns the batch's status as render_queue_status."""
         return await run(lambda: render_queue.cancel_renders(jobs, batch_id=batch_id, job_id=job_id, viewer=viewer()))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_queue_depth() -> dict[str, Any]:
+        """How many jobs are queued and running, per job kind (transcription, analysis, scene_analysis, ocr, split,
+        waveform, render, proxy, preview_range) and in all, with `oldest_queued_age_seconds` and the `queue_limit` above
+        which new jobs are refused (503 queue.full). Counts only, for the whole service: use it to see how long a
+        transcription is likely to wait. Same JSON as `GET /api/v1/queue` and `split-video queue-depth`."""
+        return await run(depth or (lambda: queue_depth.report(jobs)))
 
     @server.tool(annotations=_READ_ONLY)
     async def get_usage(days: int = 30, key_id: str | None = None) -> dict[str, Any]:
