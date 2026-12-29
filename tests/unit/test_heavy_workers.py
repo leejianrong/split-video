@@ -65,6 +65,7 @@ def test_every_heavy_job_is_a_spec_work_with_a_json_payload_and_a_handler(talk):
         "transcription": job_work.transcribe_work(media, asset.id, model="base.en", vocabulary=["Kokoro"], force=True),
         "scene_analysis": job_work.scene_work(media, asset.id, threshold=0.2),
         "ocr": job_work.ocr_work(media, asset.id, interval=10.0),
+        "describe": job_work.describe_work(media, asset.id, interval=10.0, model="org/m"),
         "split": job_work.split_work(media, env.store, asset.path, padding=0.3, base_revision=2),
         "waveform": job_work.waveform_work(media, asset.id),
         "report_prepare": job_work.report_prepare_work(media, asset.id),
@@ -217,7 +218,8 @@ def test_queue_depth_counts_per_kind_with_the_oldest_age_and_lists_every_kind():
     assert by_kind[ANALYSIS]["pool"] == "analysis" and by_kind[ANALYSIS]["oldest_queued_age_seconds"] == 10.0
     assert by_kind[RENDER]["queued"] == 0 and by_kind[RENDER]["oldest_queued_age_seconds"] is None
     assert by_kind["custom"]["pool"] is None
-    assert {WAVEFORM, SPLIT, OCR} <= set(by_kind)
+    assert {WAVEFORM, SPLIT, OCR, "describe"} <= set(by_kind)
+    assert by_kind["describe"]["pool"] == "analysis"
     assert got["queued"] == 4 and got["running"] == 1 and got["oldest_queued_age_seconds"] == 100.0
     assert got["queue_limit"] == 20
     json.dumps(got)  # nothing but numbers and names: no ids, labels or owners

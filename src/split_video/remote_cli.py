@@ -400,6 +400,24 @@ def transcribe_cmd(
     wait_and_finish(c, started["job_id"], timeout) if wait else show(started)
 
 
+@remote_app.command("describe")
+@remote
+def describe_cmd(
+    target: str = typer.Argument(..., help="An asset id or a path in the server's workspace."),
+    interval: float = typer.Option(30.0, "--interval", min=1.0, help="Describe a frame every this many seconds."),
+    max_frames: int = typer.Option(300, "--max-frames", min=1, max=2000, help="Describe at most this many frames."),
+    model: str | None = typer.Option(None, "--model", help="A Hugging Face model id (default: the worker's)."),
+    force: bool = typer.Option(False, "--force", help="Redo even if current descriptions exist."),
+    wait: bool = WAIT,
+    timeout: float | None = TIMEOUT,
+) -> None:
+    """Queue describing sampled frames on a worker (`POST /api/v1/assets/ID/describe`)."""
+    c = client()
+    body = {"interval": interval, "max_frames": max_frames, "model": model, "force": force}
+    started = c.post(f"assets/{asset_id(c, target)}/describe", body)
+    wait_and_finish(c, started["job_id"], timeout) if wait else show(started)
+
+
 @remote_app.command("highlights")
 @remote
 def highlights_cmd(

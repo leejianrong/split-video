@@ -72,6 +72,7 @@ TENANT = {
     "/assets/{asset_id}/contact-sheet/info",
     "/assets/{asset_id}/dead-stretches",
     "/assets/{asset_id}/frame",
+    "/assets/{asset_id}/describe",
     "/assets/{asset_id}/highlight-reviews",
     "/assets/{asset_id}/highlight-reviews/{key}",
     "/assets/{asset_id}/highlights",

@@ -752,6 +752,20 @@ _register(
     exit_code=4,
 )
 _register(
+    "extra.describe_missing",
+    "Describing frames needs the optional vision packages (transformers, torch, pillow), which are not installed.",
+    "Install them with `pip install 'split-video[describe]'` (`uv sync --extra describe` in a source checkout).",
+    status=501,
+    exit_code=4,
+)
+_register(
+    "describe.model_missing",
+    "The frame-description model is not on this machine and downloading it is not allowed.",
+    "Put the model `details.model` into the Hugging Face cache (or `SPLIT_VIDEO_WORKER_MODEL_DIR`), or set "
+    "`SPLIT_VIDEO_DESCRIBE_ALLOW_DOWNLOAD=1` where the job runs; then queue it again.",
+    status=503,
+)
+_register(
     "model.missing",
     "The audio classification model file is not installed.",
     "Run `make fetch-model` (source checkout) or use the Docker image, which fetches the model at build time.",
@@ -771,6 +785,13 @@ _register(
     "ocr.missing",
     "The asset has no on-screen text yet (never made, or the file changed since).",
     "Make it with `ocr_asset` (CLI `split-video ocr TARGET`, HTTP POST /api/v1/assets/{{id}}/ocr), then ask again.",
+    status=404,
+)
+_register(
+    "describe.missing",
+    "The asset has no frame descriptions yet (never made, or the file changed since).",
+    "Make them with `describe_asset` (CLI `split-video describe TARGET`, HTTP POST /api/v1/assets/{{id}}/describe), "
+    "then ask again.",
     status=404,
 )
 _register(
@@ -916,6 +937,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
         chapter_cards,
         clips,
         dead_stretches,
+        describe,
         edit_ops,
         edit_plan,
         highlights,
@@ -943,6 +965,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
             "ops": (edit_ops.OpsInvalidError,),
             "transcription_missing": (transcribe.TranscriptionUnavailableError,),
             "ocr_missing": (ocr.OcrUnavailableError,),
+            "describe_missing": (describe.DescribeUnavailableError,),
             "model_missing": (ModelNotFoundError,),
             "ffmpeg_missing": (FfmpegNotFoundError,),
             "ffmpeg_failed": (ExtractError, transcribe.TranscriptionError, ocr.OcrError),
@@ -955,6 +978,7 @@ def _roles() -> dict[str, tuple[type, ...]]:
             "output_exists": (timeline.OutputExistsError, project_module.ExportConflictError),
             "transcript_missing": (transcript_search.TranscriptNotFoundError,),
             "ocr_data_missing": (ocr.OcrNotFoundError,),
+            "describe_data_missing": (describe.DescribeNotFoundError,),
             "analysis_missing": (
                 search.SearchNotFoundError,
                 highlights.NoSignalsError,
@@ -994,6 +1018,7 @@ _BY_ROLE = (
     ("ops", "ops.invalid"),
     ("transcription_missing", "extra.transcription_missing"),
     ("ocr_missing", "extra.ocr_missing"),
+    ("describe_missing", "extra.describe_missing"),
     ("model_missing", "model.missing"),
     ("ffmpeg_missing", "ffmpeg.missing"),
     ("unreadable", "media.unreadable"),
@@ -1005,6 +1030,7 @@ _BY_ROLE = (
     ("output_exists", "render.output_exists"),
     ("transcript_missing", "transcript.missing"),
     ("ocr_data_missing", "ocr.missing"),
+    ("describe_data_missing", "describe.missing"),
     ("analysis_missing", "analysis.missing"),
     ("unknown_job", "job.unknown"),
     ("job_failed", "job.failed"),

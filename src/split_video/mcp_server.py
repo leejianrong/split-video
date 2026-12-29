@@ -46,6 +46,7 @@ from split_video import (
     chapters,
     contact_sheet,
     dead_stretches,
+    describe,
     downloads,
     edit_ops,
     edit_plan,
@@ -94,9 +95,18 @@ from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
 from split_video.history import Step
 from split_video.identity import LOCAL_PRINCIPAL, Principal
 from split_video.identity_service import IdentityError
-from split_video.job_work import analysis_work, ocr_work, proxy_work, scene_work, submit_split, transcribe_work
+from split_video.job_work import (
+    analysis_work,
+    describe_work,
+    ocr_work,
+    proxy_work,
+    scene_work,
+    submit_split,
+    transcribe_work,
+)
 from split_video.jobs import (
     ANALYSIS,
+    DESCRIBE,
     OCR,
     PROXY,
     RENDER,
@@ -276,7 +286,7 @@ def create_server(
     `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's. `usage`
     (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files. `depth` builds
     the report `get_queue_depth` returns (default: this server's own `jobs`). With `inline_render=False` the heavy tools
-    (transcribe_asset, analyze_audio, analyze_scenes, ocr_asset, prepare_asset) queue a job for a worker instead."""
+    (transcribe_asset, analyze_audio, analyze_scenes, ocr_asset, describe_asset, prepare_asset) queue a job for a worker instead."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -1216,6 +1226,47 @@ def create_server(
             raise ToolError(str(exc)) from None
         except ocr.OcrUnavailableError as exc:
             raise ToolError(str(exc)) from None
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def describe_asset(
+        asset: str,
+        interval: float = describe.DEFAULT_INTERVAL,
+        max_frames: int = describe.DEFAULT_MAX_FRAMES,
+        model: str | None = None,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Describe, in plain language, what is on screen in the library asset `asset` (from list_assets) with a local
+        vision-language model, and store the descriptions with the asset. Read them with get_descriptions. A frame is
+        described at each scene change (run analyze_scenes first for these; without scene data only the regular frames)
+        and every `interval` seconds (default 30, at least 1), from the proxy when there is one, at most `max_frames`
+        (default 300, at most 2000). Slow and before this returns: a few seconds per frame on a CPU. `model` is a
+        Hugging Face model id (default: the built-in proposal or SPLIT_VIDEO_DESCRIBE_MODEL). If current descriptions
+        made with these settings exist nothing is redone unless `force`. Returns `model`, `duration`, `descriptions`
+        (the count), `scene_frames`, `capped` and `made`. An audio-only asset returns `skipped`. Without the optional
+        packages this is a tool error with the install hint (`pip install 'split-video[describe]'`); the model's
+        weights are only downloaded when SPLIT_VIDEO_DESCRIBE_ALLOW_DOWNLOAD=1. On a hosted server this queues a
+        `describe` job and returns `{job_id}` (follow it with get_job)."""
+        if not inline_render:
+            work = describe_work(media, asset, interval=interval, max_frames=max_frames, model=model, force=force)
+            return await run(queued, DESCRIBE, work, asset)
+        try:
+            describe.require_available()  # before any frame is decoded
+            return await run(
+                describe.describe, media, asset, interval=interval, max_frames=max_frames, model=model, force=force
+            )
+        except (ValueError, describe.DescribeUnavailableError) as exc:
+            raise ToolError(str(exc)) from None
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_descriptions(
+        asset: str, start: float | None = None, end: float | None = None, limit: int | None = None
+    ) -> dict[str, Any]:
+        """Read the stored frame descriptions of the library asset `asset` with `start <= time < end` seconds (either
+        may be left out), one page at a time. Returns `items`, each `{time, text, source_scene}`: what the frame at
+        `time` showed. A page holds at most `limit` items (default 50, at most 100). Also `total_in_range` and
+        `next_start`: while it is not null, call again with it as `start` to continue. Without stored descriptions
+        this is a tool error: run describe_asset."""
+        return await run(describe.descriptions, media, asset, start, end, limit=limit)
 
     @server.tool(annotations=_READ_ONLY)
     async def get_ocr(

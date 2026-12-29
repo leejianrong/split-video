@@ -66,6 +66,8 @@ async def test_exposes_the_documented_tools(root):
         "transcript_search",
         "analyze_scenes",
         "get_scenes",
+        "describe_asset",
+        "get_descriptions",
         "ocr_asset",
         "get_ocr",
         "ocr_search",

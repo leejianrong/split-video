@@ -1441,6 +1441,92 @@ export type DeadStretchesOut = {
 };
 
 /**
+ * DescribeRequest
+ */
+export type DescribeRequest = {
+    /**
+     * Force
+     */
+    force?: boolean;
+    /**
+     * Interval
+     */
+    interval?: number;
+    /**
+     * Max Frames
+     */
+    max_frames?: number;
+    /**
+     * Model
+     */
+    model?: string | null;
+};
+
+/**
+ * DescribeStartResponse
+ */
+export type DescribeStartResponse = {
+    /**
+     * Job Id
+     */
+    job_id: string;
+};
+
+/**
+ * DescriptionOut
+ */
+export type DescriptionOut = {
+    /**
+     * Source Scene
+     */
+    source_scene: boolean;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Time
+     */
+    time: number;
+};
+
+/**
+ * DescriptionsPageOut
+ *
+ * One page of the stored descriptions (`describe.descriptions`).
+ */
+export type DescriptionsPageOut = {
+    /**
+     * Asset
+     */
+    asset: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Duration
+     */
+    duration: number;
+    /**
+     * Items
+     */
+    items: Array<DescriptionOut>;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Next Start
+     */
+    next_start: number | null;
+    /**
+     * Total In Range
+     */
+    total_in_range: number;
+};
+
+/**
  * DetectRequest
  */
 export type DetectRequest = {
@@ -8027,6 +8113,106 @@ export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses = {
 };
 
 export type GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponse = GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses[keyof GetDeadStretchesApiV1AssetsAssetIdDeadStretchesGetResponses];
+
+export type GetDescriptionsApiV1AssetsAssetIdDescribeGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Start
+         */
+        start?: number | null;
+        /**
+         * End
+         */
+        end?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number | null;
+    };
+    url: '/api/v1/assets/{asset_id}/describe';
+};
+
+export type GetDescriptionsApiV1AssetsAssetIdDescribeGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetDescriptionsApiV1AssetsAssetIdDescribeGetError = GetDescriptionsApiV1AssetsAssetIdDescribeGetErrors[keyof GetDescriptionsApiV1AssetsAssetIdDescribeGetErrors];
+
+export type GetDescriptionsApiV1AssetsAssetIdDescribeGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DescriptionsPageOut;
+};
+
+export type GetDescriptionsApiV1AssetsAssetIdDescribeGetResponse = GetDescriptionsApiV1AssetsAssetIdDescribeGetResponses[keyof GetDescriptionsApiV1AssetsAssetIdDescribeGetResponses];
+
+export type StartDescribeApiV1AssetsAssetIdDescribePostData = {
+    /**
+     * Request
+     */
+    body?: DescribeRequest | null;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/describe';
+};
+
+export type StartDescribeApiV1AssetsAssetIdDescribePostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type StartDescribeApiV1AssetsAssetIdDescribePostError = StartDescribeApiV1AssetsAssetIdDescribePostErrors[keyof StartDescribeApiV1AssetsAssetIdDescribePostErrors];
+
+export type StartDescribeApiV1AssetsAssetIdDescribePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DescribeStartResponse;
+};
+
+export type StartDescribeApiV1AssetsAssetIdDescribePostResponse = StartDescribeApiV1AssetsAssetIdDescribePostResponses[keyof StartDescribeApiV1AssetsAssetIdDescribePostResponses];
 
 export type GetFrameApiV1AssetsAssetIdFrameGetData = {
     body?: never;

@@ -16,6 +16,7 @@ from typing import Any
 from split_video import (
     assets,
     captions,
+    describe,
     library,
     media_report,
     ocr,
@@ -395,6 +396,40 @@ def ocr_work(
 @register_handler("ocr")
 def _ocr_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
     return ocr_work(env.media, **payload)
+
+
+def describe_work(
+    media: MediaStore,
+    asset_id: str,
+    *,
+    interval: float = describe.DEFAULT_INTERVAL,
+    max_frames: int = describe.DEFAULT_MAX_FRAMES,
+    model: str | None = None,
+    force: bool = False,
+) -> SpecWork:
+    """Describe the asset's sampled frames (`describe.describe`). Progress counts frames; the result is the stored
+    document without the descriptions `{asset, model, duration, interval, max_frames, scenes_used, capped,
+    frames_before_cap, descriptions, scene_frames, made}` (the text is `GET /assets/{id}/describe`)."""
+
+    def work(ctx: JobContext) -> dict[str, Any]:
+        return describe.describe(
+            media,
+            asset_id,
+            interval=interval,
+            max_frames=max_frames,
+            model=model,
+            force=force,
+            on_progress=ctx.progress,
+            cancel=ctx,
+        )
+
+    payload = {"asset_id": asset_id, "interval": interval, "max_frames": max_frames, "model": model, "force": force}
+    return SpecWork("describe", payload, work)
+
+
+@register_handler("describe")
+def _describe_handler(env: WorkerEnv, payload: dict[str, Any]) -> Callable[[JobContext], dict[str, Any]]:
+    return describe_work(env.media, **payload)
 
 
 def library_scan_work(
