@@ -119,16 +119,21 @@ def idp():
 def hosted(idp):
     """`HostedAuth` over an in-memory identity store; ann, bob and cat@example.test may sign up, nobody else."""
     from split_video.accounts import EmailAllowList, InMemoryIdentityStore
+    from split_video.audit import InMemoryAuditLog
     from split_video.editor.identity_auth import HostedAuth
     from split_video.identity_service import IdentityService
+    from split_video.invites import InMemoryInviteStore, InviteGate
 
+    invites = InMemoryInviteStore()
     gate = EmailAllowList(["ann@example.test", "bob@example.test", "cat@example.test"])
     return HostedAuth(
-        IdentityService(InMemoryIdentityStore(), gate),
+        IdentityService(InMemoryIdentityStore(), InviteGate(gate, invites)),
         idp.client(),
         b"x" * 32,
         origin=HOSTED_ORIGIN,
         default_return="/app/",
+        invites=invites,
+        audit=InMemoryAuditLog(),
     )
 
 

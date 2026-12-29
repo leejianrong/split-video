@@ -207,3 +207,25 @@ def identity_store(request):
     yield PostgresIdentityStore(pool), issuer
     with pool.connection() as conn:
         conn.execute("DELETE FROM sv_accounts WHERE issuer = %s", (issuer,))
+
+
+@pytest.fixture(params=["memory", "postgres"])
+def gate_stores(request):
+    """`(InviteStore, AuditLog, marker)` in memory and, when SPLIT_VIDEO_TEST_DATABASE_URL is set, on Postgres. Use
+    `marker` as the creator/actor of everything a test makes: that test's invites are deleted afterwards (the audit log
+    is append-only, so its rows stay; they carry the unique marker)."""
+    import uuid
+
+    marker = f"test-{uuid.uuid4().hex}"
+    if request.param == "memory":
+        from split_video.audit import InMemoryAuditLog
+        from split_video.invites import InMemoryInviteStore
+
+        yield InMemoryInviteStore(), InMemoryAuditLog(), marker
+        return
+    pool = request.getfixturevalue("pg_pool")
+    from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
+
+    yield PostgresInviteStore(pool), PostgresAuditLog(pool), marker
+    with pool.connection() as conn:
+        conn.execute("DELETE FROM sv_invites WHERE created_by = %s", (marker,))

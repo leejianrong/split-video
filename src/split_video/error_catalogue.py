@@ -401,10 +401,34 @@ _register(
     status=403,
 )
 _register(
-    "auth.account_disabled",
-    "The account was disabled by the operator.",
-    "Contact the operator who invited you and ask them to make the account active again.",
+    "account.suspended",
+    "The account was suspended by the operator: every request and every API key of it is refused until it is lifted.",
+    "Ask the operator who invited you to lift it (`split-video admin user unsuspend ACCOUNT_ID`).",
     status=403,
+)
+_register(
+    "invite.invalid",
+    "The invite code is not valid: it is unknown, already used, expired, revoked, or meant for another email address.",
+    "Use a valid code: ask whoever invited you for a new one, then sign in again with it.",
+    status=403,
+)
+_register(
+    "invite.not_found",
+    "No invite has this id.",
+    "List the invites (`split-video admin invite list`) and use an id from that list.",
+    status=404,
+)
+_register(
+    "admin.required",
+    "The request needs an administrator: a signed-in browser session of an account with the admin flag.",
+    "Sign in with an administrator's account (an operator sets the flag with `split-video admin user make-admin`).",
+    status=403,
+)
+_register(
+    "admin.user_not_found",
+    "No account has this id.",
+    "List the accounts (`split-video admin user list`) and use an id from that list.",
+    status=404,
 )
 _register(
     "auth.login_failed",

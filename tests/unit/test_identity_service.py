@@ -3,7 +3,7 @@
 import pytest
 
 from split_video.accounts import ClosedSignup, EmailAllowList, IdentityClaims, OpenSignup, SessionRecord, hash_secret
-from split_video.identity_service import AccountDisabled, IdentityService, SignupClosed
+from split_video.identity_service import AccountSuspended, IdentityService, SignupClosed
 
 
 class Clock:
@@ -86,7 +86,7 @@ def test_a_session_resolves_until_it_expires_and_keeps_only_a_hash(svc, clock):
     assert service.resolve_session("not-a-token") is None
 
 
-def test_ending_a_session_and_disabling_an_account_lock_it_out_at_once(svc):
+def test_ending_a_session_and_suspending_an_account_lock_it_out_at_once(svc):
     service, issuer = svc
     account = service.sign_in(claims(issuer))
     token, _ = service.start_session(account)
@@ -94,9 +94,12 @@ def test_ending_a_session_and_disabling_an_account_lock_it_out_at_once(svc):
     assert service.resolve_session(token) is None
     other, _ = service.start_session(account)
     service.disable(account.id)
-    assert service.resolve_session(other) is None
-    with pytest.raises(AccountDisabled):
+    with pytest.raises(AccountSuspended):  # genuine, but suspended: 403 upstream, not a bare 401
+        service.resolve_session(other)
+    with pytest.raises(AccountSuspended):
         service.sign_in(claims(issuer))
+    service.enable(account.id)
+    assert service.resolve_session(other) is not None
 
 
 def test_sessions_are_unique_and_the_store_deletes_by_account(identity_store):

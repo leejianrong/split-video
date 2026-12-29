@@ -7,7 +7,7 @@ derived from the email.
 
 `SignupGate` is the one place that decides whether a NEW account may be created (an existing one signs in without
 asking). The default admits nobody, so a fresh deployment is closed; `EmailAllowList` admits listed verified emails.
-The invite system (SPL-241) plugs in here by implementing `admits`.
+`InviteGate` (`invites.py`, SPL-241) admits a person who presents a valid single-use invite.
 
 Secrets (session tokens, API keys, device codes) are never stored: the store keeps their SHA-256, which is enough
 because they are random and long. This module imports nothing from the web layer and no database driver.
@@ -34,7 +34,8 @@ class Account:
     email: str | None
     name: str | None
     created_at: float
-    disabled: bool = False
+    disabled: bool = False  # suspended by an operator (`admin user suspend`): every request and key is refused (403)
+    admin: bool = False  # may use the admin routes; set only by `split-video admin user make-admin` on the server
 
 
 @dataclass(frozen=True)
@@ -94,22 +95,23 @@ class DeviceRecord:
 
 @runtime_checkable
 class SignupGate(Protocol):
-    def admits(self, claims: IdentityClaims) -> bool:
-        """Whether a person with no account yet may get one."""
+    def admits(self, claims: IdentityClaims, invite: str | None = None) -> bool:
+        """Whether a person with no account yet may get one. `invite` is the code they presented, if any; a gate that
+        takes invites spends it here, so call this once per sign-up."""
         ...
 
 
 class ClosedSignup:
     """Nobody new gets in: the default."""
 
-    def admits(self, claims: IdentityClaims) -> bool:
+    def admits(self, claims: IdentityClaims, invite: str | None = None) -> bool:
         return False
 
 
 class OpenSignup:
     """Anyone the identity provider vouches for. Only for a provider that does its own gating."""
 
-    def admits(self, claims: IdentityClaims) -> bool:
+    def admits(self, claims: IdentityClaims, invite: str | None = None) -> bool:
         return True
 
 
@@ -119,7 +121,7 @@ class EmailAllowList:
     def __init__(self, emails: list[str] | set[str]) -> None:
         self._emails = {e.strip().lower() for e in emails if e.strip()}
 
-    def admits(self, claims: IdentityClaims) -> bool:
+    def admits(self, claims: IdentityClaims, invite: str | None = None) -> bool:
         return bool(claims.email) and claims.email_verified and claims.email.lower() in self._emails  # type: ignore[union-attr]
 
 
@@ -138,6 +140,12 @@ class IdentityStore(Protocol):
     def update_profile(self, account_id: str, email: str | None, name: str | None) -> None: ...
 
     def set_disabled(self, account_id: str, disabled: bool) -> None: ...
+
+    def set_admin(self, account_id: str, admin: bool) -> None: ...
+
+    def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
+        """Accounts, newest first."""
+        ...
 
     def put_session(self, record: SessionRecord) -> None: ...
 
@@ -166,6 +174,10 @@ class IdentityStore(Protocol):
         ...
 
     def touch_key(self, key_id: str, now: float) -> None: ...
+
+    def revoke_keys_of(self, account_id: str, now: float) -> int:
+        """Revoke every key of the account that is not revoked yet; how many were."""
+        ...
 
     # Device authorizations.
 
@@ -222,6 +234,16 @@ class InMemoryIdentityStore:
             if account_id in self._accounts:
                 self._accounts[account_id] = replace(self._accounts[account_id], disabled=disabled)
 
+    def set_admin(self, account_id: str, admin: bool) -> None:
+        with self._lock:
+            if account_id in self._accounts:
+                self._accounts[account_id] = replace(self._accounts[account_id], admin=admin)
+
+    def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
+        with self._lock:
+            ordered = sorted(self._accounts.values(), key=lambda a: -a.created_at)
+        return ordered[offset : offset + limit]
+
     def put_session(self, record: SessionRecord) -> None:
         with self._lock:
             self._sessions[record.token_hash] = record
@@ -274,6 +296,13 @@ class InMemoryIdentityStore:
         with self._lock:
             if key_id in self._keys:
                 self._keys[key_id] = replace(self._keys[key_id], last_used_at=now)
+
+    def revoke_keys_of(self, account_id: str, now: float) -> int:
+        with self._lock:
+            mine = [k for k in self._keys.values() if k.account_id == account_id and k.revoked_at is None]
+            for k in mine:
+                self._keys[k.id] = replace(k, revoked_at=now)
+            return len(mine)
 
     def put_device(self, record: DeviceRecord) -> None:
         with self._lock:

@@ -385,10 +385,28 @@ export type AudioTrackOut = {
 };
 
 /**
+ * AuthConfigOut
+ */
+export type AuthConfigOut = {
+    /**
+     * Signup
+     *
+     * `invite`: a new person needs an invite code (the sign-in screen asks for it); `open`: the identity provider is the only gate; `closed`: nobody new can sign up (an allow-list may still apply).
+     */
+    signup: string;
+};
+
+/**
  * AuthSessionOut
  */
 export type AuthSessionOut = {
     account: AccountOut;
+    /**
+     * Admin
+     *
+     * True when the account may use the `/admin` routes.
+     */
+    admin?: boolean;
     /**
      * Credential
      */
@@ -2146,6 +2164,158 @@ export type HistoryOut = {
      * Undo Label
      */
     undo_label?: string | null;
+};
+
+/**
+ * InviteCreateIn
+ */
+export type InviteCreateIn = {
+    /**
+     * Email
+     *
+     * Bind the invite to this email address (optional).
+     */
+    email?: string | null;
+    /**
+     * Expires In Days
+     *
+     * 1 to 90 days.
+     */
+    expires_in_days?: number;
+    /**
+     * Note
+     *
+     * A reminder for you, for example who it is for (at most 200 characters).
+     */
+    note?: string;
+};
+
+/**
+ * InviteCreatedOut
+ */
+export type InviteCreatedOut = {
+    /**
+     * Code
+     *
+     * The invite code. Shown once, here; only its hash is stored.
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Email
+     *
+     * When set, only a person with this verified email can use it.
+     */
+    email?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the code, to tell invites apart.
+     */
+    prefix: string;
+    /**
+     * Revoked At
+     */
+    revoked_at?: number | null;
+    /**
+     * Status
+     *
+     * `open`, `used`, `expired` or `revoked`.
+     */
+    status: string;
+    /**
+     * Used At
+     */
+    used_at?: number | null;
+    /**
+     * Used By
+     */
+    used_by?: string | null;
+};
+
+/**
+ * InviteListOut
+ */
+export type InviteListOut = {
+    /**
+     * Invites
+     */
+    invites: Array<InviteOut>;
+};
+
+/**
+ * InviteOut
+ */
+export type InviteOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Email
+     *
+     * When set, only a person with this verified email can use it.
+     */
+    email?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the code, to tell invites apart.
+     */
+    prefix: string;
+    /**
+     * Revoked At
+     */
+    revoked_at?: number | null;
+    /**
+     * Status
+     *
+     * `open`, `used`, `expired` or `revoked`.
+     */
+    status: string;
+    /**
+     * Used At
+     */
+    used_at?: number | null;
+    /**
+     * Used By
+     */
+    used_by?: string | null;
 };
 
 /**
@@ -6553,6 +6723,118 @@ export type SplitVideoEditorSecretsReviewIn = {
     status: string;
 };
 
+export type ListInvitesApiV1AdminInvitesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/invites';
+};
+
+export type ListInvitesApiV1AdminInvitesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ListInvitesApiV1AdminInvitesGetError = ListInvitesApiV1AdminInvitesGetErrors[keyof ListInvitesApiV1AdminInvitesGetErrors];
+
+export type ListInvitesApiV1AdminInvitesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: InviteListOut;
+};
+
+export type ListInvitesApiV1AdminInvitesGetResponse = ListInvitesApiV1AdminInvitesGetResponses[keyof ListInvitesApiV1AdminInvitesGetResponses];
+
+export type CreateInviteApiV1AdminInvitesPostData = {
+    body: InviteCreateIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/invites';
+};
+
+export type CreateInviteApiV1AdminInvitesPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CreateInviteApiV1AdminInvitesPostError = CreateInviteApiV1AdminInvitesPostErrors[keyof CreateInviteApiV1AdminInvitesPostErrors];
+
+export type CreateInviteApiV1AdminInvitesPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: InviteCreatedOut;
+};
+
+export type CreateInviteApiV1AdminInvitesPostResponse = CreateInviteApiV1AdminInvitesPostResponses[keyof CreateInviteApiV1AdminInvitesPostResponses];
+
+export type RevokeInviteApiV1AdminInvitesInviteIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Invite Id
+         */
+        invite_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/invites/{invite_id}';
+};
+
+export type RevokeInviteApiV1AdminInvitesInviteIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type RevokeInviteApiV1AdminInvitesInviteIdDeleteError = RevokeInviteApiV1AdminInvitesInviteIdDeleteErrors[keyof RevokeInviteApiV1AdminInvitesInviteIdDeleteErrors];
+
+export type RevokeInviteApiV1AdminInvitesInviteIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: InviteOut;
+};
+
+export type RevokeInviteApiV1AdminInvitesInviteIdDeleteResponse = RevokeInviteApiV1AdminInvitesInviteIdDeleteResponses[keyof RevokeInviteApiV1AdminInvitesInviteIdDeleteResponses];
+
 export type AnalyzeApiV1AnalyzePostData = {
     body?: never;
     path?: never;
@@ -9427,6 +9709,35 @@ export type CallbackApiV1AuthCallbackGetErrors = {
 
 export type CallbackApiV1AuthCallbackGetError = CallbackApiV1AuthCallbackGetErrors[keyof CallbackApiV1AuthCallbackGetErrors];
 
+export type AuthConfigApiV1AuthConfigGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/config';
+};
+
+export type AuthConfigApiV1AuthConfigGetErrors = {
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type AuthConfigApiV1AuthConfigGetError = AuthConfigApiV1AuthConfigGetErrors[keyof AuthConfigApiV1AuthConfigGetErrors];
+
+export type AuthConfigApiV1AuthConfigGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuthConfigOut;
+};
+
+export type AuthConfigApiV1AuthConfigGetResponse = AuthConfigApiV1AuthConfigGetResponses[keyof AuthConfigApiV1AuthConfigGetResponses];
+
 export type ApproveDeviceApiV1AuthDeviceApprovePostData = {
     body: DeviceApproveIn;
     path?: never;
@@ -9668,6 +9979,35 @@ export type LoginApiV1AuthLoginGetErrors = {
 };
 
 export type LoginApiV1AuthLoginGetError = LoginApiV1AuthLoginGetErrors[keyof LoginApiV1AuthLoginGetErrors];
+
+export type LoginWithInviteApiV1AuthLoginPostData = {
+    body?: {
+        /**
+         * An invite code (new accounts only).
+         */
+        invite?: string;
+        /**
+         * A path on this server.
+         */
+        return_to?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/login';
+};
+
+export type LoginWithInviteApiV1AuthLoginPostErrors = {
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type LoginWithInviteApiV1AuthLoginPostError = LoginWithInviteApiV1AuthLoginPostErrors[keyof LoginWithInviteApiV1AuthLoginPostErrors];
 
 export type LogoutApiV1AuthLogoutPostData = {
     body?: never;

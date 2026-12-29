@@ -7,7 +7,7 @@ builds either (`editor/auth.py` has `LocalAuth`).
 Settings come from the environment (`HostedAuth.from_env`, docs/hosted/identity.md): the `SPLIT_VIDEO_OIDC_*` provider
 settings (`oidc.py`), `SPLIT_VIDEO_SESSION_SECRET` (at least 32 characters, signs the login cookie), and who may sign
 up: `SPLIT_VIDEO_SIGNUP_EMAILS` (comma-separated allow-list) or `SPLIT_VIDEO_SIGNUP=open`; with neither, no new
-account can be created.
+account can be created except with an invite (docs/hosted/invites.md) when the app is given an `InviteStore`.
 """
 
 from __future__ import annotations
@@ -19,9 +19,11 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from split_video.accounts import ClosedSignup, EmailAllowList, IdentityStore, OpenSignup, SignupGate
+from split_video.audit import AuditLog, InMemoryAuditLog
 from split_video.editor.auth import bearer_token
 from split_video.identity import Principal
 from split_video.identity_service import IdentityService, principal_of
+from split_video.invites import InviteGate, InviteStore
 from split_video.oidc import OidcClient, OidcConfig
 
 SESSION_SECRET_ENV = "SPLIT_VIDEO_SESSION_SECRET"
@@ -46,13 +48,23 @@ class HostedAuth:
     secure_cookies: bool = True
     default_return: str = "/app/"
     origin: str | None = None  # the deployment's own origin, from the OIDC redirect URI
+    invites: InviteStore | None = None  # set when sign-up takes invites (the admin routes need it)
+    audit: AuditLog | None = None
 
     @property
     def session_cookie(self) -> str:
         return SECURE_COOKIE if self.secure_cookies else PLAIN_COOKIE
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str], store: IdentityStore, oidc: OidcClient | None = None) -> HostedAuth:
+    def from_env(
+        cls,
+        env: Mapping[str, str],
+        store: IdentityStore,
+        oidc: OidcClient | None = None,
+        *,
+        invites: InviteStore | None = None,
+        audit: AuditLog | None = None,
+    ) -> HostedAuth:
         secret = env.get(SESSION_SECRET_ENV, "").strip()
         if len(secret) < 32:
             raise ValueError(f"{SESSION_SECRET_ENV} must be set to a random value of at least 32 characters")
@@ -63,12 +75,15 @@ class HostedAuth:
         if config is not None:
             parts = urllib.parse.urlsplit(config.redirect_uri)
             origin, secure = f"{parts.scheme}://{parts.netloc}", parts.scheme == "https"
+        gate = signup_gate_from_env(env)
         return cls(
-            IdentityService(store, signup_gate_from_env(env)),
+            IdentityService(store, InviteGate(gate, invites) if invites is not None else gate),
             oidc,
             secret.encode(),
             secure_cookies=True if secure is None else secure,
             origin=origin,
+            invites=invites,
+            audit=audit if audit is not None else InMemoryAuditLog() if invites is not None else None,
         )
 
 

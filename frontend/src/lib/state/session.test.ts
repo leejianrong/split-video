@@ -41,6 +41,25 @@ describe('SessionStore', () => {
     expect(store.hosted).toBe(true);
   });
 
+  it('hosted and suspended: a genuine session that the server refuses with 403 account.suspended says so', async () => {
+    serve((request) =>
+      request.url.endsWith('/whoami')
+        ? json({ id: 'u1', kind: 'user', auth_required: true })
+        : json(
+            {
+              detail: 'x',
+              code: 'account.suspended',
+              message: 'suspended',
+              fix: 'ask the operator',
+            },
+            403,
+          ),
+    );
+    const store = new SessionStore();
+    await store.load();
+    expect(store.state).toEqual({ kind: 'signed-out', suspended: true });
+  });
+
   it('hosted and signed in: keeps the account and sends the CSRF token on changes; sign out clears it', async () => {
     const requests: Request[] = [];
     serve((request) => {

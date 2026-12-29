@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from split_video.editor.auth import bearer_token_of, limit_response
+from split_video.editor.auth import bearer_token_of, identity_refusal, limit_response
 from split_video.identity import Principal, acting_as, acting_principal, can_see_job
 from split_video.identity_service import IdentityError, IdentityService
 from split_video.jobs import JobInfo, JobQueue, UnknownJobError
@@ -233,7 +233,11 @@ class HostedMcp:
         if scope["type"] != "http":
             return
         secret = bearer_token_of(dict(scope["headers"]).get(b"authorization", b"").decode("latin-1"))
-        principal = None if secret is None else await run_in_threadpool(self.service.principal_for_key, secret)
+        try:
+            principal = None if secret is None else await run_in_threadpool(self.service.principal_for_key, secret)
+        except IdentityError as exc:  # a genuine key of a suspended account
+            await identity_refusal(exc)(scope, receive, send)
+            return
         if principal is None:
             await _unauthorized("Send `Authorization: Bearer <api key>` with a valid, unrevoked API key.")(
                 scope, receive, send

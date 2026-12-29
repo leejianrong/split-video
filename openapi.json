@@ -669,10 +669,30 @@
         "title": "AudioTrackOut",
         "type": "object"
       },
+      "AuthConfigOut": {
+        "properties": {
+          "signup": {
+            "description": "`invite`: a new person needs an invite code (the sign-in screen asks for it); `open`: the identity provider is the only gate; `closed`: nobody new can sign up (an allow-list may still apply).",
+            "title": "Signup",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signup"
+        ],
+        "title": "AuthConfigOut",
+        "type": "object"
+      },
       "AuthSessionOut": {
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountOut"
+          },
+          "admin": {
+            "default": false,
+            "description": "True when the account may use the `/admin` routes.",
+            "title": "Admin",
+            "type": "boolean"
           },
           "credential": {
             "title": "Credential",
@@ -3511,6 +3531,238 @@
           "can_redo"
         ],
         "title": "HistoryOut",
+        "type": "object"
+      },
+      "InviteCreateIn": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bind the invite to this email address (optional).",
+            "title": "Email"
+          },
+          "expires_in_days": {
+            "default": 7,
+            "description": "1 to 90 days.",
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "description": "A reminder for you, for example who it is for (at most 200 characters).",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "InviteCreateIn",
+        "type": "object"
+      },
+      "InviteCreatedOut": {
+        "properties": {
+          "code": {
+            "description": "The invite code. Shown once, here; only its hash is stored.",
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When set, only a person with this verified email can use it.",
+            "title": "Email"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The first characters of the code, to tell invites apart.",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "description": "`open`, `used`, `expired` or `revoked`.",
+            "title": "Status",
+            "type": "string"
+          },
+          "used_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used At"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "note",
+          "status",
+          "created_by",
+          "created_at",
+          "expires_at",
+          "code"
+        ],
+        "title": "InviteCreatedOut",
+        "type": "object"
+      },
+      "InviteListOut": {
+        "properties": {
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/InviteOut"
+            },
+            "title": "Invites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invites"
+        ],
+        "title": "InviteListOut",
+        "type": "object"
+      },
+      "InviteOut": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When set, only a person with this verified email can use it.",
+            "title": "Email"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The first characters of the code, to tell invites apart.",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "description": "`open`, `used`, `expired` or `revoked`.",
+            "title": "Status",
+            "type": "string"
+          },
+          "used_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used At"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "note",
+          "status",
+          "created_by",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "InviteOut",
         "type": "object"
       },
       "JobListOut": {
@@ -10588,6 +10840,201 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/invites": {
+      "get": {
+        "description": "Every invite, newest first, with its status. Never the codes. Admin only.",
+        "operationId": "list_invites_api_v1_admin_invites_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "List Invites",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Create an invite. The code is in this response only. Admin only (a browser session).",
+        "operationId": "create_invite_api_v1_admin_invites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Create Invite",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/invites/{invite_id}": {
+      "delete": {
+        "description": "Revoke an invite at once (a used invite stays `used`). Admin only.",
+        "operationId": "revoke_invite_api_v1_admin_invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Revoke Invite",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/analyze": {
       "post": {
         "operationId": "analyze_api_v1_analyze_post",
@@ -16470,6 +16917,49 @@
         ]
       }
     },
+    "/api/v1/auth/config": {
+      "get": {
+        "description": "What the sign-in screen needs before anyone is signed in: whether to ask for an invite code.",
+        "operationId": "auth_config_api_v1_auth_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "security": [],
+        "summary": "Auth Config",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/device/approve": {
       "post": {
         "description": "Approve or deny a CLI sign-in (`split-video login`) by its `user_code`. Needs a browser session.",
@@ -16828,7 +17318,7 @@
     },
     "/api/v1/auth/login": {
       "get": {
-        "description": "Start the sign-in: redirect to the identity provider (authorization code with PKCE).",
+        "description": "Start the sign-in: redirect to the identity provider (authorization code with PKCE). A person with an\ninvite code signs in with `POST /auth/login` instead, so the code is never in a URL.",
         "operationId": "login_api_v1_auth_login_get",
         "parameters": [
           {
@@ -16887,6 +17377,60 @@
         },
         "security": [],
         "summary": "Login",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Start the sign-in with an invite code, sent as a form field (`invite`, and `return_to`) so it is not in a\nURL or a log line. The code is sealed into the login cookie and spent only if the person is new and the\nprovider vouches for them; an existing account signs in as always and the code stays unspent.",
+        "operationId": "login_with_invite_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "invite": {
+                    "description": "An invite code (new accounts only).",
+                    "type": "string"
+                  },
+                  "return_to": {
+                    "description": "A path on this server.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "303": {
+            "description": "Redirect to the identity provider."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "security": [],
+        "summary": "Login With Invite",
         "tags": [
           "auth"
         ]
