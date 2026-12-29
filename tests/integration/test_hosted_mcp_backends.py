@@ -50,6 +50,7 @@ def hosted_app(pg_pool, s3_area, idp):
     creds = client._request_signer._credentials.get_frozen_credentials()
     env = {
         "SPLIT_VIDEO_DATABASE_URL": os.environ["SPLIT_VIDEO_TEST_DATABASE_URL"],
+        "SPLIT_VIDEO_LIMIT_PUBLIC_RPM": "0",  # every test client shares one address; the limit has its own tests
         "SPLIT_VIDEO_S3_BUCKET": bucket,
         "SPLIT_VIDEO_S3_PREFIX": base,
         "SPLIT_VIDEO_S3_ENDPOINT_URL": client.meta.endpoint_url,
@@ -185,7 +186,17 @@ async def test_render_on_a_worker_then_download_by_presigned_url(hosted_app, idp
                 error_of(await call_error(other, "get_download_url", media_id="reel.mp4"))["code"]
                 == "download.not_found"
             )
+            # usage: the upload's bytes and the render's minutes are credited to the key that did them
+            for _ in range(50):  # the render's minutes are settled from the job event, a moment after `done`
+                report = await call(agent, "get_usage", days=1)
+                key = max(report["keys"], key=lambda k: k["requests"])
+                if key["render_seconds"] > 0:
+                    break
+                await anyio.sleep(0.2)
+        assert key["bytes_uploaded"] == len(clip_bytes) and key["render_seconds"] == pytest.approx(2.0, abs=0.1)
+        assert key["requests"] > 10 and report["totals"]["bytes_uploaded"] == len(clip_bytes)
         http = world.browser("ann")
+        assert http.get(f"{API}/usage", params={"days": 1}).json()["keys"][0]["bytes_uploaded"] == len(clip_bytes)
         assert http.get(f"{API}/downloads", params={"job_id": job_id}).json()["filename"] == "reel.mp4"
         assert http.get(f"{API}/jobs/{job_id}", params={"wait": 1}).json()["state"] == "done"
     finally:

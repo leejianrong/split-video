@@ -109,6 +109,8 @@ split-video upload abort UPLOAD_ID
 
 `split-video login --server URL [--scope "read write render"]` signs the command line in to a hosted server with the OAuth device flow and keeps the API key it gets in `~/.config/split-video/credentials.json` (mode 0600; never printed). `split-video logout --server URL` revokes it. Account commands with no MCP twin; the other commands do not use the key yet. See [identity](hosted/identity.md).
 
+`split-video keys usage --account ID [--key KEY_ID] [--days N]` prints an account's usage per API key (requests, bytes uploaded, render minutes) as JSON, the same as `GET /api/v1/usage` and the MCP `get_usage` tool; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`. See [limits](hosted/limits.md).
+
 `split-video download-url MEDIA_ID [--filename NAME] [--expires-in SECONDS]` prints a short-lived presigned download URL for a finished file as JSON, the same as `GET /api/v1/downloads` and the MCP `get_download_url` tool (object store from `SPLIT_VIDEO_S3_*`; `download.unsupported_backend` on local files). See [agent access](hosted/agents.md).
 
 `split-video hosted [--host H] [--port P]` runs the hosted API process (Postgres projects, object-store media, OIDC sign-in, API keys); environment only, an operator command with no API or MCP twin. See [identity](hosted/identity.md).

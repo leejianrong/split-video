@@ -36,7 +36,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from split_video.identity import LOCAL_PRINCIPAL, Principal
+from split_video.identity import LOCAL_PRINCIPAL, Principal, acting_as
+from split_video.limits import Governor, LimitError
 
 TOKEN_ENV = "SPLIT_VIDEO_TOKEN"
 PROTECTED_PREFIXES = ("/api/",)
@@ -82,6 +83,31 @@ def required_scope(method: str, path: str) -> str:
     if method.upper() in SAFE_METHODS or path == "/api/v1/auth/logout":  # a key may always revoke itself
         return "read"
     return "render" if RENDER_PATHS.match(path) else "write"
+
+
+def limit_response(exc: LimitError) -> JSONResponse:
+    """429 (503 for a full queue) with the catalogue's `code`, `message`, `fix` and `details`, and `Retry-After`."""
+    from split_video.editor.errors import body_of
+    from split_video.error_catalogue import describe
+
+    return JSONResponse(
+        status_code=exc.status_for_code(),
+        content=body_of(describe(exc)),
+        headers={"Retry-After": exc.retry_after_header},
+    )
+
+
+def client_address(scope: Scope, governor: Governor) -> str:
+    """Who is asking, for the credential-free routes: the configured proxy header (`SPLIT_VIDEO_CLIENT_IP_HEADER`, for
+    example `CF-Connecting-IP` behind a Cloudflare tunnel; only set it when a proxy you control always sets it), else
+    the socket's peer."""
+    header = governor.client_ip_header
+    if header:
+        for name, value in scope["headers"]:
+            if name.decode("latin-1").lower() == header:
+                return value.decode("latin-1").split(",")[0].strip() or "unknown"
+    client = scope.get("client")
+    return client[0] if client else "unknown"
 
 
 def forbidden_response(detail: str, error: str = FORBIDDEN_ERROR) -> JSONResponse:
@@ -182,11 +208,17 @@ class AuthMiddleware:
 
     On success the principal is on `request.state.principal`."""
 
-    def __init__(self, app: ASGIApp, authenticator: Authenticator) -> None:
+    def __init__(self, app: ASGIApp, authenticator: Authenticator, governor: Governor | None = None) -> None:
         self.app = app
         self.authenticator = authenticator
+        self.governor = governor
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and is_protected(scope["path"]) and is_public(scope["path"]) and self.governor:
+            limited = await run_in_threadpool(self.governor.admit_public, client_address(scope, self.governor))
+            if limited is not None:  # the credential-free routes are limited per address, tighter than the rest
+                await limit_response(limited)(scope, receive, send)
+                return
         if scope["type"] == "http" and is_protected(scope["path"]) and not is_public(scope["path"]):
             request = Request(scope)
             if self.authenticator.required:  # hosted: may query the database, so not on the event loop
@@ -200,7 +232,15 @@ class AuthMiddleware:
             if refusal is not None:
                 await refusal(scope, receive, send)
                 return
+            if self.governor is not None:  # rate limit (and count) the credential's request, after it proved itself
+                limited = await run_in_threadpool(self.governor.admit, principal)
+                if limited is not None:
+                    await limit_response(limited)(scope, receive, send)
+                    return
             scope.setdefault("state", {})["principal"] = principal
+            with acting_as(principal):
+                await self.app(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
     def _refusal(self, request: Request, principal: Principal) -> JSONResponse | None:

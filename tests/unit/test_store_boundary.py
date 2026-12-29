@@ -101,6 +101,11 @@ GUARDED = [
     "worker_cli.py",
     "download_cli.py",
     "editor/downloads.py",
+    "editor/usage.py",
+    "keys_cli.py",
+    "limits.py",
+    "usage.py",
+    "postgres_limits.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
@@ -258,6 +263,8 @@ ADAPTERS = [
     "worker_cli.py",
     "download_cli.py",
     "editor/downloads.py",
+    "editor/usage.py",
+    "keys_cli.py",
     "hosted_app.py",
     "hosted_cli.py",
 ]

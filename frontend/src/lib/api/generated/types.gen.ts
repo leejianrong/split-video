@@ -2381,6 +2381,56 @@ export type KeyOut = {
 };
 
 /**
+ * KeyUsageOut
+ */
+export type KeyUsageOut = {
+    /**
+     * Bytes Uploaded
+     */
+    bytes_uploaded: number;
+    /**
+     * Expired
+     */
+    expired: boolean;
+    /**
+     * Key Id
+     */
+    key_id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Prefix
+     */
+    prefix: string;
+    /**
+     * Render Minutes
+     */
+    render_minutes: number;
+    /**
+     * Render Seconds
+     */
+    render_seconds: number;
+    /**
+     * Requests
+     */
+    requests: number;
+    /**
+     * Revoked
+     */
+    revoked: boolean;
+    /**
+     * Scopes
+     */
+    scopes: Array<string>;
+};
+
+/**
  * KeyframeOut
  */
 export type KeyframeOut = {
@@ -6028,6 +6078,53 @@ export type UploadedPartOut = {
      * Size
      */
     size: number;
+};
+
+/**
+ * UsageOut
+ */
+export type UsageOut = {
+    /**
+     * Account
+     */
+    account: string;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Keys
+     */
+    keys: Array<KeyUsageOut>;
+    /**
+     * Since
+     *
+     * The first UTC day counted (YYYY-MM-DD); today is the last.
+     */
+    since: string;
+    totals: UsageTotalsOut;
+};
+
+/**
+ * UsageTotalsOut
+ */
+export type UsageTotalsOut = {
+    /**
+     * Bytes Uploaded
+     */
+    bytes_uploaded: number;
+    /**
+     * Render Minutes
+     */
+    render_minutes: number;
+    /**
+     * Render Seconds
+     */
+    render_seconds: number;
+    /**
+     * Requests
+     */
+    requests: number;
 };
 
 /**
@@ -13460,6 +13557,56 @@ export type GetUploadPartsApiV1UploadsUploadIdPartsPostResponses = {
 };
 
 export type GetUploadPartsApiV1UploadsUploadIdPartsPostResponse = GetUploadPartsApiV1UploadsUploadIdPartsPostResponses[keyof GetUploadPartsApiV1UploadsUploadIdPartsPostResponses];
+
+export type GetUsageApiV1UsageGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         *
+         * How many UTC days, today included.
+         */
+        days?: number;
+        /**
+         * Key Id
+         *
+         * Only this API key (an id from `GET /auth/keys`).
+         */
+        key_id?: string | null;
+    };
+    url: '/api/v1/usage';
+};
+
+export type GetUsageApiV1UsageGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetUsageApiV1UsageGetError = GetUsageApiV1UsageGetErrors[keyof GetUsageApiV1UsageGetErrors];
+
+export type GetUsageApiV1UsageGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: UsageOut;
+};
+
+export type GetUsageApiV1UsageGetResponse = GetUsageApiV1UsageGetResponses[keyof GetUsageApiV1UsageGetResponses];
 
 export type WaveformApiV1WaveformGetData = {
     body?: never;

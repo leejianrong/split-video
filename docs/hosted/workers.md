@@ -27,7 +27,7 @@ A closure cannot leave the process, so durable jobs carry a **handler name and a
 | Shutdown | On SIGTERM a worker stops claiming and gives its running jobs back to the queue without using up an attempt. |
 | Progress | `ctx.progress` and `ctx.set_result` are kept in memory and written by the heartbeat, so ffmpeg never waits on the database. |
 
-Rows stay after a job finishes (the in-process queue forgets the oldest after 1000); pruning old rows is not built yet. There is no cap on queued jobs per user or in total yet (the capacity model's "refuse above 20 queued" belongs to the quota card SPL-215 and rate limits SPL-227).
+Rows stay after a job finishes (the in-process queue forgets the oldest after 1000); pruning old rows is not built yet. Queue depth is capped (5 queued renders per user, 20 queued jobs overall) and a user's second render is not claimed while the first runs; see [limits](limits.md).
 
 ## Progress over SSE across processes
 

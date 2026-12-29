@@ -3892,6 +3892,79 @@
         "title": "KeyOut",
         "type": "object"
       },
+      "KeyUsageOut": {
+        "properties": {
+          "bytes_uploaded": {
+            "title": "Bytes Uploaded",
+            "type": "integer"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "render_minutes": {
+            "title": "Render Minutes",
+            "type": "number"
+          },
+          "render_seconds": {
+            "title": "Render Seconds",
+            "type": "number"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key_id",
+          "name",
+          "prefix",
+          "scopes",
+          "revoked",
+          "expired",
+          "last_used_at",
+          "requests",
+          "bytes_uploaded",
+          "render_seconds",
+          "render_minutes"
+        ],
+        "title": "KeyUsageOut",
+        "type": "object"
+      },
       "KeyframeOut": {
         "properties": {
           "at": {
@@ -9744,6 +9817,70 @@
           "size"
         ],
         "title": "UploadedPartOut",
+        "type": "object"
+      },
+      "UsageOut": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/KeyUsageOut"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "since": {
+            "description": "The first UTC day counted (YYYY-MM-DD); today is the last.",
+            "title": "Since",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotalsOut"
+          }
+        },
+        "required": [
+          "account",
+          "days",
+          "since",
+          "keys",
+          "totals"
+        ],
+        "title": "UsageOut",
+        "type": "object"
+      },
+      "UsageTotalsOut": {
+        "properties": {
+          "bytes_uploaded": {
+            "title": "Bytes Uploaded",
+            "type": "integer"
+          },
+          "render_minutes": {
+            "title": "Render Minutes",
+            "type": "number"
+          },
+          "render_seconds": {
+            "title": "Render Seconds",
+            "type": "number"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "bytes_uploaded",
+          "render_seconds",
+          "render_minutes"
+        ],
+        "title": "UsageTotalsOut",
         "type": "object"
       },
       "ValidationError": {
@@ -23946,6 +24083,99 @@
           }
         },
         "summary": "Get Upload Parts"
+      }
+    },
+    "/api/v1/usage": {
+      "get": {
+        "description": "The account's usage per API key: requests, bytes uploaded (resumable uploads, counted when completed) and\nrender minutes (output duration of finished renders, credited to the key that queued them). Counters are\nper UTC day and flushed every few seconds. CLI `keys usage`, MCP `get_usage`.",
+        "operationId": "get_usage_api_v1_usage_get",
+        "parameters": [
+          {
+            "description": "How many UTC days, today included.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "How many UTC days, today included.",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this API key (an id from `GET /auth/keys`).",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this API key (an id from `GET /auth/keys`).",
+              "title": "Key Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Usage"
       }
     },
     "/api/v1/waveform": {

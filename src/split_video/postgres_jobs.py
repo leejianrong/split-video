@@ -499,9 +499,16 @@ class JobClaims:
             count += 1
         return count
 
-    def claim(self, kinds: Sequence[str] | None = None, kind_limits: dict[str, int] | None = None) -> ClaimedJob | None:
+    def claim(
+        self,
+        kinds: Sequence[str] | None = None,
+        kind_limits: dict[str, int] | None = None,
+        tenant_kind_limits: dict[str, int] | None = None,
+    ) -> ClaimedJob | None:
         """Take the oldest runnable job of one of `kinds` (any if None) whose kind is under its cap (`kind_limits`,
-        counted across every worker), or None. Also reaps expired leases first."""
+        counted across every worker) and whose tenant is under its own cap for the kind (`tenant_kind_limits`: one
+        user's renders cannot fill every slot), or None. A job skipped for its tenant's cap stays queued and a later
+        job of another tenant is taken instead. Also reaps expired leases first."""
         with self._pool.connection() as conn:
             conn.execute(_CLAIM_LOCK)
             self.reap(conn)
@@ -513,11 +520,18 @@ class JobClaims:
                   AND (%(kinds)s::text[] IS NULL OR j.kind = ANY(%(kinds)s::text[]))
                   AND (SELECT count(*) FROM sv_jobs r WHERE r.state = 'running' AND r.kind = j.kind)
                       < COALESCE((%(limits)s::jsonb ->> j.kind)::int, 1000000)
+                  AND (SELECT count(*) FROM sv_jobs r
+                       WHERE r.state = 'running' AND r.kind = j.kind AND r.tenant = j.tenant)
+                      < COALESCE((%(tenant_limits)s::jsonb ->> j.kind)::int, 1000000)
                 ORDER BY j.created_at
                 FOR UPDATE OF j SKIP LOCKED
                 LIMIT 1
                 """,  # type: ignore[arg-type]
-                {"kinds": list(kinds) if kinds else None, "limits": json.dumps(kind_limits or {})},
+                {
+                    "kinds": list(kinds) if kinds else None,
+                    "limits": json.dumps(kind_limits or {}),
+                    "tenant_limits": json.dumps(tenant_kind_limits or {}),
+                },
             )
             if not rows:
                 return None

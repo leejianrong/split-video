@@ -140,6 +140,37 @@ CREATE TABLE sv_device_grants (
 CREATE INDEX sv_device_grants_code ON sv_device_grants (user_code, expires_at);
 """
 
+# Rate-limit buckets and per-key usage (postgres_limits.py).
+LIMITS_MIGRATION = """
+CREATE TABLE sv_rate_buckets (
+    bucket      text PRIMARY KEY,
+    tokens      double precision NOT NULL,
+    updated_at  double precision NOT NULL
+);
+CREATE INDEX sv_rate_buckets_updated ON sv_rate_buckets (updated_at);
+CREATE TABLE sv_key_usage (
+    key_id          text NOT NULL REFERENCES sv_api_keys (id) ON DELETE CASCADE,
+    day             text NOT NULL,
+    account_id      text NOT NULL REFERENCES sv_accounts (id) ON DELETE CASCADE,
+    requests        bigint NOT NULL DEFAULT 0,
+    bytes_uploaded  bigint NOT NULL DEFAULT 0,
+    render_seconds  double precision NOT NULL DEFAULT 0,
+    PRIMARY KEY (key_id, day)
+);
+CREATE INDEX sv_key_usage_account ON sv_key_usage (account_id, day);
+CREATE TABLE sv_usage_events (
+    event       text PRIMARY KEY,
+    created_at  double precision NOT NULL
+);
+CREATE TABLE sv_job_keys (
+    job_id      text PRIMARY KEY,
+    key_id      text NOT NULL,
+    account_id  text NOT NULL,
+    created_at  double precision NOT NULL
+);
+"""
+
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -157,6 +188,7 @@ MIGRATIONS = [
     JOBS_MIGRATION,
     IDENTITY_MIGRATION,
     KEYS_MIGRATION,
+    LIMITS_MIGRATION,
 ]
 
 

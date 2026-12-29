@@ -361,6 +361,30 @@ _register(
     status=409,
 )
 
+# --- limits (hosted mode) ------------------------------------------------------------------------------------------
+
+_register(
+    "rate.limited",
+    "Too many requests: the API key, the account or (for the sign-in routes) the client address used up its requests per "
+    "minute.",
+    "Wait `details.retry_after` seconds (the `Retry-After` header says the same), then repeat the request; send fewer "
+    "requests, for example `get_job` with `wait_seconds` instead of polling, or batch work into `apply_ops`.",
+    status=429,
+)
+_register(
+    "queue.user_limit",
+    "The account already has the most renders waiting that it may (5 queued).",
+    "Wait for one to finish (`get_job` with `wait_seconds`, or `render_queue_status`) or cancel one (`cancel_renders`), "
+    "then queue again; you have {queued} waiting, the limit is {limit}.",
+    status=429,
+)
+_register(
+    "queue.full",
+    "The service has the most jobs queued that it takes (20), from all users together.",
+    "Try again in `details.retry_after` seconds; the queue drains as renders finish.",
+    status=503,
+)
+
 # --- sign-in (hosted mode) ----------------------------------------------------------------------------------------
 
 _register(

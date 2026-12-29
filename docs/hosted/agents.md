@@ -72,3 +72,7 @@ agent> (HTTP, not a tool)  GET <url>                           -> 200, 42607 byt
 ## Limits
 
 Job closures: tools whose engine code still submits closures instead of `SpecWork` (see [workers](workers.md)) fail in hosted mode with a job error until their handler exists, on MCP as on HTTP. An engine function that fans work out to a thread pool of its own loses the caller context and fails closed (it never reaches another user's data). `display_path` in a few job messages names the bucket and the caller's own prefix.
+
+## Limits and usage
+
+Every key is rate limited, and renders are capped per user; the 429 carries `Retry-After` and a `code` an agent can act on. `get_usage` (also `GET /api/v1/usage`, `split-video keys usage`) reports requests, bytes uploaded and render minutes per key. Defaults, environment variables and the report's shape are in [limits](limits.md).

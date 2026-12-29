@@ -27,7 +27,15 @@ API = "/api/v1"
 # Reachable without credentials: exactly the middleware's PUBLIC_PATHS (plus the HTML page, not in the schema).
 PUBLIC = {"/auth/login", "/auth/callback", "/auth/device", "/auth/device/code", "/auth/device/token"}
 # About the caller's own account or credential (keys, the session, who am I); scoped by the credential itself.
-ACCOUNT = {"/auth/device/approve", "/auth/keys", "/auth/keys/{key_id}", "/auth/logout", "/auth/session", "/whoami"}
+ACCOUNT = {
+    "/auth/device/approve",
+    "/auth/keys",
+    "/auth/keys/{key_id}",
+    "/auth/logout",
+    "/auth/session",
+    "/usage",
+    "/whoami",
+}
 # Static or pure: no user data (schemas, presets, a computation on the request's own body, the server's default file).
 META = {"/caption-styles", "/presets", "/schemas/edit-ops", "/schemas/edit-plan", "/segments", "/session"}
 # Server-sent events: owner-filtered by the bus (`test_sse_job_events_are_filtered_by_owner` in test_auth_api.py).

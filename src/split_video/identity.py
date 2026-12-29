@@ -12,6 +12,9 @@ engine and no web framework.
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
@@ -44,3 +47,22 @@ def can_see_job(owner: str | None, principal: Principal) -> bool:
     if owner is None:
         return principal.kind == "local"
     return owner == principal.id
+
+
+# Who is calling, for code that has no request in hand: the job queue's admission check, usage metering and the MCP
+# tool stores. Set by whatever authenticated the caller (`AuthMiddleware`, `HostedMcp`) around the work it runs.
+_acting: ContextVar[Principal | None] = ContextVar("split_video_acting_principal", default=None)
+
+
+def acting_principal() -> Principal | None:
+    """The principal the current request or tool call runs as, or None outside one."""
+    return _acting.get()
+
+
+@contextlib.contextmanager
+def acting_as(principal: Principal) -> Iterator[None]:
+    token = _acting.set(principal)
+    try:
+        yield
+    finally:
+        _acting.reset(token)
