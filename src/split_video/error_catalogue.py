@@ -562,13 +562,13 @@ _register(
 _register(
     "share.not_found",
     "This project has no share link with that id, or the link does not open that recording.",
-    "List the project's links (`GET /api/v1/compose/projects/{name}/shares`, MCP `list_shares`, CLI `share list`) and use an id from that list.",
+    "List the project's links (MCP `list_shares`, CLI `share list`, or the project's `GET .../shares` route) and use an id from that list.",
     status=404,
 )
 _register(
     "share.op_not_allowed",
     "A share link cannot use this edit op: `add_clip` would reach recordings the project does not already use.",
-    "Rearrange, trim or restyle the clips already in the project; the owner adds recordings.",
+    "Rearrange or trim the clips already in the project (`trim_clip`, `move_clip`); the owner adds recordings.",
     status=403,
 )
 _register(
