@@ -48,6 +48,7 @@ class WorkerConfig:
     kinds: tuple[str, ...] | None = None  # None: every kind
     concurrency: int = 1
     kind_limits: dict[str, int] = field(default_factory=dict)  # global caps per kind, e.g. {"render": 2}
+    tenant_kind_limits: dict[str, int] = field(default_factory=dict)  # per-user caps per kind: {"render": 1}
     timeouts: dict[str, float] = field(default_factory=lambda: dict(DEFAULT_TIMEOUTS))
     poll_interval: float = 1.0  # seconds between looks at the queue while idle
     heartbeat_interval: float = 1.0  # also the longest a cancel takes to reach the work
@@ -152,7 +153,7 @@ class JobWorker:
         while not stop.is_set():
             if self._running() < cfg.concurrency:
                 try:
-                    job = self._claims.claim(cfg.kinds, cfg.kind_limits)
+                    job = self._claims.claim(cfg.kinds, cfg.kind_limits, cfg.tenant_kind_limits)
                 except Exception:
                     log.exception("could not claim a job; will retry")
                     job = None
@@ -170,7 +171,7 @@ class JobWorker:
 
     def run_once(self) -> bool:
         """Claim one job and run it to its outcome on this thread. False if nothing was runnable. For tests."""
-        job = self._claims.claim(self._config.kinds, self._config.kind_limits)
+        job = self._claims.claim(self._config.kinds, self._config.kind_limits, self._config.tenant_kind_limits)
         if job is None:
             return False
         self._execute(job)

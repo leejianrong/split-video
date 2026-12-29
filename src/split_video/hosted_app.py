@@ -11,9 +11,11 @@ Configuration is environment only: `SPLIT_VIDEO_DATABASE_URL`, `SPLIT_VIDEO_S3_*
 
 from __future__ import annotations
 
+import contextlib
 import os
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 
@@ -21,13 +23,18 @@ from split_video import postgres_store
 from split_video.editor.app import create_app
 from split_video.editor.identity_auth import HostedAuth
 from split_video.editor.schemas import StateParams
+from split_video.identity import acting_principal
 from split_video.jobs import PREVIEW_RANGE, RENDER, render_concurrency_from_env
+from split_video.limits import CLIENT_IP_HEADER_ENV, Governor, LimitedJobs, Limits
 from split_video.mcp_hosted import mount_mcp
+from split_video.media_store import UploadedPart
 from split_video.oidc import OidcClient
 from split_video.postgres_identity import PostgresIdentityStore
 from split_video.postgres_jobs import PostgresJobQueue
+from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
 from split_video.store_provider import TenantStoreProvider
+from split_video.usage import UsageMeter, settle_renders
 
 DEFAULTS = StateParams(silence_threshold=-35.0, min_silence_duration=2.0, min_song_length=30.0, padding=0.5)
 
@@ -38,12 +45,49 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     pool = postgres_store.pool_from_env(dict(env))
     config = S3Config.from_env(env)
     client = config.client()
+    limits = Limits.from_env(env)
+    meter = UsageMeter(PostgresUsageStore(pool))
+    governor = Governor(limits, PostgresRateLimiter(pool), meter, env.get(CLIENT_IP_HEADER_ENV))
     provider = TenantStoreProvider(
         lambda tenant: postgres_store.PostgresProjectStore(pool, tenant),
-        lambda tenant: S3MediaStore(client, config.bucket, tenant_prefix(config.prefix, tenant)),
+        lambda tenant: MeteredS3MediaStore(client, config.bucket, tenant_prefix(config.prefix, tenant), meter=meter),
     )
-    jobs = PostgresJobQueue(pool, None, kind_limits={RENDER: render_concurrency_from_env(), PREVIEW_RANGE: 1})
+    queue = PostgresJobQueue(pool, None, kind_limits={RENDER: render_concurrency_from_env(), PREVIEW_RANGE: 1})
+    jobs = LimitedJobs(queue, limits, meter)
     identity = HostedAuth.from_env(env, PostgresIdentityStore(pool), oidc)
-    app = create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity)
-    mount_mcp(app, provider, jobs, identity.service)  # agents: MCP over streamable HTTP at /mcp, bearer API key
+    app = create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor)
+    mount_mcp(app, provider, jobs, identity.service, governor=governor)  # agents: MCP over HTTP at /mcp, bearer key
+    _count_renders_and_flush(app, queue, meter)
     return app
+
+
+class MeteredS3MediaStore(S3MediaStore):
+    """The caller's prefix of the bucket, counting the bytes of each resumable upload against the API key that sent it
+    (once, when the parts are joined; see `usage.py`)."""
+
+    def __init__(self, *args: Any, meter: UsageMeter) -> None:
+        super().__init__(*args)
+        self._meter = meter
+
+    def multipart_complete(self, media_id: str, token: str, parts: list[UploadedPart]) -> None:
+        super().multipart_complete(media_id, token, parts)
+        who = acting_principal()
+        if who is not None and who.key_id:
+            self._meter.upload_completed(token, who.key_id, who.id, sum(p.size for p in parts))
+
+
+def _count_renders_and_flush(app: FastAPI, queue: PostgresJobQueue, meter: UsageMeter) -> None:
+    """Settle finished renders' minutes while the app runs, and write the buffered counts when it stops."""
+    inner = app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[Any]:
+        stop = settle_renders(queue, meter)
+        try:
+            async with inner(application) as state:
+                yield state
+        finally:
+            stop()
+            meter.flush()
+
+    app.router.lifespan_context = lifespan

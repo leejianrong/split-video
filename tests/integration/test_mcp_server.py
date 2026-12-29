@@ -42,6 +42,7 @@ async def test_exposes_the_documented_tools(root):
     assert names == {
         "start_upload",
         "get_download_url",
+        "get_usage",
         "get_upload",
         "get_upload_part_urls",
         "complete_upload",

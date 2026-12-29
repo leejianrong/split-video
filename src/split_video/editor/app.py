@@ -49,6 +49,7 @@ from split_video.editor.errors import (
     ApiErrorOut,
     api_error,
     api_error_handler,
+    limit_error_handler,
     validation_error_handler,
 )
 from split_video.editor.events import EventBus, EventsConfig
@@ -105,6 +106,7 @@ from split_video.editor.thumbnails import make_router as make_thumbnails_router
 from split_video.editor.time_index import make_router as make_time_index_router
 from split_video.editor.transcripts import make_router as make_transcripts_router
 from split_video.editor.uploads import make_router as make_uploads_router
+from split_video.editor.usage import make_router as make_usage_router
 from split_video.editor.video_timeline import make_router as make_video_timeline_router
 from split_video.editor.waveform import make_router as make_waveform_router
 from split_video.errors import RevisionConflictError
@@ -121,6 +123,7 @@ from split_video.jobs import (
     check_render_concurrency,
     render_concurrency_from_env,
 )
+from split_video.limits import Governor, LimitError
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaNotFoundError, MediaOutsideRootError, MediaStore
@@ -193,6 +196,7 @@ def create_app(
     authenticator: Authenticator | None = None,
     render_concurrency: int | None = None,
     identity: HostedAuth | None = None,
+    governor: Governor | None = None,
 ) -> FastAPI:
     """`root` is either a video file to open immediately (the historical
     `split-video edit <file>` behavior, unchanged) or a directory to pick a
@@ -207,7 +211,7 @@ def create_app(
     their stores from `provider` for that principal; `store`/`media` are the shorthand for a provider that
     returns the same two stores to everyone (give one or the other, not both). `render_concurrency` caps the renders
     that run at once on the default queue (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2; ignored with `jobs`).
-    `identity` turns on hosted sign-in (`editor/identity_auth.py`): requests are then made by signed-in users and the
+    `governor` (hosted) rate-limits and counts requests (`limits.py`). `identity` turns on hosted sign-in (`editor/identity_auth.py`): requests are then made by signed-in users and the
     default authenticator is `IdentityAuth`; without it the `/auth/*` routes answer 501."""
     # `version` is the API version, not the package version, so the committed
     # openapi.json only changes when the API does.
@@ -251,15 +255,17 @@ def create_app(
     if authenticator is None:
         authenticator = IdentityAuth(identity) if identity is not None else authenticator_from_env()
     app.state.authenticator = authenticator
+    app.state.governor = governor
 
     @app.exception_handler(Unauthorized)
     async def unauthorized(request: Request, exc: Unauthorized) -> Response:
         return unauthorized_response()
 
     # Under /api/ nothing is routed before the caller is authenticated (a no-op in local mode).
-    app.add_middleware(AuthMiddleware, authenticator=authenticator)
+    app.add_middleware(AuthMiddleware, authenticator=authenticator, governor=governor)
 
     app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(LimitError, limit_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 
     @app.exception_handler(PermissionError)
@@ -557,6 +563,11 @@ def create_app(
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider, hosted=identity is not None), prefix=API_PREFIX, **guard)
     app.include_router(make_downloads_router(provider, jobs), prefix=API_PREFIX, **guard)
+    app.include_router(
+        make_usage_router(identity.service if identity else None, governor.meter if governor else None),
+        prefix=API_PREFIX,
+        **guard,
+    )
     app.include_router(make_splits_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_video_timeline_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_proxies_router(provider, jobs), prefix=API_PREFIX, **guard)

@@ -31,6 +31,7 @@ from split_video.ffmpeg import ExtractError, FfmpegNotFoundError, MediaInfo, Pro
 from split_video.frames import FrameAudioOnlyError, FrameTimeError
 from split_video.history import HistoryEmptyError
 from split_video.jobs import JobFailedError, UnknownJobError
+from split_video.limits import LimitError
 from split_video.media_store import InMemoryMediaStore, MediaNotFoundError, MediaOutsideRootError
 from split_video.ocr import OcrNotFoundError, OcrUnavailableError
 from split_video.render_queue import RenderQueueError, RenderRequestError, UnknownBatchError
@@ -159,6 +160,9 @@ def _samples() -> dict[str, BaseException]:
         "download.not_ready": _download_error("download.not_ready"),
         "download.unsupported_backend": _download_error("download.unsupported_backend"),
         "render.use_queue": _upload_error("render.use_queue"),
+        "rate.limited": LimitError("too many requests", "rate.limited", 2.0, scope="API key", limit=120),
+        "queue.user_limit": LimitError("5 renders waiting", "queue.user_limit", 30.0, queued=5, limit=5),
+        "queue.full": LimitError("the queue is full", "queue.full", 30.0, queued=20, limit=20),
         "auth.not_configured": _auth_error("auth.not_configured"),
         "auth.signup_closed": _auth_error("auth.signup_closed"),
         "auth.account_disabled": _auth_error("auth.account_disabled"),

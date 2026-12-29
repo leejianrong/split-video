@@ -81,7 +81,7 @@ split-video logout --server https://edit.example.com           # revokes the key
 
 `POST /api/v1/auth/device/code` (form fields `scope`, `client_name`) returns `device_code`, `user_code` (`BCDF-GHJK`, no vowels), `verification_uri`, `verification_uri_complete`, `expires_in` (600 s) and `interval` (5 s). The person opens `/api/v1/auth/device` (a small page: it needs a session, so it sends them through sign-in first) and approves or denies the code, with the usual CSRF token. The CLI polls `POST /api/v1/auth/device/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`: 400 `authorization_pending` while waiting, `slow_down` (5 s added) when it polls too fast, `access_denied`, `expired_token`, `invalid_grant`, and on approval 200 with the key as `access_token`, once (the code is spent atomically, so two pollers cannot both get one). The key belongs to whoever approved, has the requested scopes and a 90-day expiry. `login` stores it in `$SPLIT_VIDEO_CONFIG_DIR` (else `~/.config/split-video`) as `credentials.json`, mode 0600, and never prints it. The other CLI commands do not use it yet (the remote CLI is SPL-225).
 
-Device codes are secrets only the CLI holds; the user code is short because a person reads it, so it is only useful to someone who is signed in, and approving the wrong one is the phishing case RFC 8628 describes: the page shows the account and says to approve only a code your own terminal displays. Rate limits on the public device routes are a Cloudflare WAF rule and SPL-227.
+Device codes are secrets only the CLI holds; the user code is short because a person reads it, so it is only useful to someone who is signed in, and approving the wrong one is the phishing case RFC 8628 describes: the page shows the account and says to approve only a code your own terminal displays. The public device routes are rate limited per client address in the app ([limits](limits.md)); a Cloudflare WAF rule in front is still worth adding.
 
 ## Per-user isolation (SPL-221)
 
@@ -107,4 +107,4 @@ Known limits: the app's per-process caches are keyed by principal but are in mem
 
 ## Not built here
 
-`split-video hosted` is the entry point but nothing is deployed from here; the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.
+`split-video hosted` is the entry point but nothing is deployed from here; the remote CLI (SPL-225), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.

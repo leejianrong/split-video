@@ -91,6 +91,7 @@ from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out, wait_for
 from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
 from split_video.history import Step
 from split_video.identity import LOCAL_PRINCIPAL, Principal
+from split_video.identity_service import IdentityError
 from split_video.job_work import submit_split
 from split_video.jobs import (
     RENDER,
@@ -254,6 +255,7 @@ def create_server(
     instructions: str = INSTRUCTIONS,
     inline_render: bool = True,
     caller: Callable[[], Principal] | None = None,
+    usage: Callable[[int, str | None], dict[str, Any]] | None = None,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
     files next to the videos); tests pass in-memory ones. Queued renders (`queue_renders`) run on `jobs`, by
@@ -261,7 +263,8 @@ def create_server(
     (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2). The hosted process passes stores, a job queue and a `policy`
     that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused. `inline_render=False` (hosted: no ffmpeg
     inside the API process) makes `render_timeline` refuse and point at `queue_renders`, which runs on the job queue.
-    `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's."""
+    `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's. `usage`
+    (hosted) builds the report `get_usage` returns."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -2483,6 +2486,16 @@ def create_server(
         renders never start; running ones have ffmpeg terminated and their partial output file deleted. Finished
         renders are left alone, and the others are not affected. Returns the batch's status as render_queue_status."""
         return await run(lambda: render_queue.cancel_renders(jobs, batch_id=batch_id, job_id=job_id, viewer=viewer()))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_usage(days: int = 30, key_id: str | None = None) -> dict[str, Any]:
+        """What your API keys have used over the last `days` (1 to 366, default 30) UTC days, per key and in total:
+        `requests`, `bytes_uploaded` (resumable uploads, counted when completed) and `render_minutes` (the output
+        duration of finished renders, credited to the key that queued them). `key_id` limits it to one key (ids are in
+        the keys list in the browser). Same JSON as `GET /api/v1/usage` and `split-video keys usage`. Hosted only."""
+        if usage is None:
+            raise IdentityError("usage is only counted on a hosted server", "auth.not_configured")
+        return await run(usage, days, key_id)
 
     @server.tool(annotations=_READ_ONLY)
     async def get_download_url(

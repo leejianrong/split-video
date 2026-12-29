@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from split_video.error_catalogue import ErrorInfo, argument_error, describe
+from split_video.limits import LimitError
 
 ERROR_RESPONSE = "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
 
@@ -46,6 +47,16 @@ def body_of(info: ErrorInfo) -> dict[str, Any]:
 
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=body_of(exc.info), headers=exc.headers)
+
+
+async def limit_error_handler(request: Request, exc: LimitError) -> JSONResponse:
+    """A job refused by an admission limit (`limits.LimitedJobs`): 429 with `Retry-After` and the catalogue payload."""
+    info = describe(exc)
+    return JSONResponse(
+        status_code=exc.status_for_code(),
+        content=body_of(info),
+        headers={"Retry-After": exc.retry_after_header},
+    )
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

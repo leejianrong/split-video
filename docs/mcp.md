@@ -48,7 +48,7 @@ claude mcp add --transport http split-video https://edit.example.com/mcp \
   --header "Authorization: Bearer $SPLIT_VIDEO_KEY"
 ```
 
-Each key's tools run on its own account's storage only; a read-only key sees and may call only the read-only tools, and the render tools need the `render` scope. Files are brought in with `start_upload` (presigned part URLs) and finished renders fetched with `get_download_url` (a short-lived presigned URL), so file bytes never pass through a tool call; `get_job` takes `wait_seconds` to wait for a job in one call, and `render_timeline` is replaced by `queue_renders` (renders run on workers). See [hosted/agents](hosted/agents.md).
+Each key's tools run on its own account's storage only; a read-only key sees and may call only the read-only tools, and the render tools need the `render` scope. Files are brought in with `start_upload` (presigned part URLs) and finished renders fetched with `get_download_url` (a short-lived presigned URL), so file bytes never pass through a tool call; `get_job` takes `wait_seconds` to wait for a job in one call, and `render_timeline` is replaced by `queue_renders` (renders run on workers). `get_usage` reports what each of your keys has used. Over the rate limit a request gets HTTP 429 with `Retry-After`. See [hosted/agents](hosted/agents.md) and [hosted/limits](hosted/limits.md).
 
 You can keep the visual editor open while an agent edits the same project:
 see [Revisions](revisions.md).

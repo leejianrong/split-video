@@ -302,6 +302,25 @@ def test_kind_limits_hold_across_workers(world):
     assert two.claim([world.kind], {world.kind: 1}).id == b
 
 
+def test_one_tenant_cannot_fill_every_slot_of_a_kind(world):
+    """`tenant_kind_limits` (SPL-227): a user's second render waits while another user's job is taken instead."""
+    other = f"test-{uuid.uuid4().hex}"
+    mine = [world.submit(lambda ctx, p: 1) for _ in range(2)]
+    theirs = world.submit(lambda ctx, p: 2, queue=PostgresJobQueue(world.pool, other))
+    claims = JobClaims(world.pool, "w")
+    limits = {world.kind: 1}
+    try:
+        assert claims.claim([world.kind], tenant_kind_limits=limits).id == mine[0]
+        assert claims.claim([world.kind], tenant_kind_limits=limits).id == theirs  # not my second one
+        assert claims.claim([world.kind], tenant_kind_limits=limits) is None  # both tenants are at their cap
+        claims.finish(mine[0], "done", completed=0, total=0)
+        assert claims.claim([world.kind], tenant_kind_limits=limits).id == mine[1]
+        assert JobClaims(world.pool, "x").claim([world.kind]) is None  # nothing left, with or without the cap
+    finally:
+        with world.pool.connection() as conn:
+            conn.execute("DELETE FROM sv_jobs WHERE tenant = %s", (other,))
+
+
 def test_concurrent_claimers_never_take_the_same_job(world):
     ids = {world.submit(lambda ctx, p: 1) for _ in range(12)}
     taken, lock = [], threading.Lock()

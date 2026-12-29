@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import AsyncIterator, Callable
-from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -31,14 +30,16 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from split_video.editor.auth import bearer_token_of
-from split_video.identity import Principal, can_see_job
+from split_video.editor.auth import bearer_token_of, limit_response
+from split_video.identity import Principal, acting_as, acting_principal, can_see_job
 from split_video.identity_service import IdentityError, IdentityService
 from split_video.jobs import JobInfo, JobQueue, UnknownJobError
+from split_video.limits import Governor
 from split_video.mcp_server import INSTRUCTIONS, create_server, error_text
 from split_video.media_store import MediaStore, MultipartMediaStore, PresigningMediaStore
 from split_video.store import ProjectStore
 from split_video.store_provider import StoreProvider
+from split_video.usage import usage_report
 
 MCP_PATH = "/mcp"
 # Starting one of these needs the `render` scope, as the HTTP routes in `editor/auth.RENDER_PATHS` do.
@@ -56,23 +57,12 @@ GET it yourself, never through a tool call).
 """
 )
 
-_current: ContextVar[Principal | None] = ContextVar("split_video_mcp_principal", default=None)
-
 
 def current_principal() -> Principal:
-    principal = _current.get()
+    principal = acting_principal()
     if principal is None:  # only reachable by code that runs outside a request or in a thread that lost the context
         raise PermissionError("no authenticated caller")
     return principal
-
-
-@contextlib.contextmanager
-def acting_as(principal: Principal):
-    token = _current.set(principal)
-    try:
-        yield
-    finally:
-        _current.reset(token)
 
 
 def _proxy_class(name: str, *protocols: type) -> type:
@@ -185,7 +175,9 @@ class ScopePolicy:
             )
 
 
-def build_server(provider: StoreProvider, jobs: JobQueue) -> MCPServer:
+def build_server(
+    provider: StoreProvider, jobs: JobQueue, usage: Callable[[int, str | None], dict[str, Any]] | None = None
+) -> MCPServer:
     """The one tool server for every user of a hosted process (see the module docstring)."""
     store, media = tenant_stores(provider)
     policy = ScopePolicy()
@@ -198,6 +190,7 @@ def build_server(provider: StoreProvider, jobs: JobQueue) -> MCPServer:
         instructions=HOSTED_INSTRUCTIONS,
         inline_render=False,
         caller=current_principal,
+        usage=usage,
     )
     policy.read_only = server.read_only  # type: ignore[attr-defined]  # known only once the tools are registered
     return server
@@ -215,7 +208,7 @@ class HostedMcp:
     """ASGI app for `/mcp`: bearer-authenticate, then hand the request to the SDK's stateless streamable-HTTP handler
     with the caller set as the current principal."""
 
-    def __init__(self, server: MCPServer, service: IdentityService, *, admit: Admit | None = None) -> None:
+    def __init__(self, server: MCPServer, service: IdentityService, *, governor: Governor | None = None) -> None:
         self.server = server
         self.service = service
         # The SDK builds its session manager along with its Starlette app, which we do not use; we mount the manager.
@@ -229,7 +222,7 @@ class HostedMcp:
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         )
         self.manager = server.session_manager
-        self.admit = admit
+        self.governor = governor
 
     @contextlib.asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
@@ -246,22 +239,31 @@ class HostedMcp:
                 scope, receive, send
             )
             return
-        if self.admit is not None:
-            refusal = await run_in_threadpool(self.admit, principal, scope)
-            if refusal is not None:
-                await refusal(scope, receive, send)
+        if self.governor is not None:
+            limited = await run_in_threadpool(self.governor.admit, principal)
+            if limited is not None:
+                await limit_response(limited)(scope, receive, send)
                 return
         with acting_as(principal):
             await self.manager.handle_request(scope, receive, send)
 
 
-Admit = Callable[[Principal, Scope], "JSONResponse | None"]
-
-
-def mount_mcp(app: Any, provider: StoreProvider, jobs: JobQueue, service: IdentityService, **kwargs: Any) -> HostedMcp:
+def mount_mcp(
+    app: Any,
+    provider: StoreProvider,
+    jobs: JobQueue,
+    service: IdentityService,
+    *,
+    governor: Governor | None = None,
+) -> HostedMcp:
     """Serve MCP at `/mcp` on `app` (the hosted FastAPI app), running the SDK's session manager with its lifespan.
     Not part of the OpenAPI schema or of `/api/v1`: it is the one documented path outside the versioned API."""
-    mcp = HostedMcp(build_server(provider, jobs), service, **kwargs)
+    usage = None
+    if governor is not None:
+        meter = governor.meter
+        usage = lambda days, key_id: usage_report(service, meter, current_principal().id, days, key_id)
+
+    mcp = HostedMcp(build_server(provider, jobs, usage), service, governor=governor)
     inner = app.router.lifespan_context
 
     @contextlib.asynccontextmanager
