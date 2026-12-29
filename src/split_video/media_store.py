@@ -113,6 +113,27 @@ class UploadedPart:
     etag: str
 
 
+@dataclass(frozen=True)
+class StoredObject:
+    media_id: str
+    size: int
+    modified: float  # epoch seconds
+
+
+@runtime_checkable
+class ListingMediaStore(Protocol):
+    """What an object-store `MediaStore` adds for accounting and clean-up: every object it holds, and wiping them all.
+    Local files do not have it (a user's disk is theirs). Used for storage quotas, retention, export and purge."""
+
+    def iter_objects(self) -> Iterator[StoredObject]:
+        """Every object under this store's root, caches and upload state included, in no particular order."""
+        ...
+
+    def delete_all(self) -> int:
+        """Delete every object, and abort every unfinished multipart upload; returns how many objects were deleted."""
+        ...
+
+
 @runtime_checkable
 class MultipartMediaStore(Protocol):
     """What an object store adds for resumable upload: a file goes up in numbered parts, each straight from the
@@ -315,6 +336,15 @@ class InMemoryMediaStore:
 
     def ids(self) -> list[str]:
         return sorted(self._files)
+
+    def iter_objects(self) -> Iterator[StoredObject]:
+        return iter([StoredObject(i, len(e.data), e.mtime) for i, e in list(self._files.items())])
+
+    def delete_all(self) -> int:
+        count = len(self._files)
+        self._files.clear()
+        self._caches.clear()
+        return count
 
     # --- identity and lookup ----------------------------------------------------
 

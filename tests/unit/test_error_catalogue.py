@@ -34,6 +34,7 @@ from split_video.jobs import JobFailedError, UnknownJobError
 from split_video.limits import LimitError
 from split_video.media_store import InMemoryMediaStore, MediaNotFoundError, MediaOutsideRootError
 from split_video.ocr import OcrNotFoundError, OcrUnavailableError
+from split_video.quota import QuotaExceeded
 from split_video.render_queue import RenderQueueError, RenderRequestError, UnknownBatchError
 from split_video.search import SearchNotFoundError, SearchQueryError
 from split_video.store import InMemoryProjectStore, SavedSegment
@@ -49,6 +50,7 @@ from split_video.timeline import (
 )
 from split_video.transcribe import TranscriptionError, TranscriptionUnavailableError
 from split_video.transcript_search import TranscriptNotFoundError
+from split_video.upload_guard import UploadBlocked
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VIDEO = MediaInfo(duration=30.0, width=320, height=240, has_audio=True)
@@ -166,6 +168,10 @@ def _samples() -> dict[str, BaseException]:
         "auth.not_configured": _auth_error("auth.not_configured"),
         "auth.signup_closed": _auth_error("auth.signup_closed"),
         "account.suspended": _auth_error("account.suspended"),
+        "account.closed": _auth_error("account.closed"),
+        "admin.confirm_mismatch": _auth_error("admin.confirm_mismatch"),
+        "quota.storage_exceeded": QuotaExceeded(10, 10, 5),
+        "upload.blocked": UploadBlocked(),
         "invite.invalid": _auth_error("invite.invalid"),
         "invite.not_found": _auth_error("invite.not_found"),
         "admin.required": _auth_error("admin.required"),

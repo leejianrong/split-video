@@ -280,6 +280,20 @@ _register(
     status=403,
 )
 _register(
+    "quota.storage_exceeded",
+    "The account's storage is full: the upload would take it over its quota (50 GB by default). Unfinished uploads count "
+    "with the size they announced.",
+    "Delete files or renders you no longer need (`details.used` of `details.limit` bytes are in use, this upload needs "
+    "`details.requested`), then start the upload again.",
+    status=413,
+)
+_register(
+    "upload.blocked",
+    "This exact file was taken down by the operator and cannot be uploaded to this service.",
+    "Use a different file; contact the operator if you think this is a mistake.",
+    status=403,
+)
+_register(
     "upload.too_large",
     "An upload is over the 10 GB size limit.",
     "Send a file of at most {max_bytes} bytes: trim or re-encode it first (the limit is in `limits.max_bytes` of an "
@@ -407,6 +421,12 @@ _register(
     status=403,
 )
 _register(
+    "account.closed",
+    "The account was closed by its owner and is waiting to be deleted (30 days after closing).",
+    "Ask the operator to reopen it (`split-video admin user reopen ACCOUNT_ID`) before the data is deleted.",
+    status=403,
+)
+_register(
     "invite.invalid",
     "The invite code is not valid: it is unknown, already used, expired, revoked, or meant for another email address.",
     "Use a valid code: ask whoever invited you for a new one, then sign in again with it.",
@@ -423,6 +443,12 @@ _register(
     "The request needs an administrator: a signed-in browser session of an account with the admin flag.",
     "Sign in with an administrator's account (an operator sets the flag with `split-video admin user make-admin`).",
     status=403,
+)
+_register(
+    "admin.confirm_mismatch",
+    "`--confirm` did not repeat the account id or hash exactly, so nothing was deleted.",
+    "Run the command again with `--confirm` set to exactly the id or hash you are acting on.",
+    status=422,
 )
 _register(
     "admin.user_not_found",

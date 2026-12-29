@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Query
@@ -37,15 +38,32 @@ class UsageTotalsOut(BaseModel):
     render_minutes: float
 
 
+class StorageOut(BaseModel):
+    used_bytes: int = Field(
+        description="Everything stored for the account, plus the declared size of unfinished uploads."
+    )
+    uploading_bytes: int = Field(description="Of `used_bytes`, what unfinished uploads have reserved.")
+    limit_bytes: int | None = Field(description="The storage quota; null when there is none.")
+    remaining_bytes: int | None
+    percent: float | None
+
+
 class UsageOut(BaseModel):
     account: str
     days: int
     since: str = Field(description="The first UTC day counted (YYYY-MM-DD); today is the last.")
     keys: list[KeyUsageOut]
     totals: UsageTotalsOut
+    storage: StorageOut | None = Field(
+        None, description="Stored bytes against the storage quota (hosted object store)."
+    )
 
 
-def make_router(service: IdentityService | None, meter: UsageMeter | None) -> APIRouter:
+def make_router(
+    service: IdentityService | None,
+    meter: UsageMeter | None,
+    storage: Callable[[Principal], dict[str, Any] | None] | None = None,
+) -> APIRouter:
     router = APIRouter()
 
     @router.get("/usage", response_model=UsageOut)
@@ -62,7 +80,9 @@ def make_router(service: IdentityService | None, meter: UsageMeter | None) -> AP
         if service is None or meter is None:
             raise api_error(501, IdentityError("usage is only counted on a hosted server", "auth.not_configured"))
         try:
-            return usage.usage_report(service, meter, principal.id, days, key_id)
+            return usage.usage_report(
+                service, meter, principal.id, days, key_id, storage=storage(principal) if storage else None
+            )
         except IdentityError as exc:
             raise api_error(REGISTRY[exc.error_code].status, exc) from None
 

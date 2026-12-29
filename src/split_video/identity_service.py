@@ -58,6 +58,13 @@ class AccountSuspended(IdentityError):
         super().__init__("this account is suspended", "account.suspended")
 
 
+class AccountClosed(IdentityError):
+    """The owner closed the account; it is refused until an operator reopens it, and its data goes after 30 days."""
+
+    def __init__(self) -> None:
+        super().__init__("this account was closed", "account.closed")
+
+
 class InviteInvalid(IdentityError):
     """The invite code is unknown, already used, expired, revoked, or bound to another email (one answer for all of
     them, so a wrong code teaches nothing)."""
@@ -76,6 +83,13 @@ class DeviceError(Exception):
 
 def normalise_user_code(value: str) -> str:
     return "".join(c for c in value.upper() if c.isalnum())
+
+
+def _refuse_if_unusable(account: Account) -> None:
+    if account.closed_at is not None:
+        raise AccountClosed
+    if account.disabled:
+        raise AccountSuspended
 
 
 def principal_of(
@@ -133,18 +147,24 @@ class IdentityService:
         elif (account.email, account.name) != (claims.email, claims.name):
             self.store.update_profile(account.id, claims.email, claims.name)
             account = self.store.get_account(account.id) or account
-        if account.disabled:
-            raise AccountSuspended
+        _refuse_if_unusable(account)
         return account
 
     def account(self, account_id: str) -> Account | None:
         account = self.store.get_account(account_id)
-        return None if account is None or account.disabled else account
+        return None if account is None or account.disabled or account.closed_at is not None else account
 
     def disable(self, account_id: str) -> None:
         """Suspend an account at once. Its sessions and keys are kept but refused with 403 `account.suspended` (so a
         browser sees why, not a bare sign-in), and work again if the suspension is lifted."""
         self.store.set_disabled(account_id, True)
+
+    def close_account(self, account: Account) -> None:
+        """The owner closes their account: sessions and keys end now, every credential is refused (403
+        `account.closed`), and the sweep deletes the data 30 days later (`lifecycle.py`) unless an operator reopens it."""
+        self.store.set_closed(account.id, self.clock())
+        self.store.revoke_keys_of(account.id, self.clock())
+        self.store.delete_sessions_of(account.id)
 
     def enable(self, account_id: str) -> None:
         self.store.set_disabled(account_id, False)
@@ -175,8 +195,8 @@ class IdentityService:
     def _active(self, account_id: str) -> Account | None:
         """The account behind a genuine credential; raises `AccountSuspended` if an operator suspended it."""
         account = self.store.get_account(account_id)
-        if account is not None and account.disabled:
-            raise AccountSuspended
+        if account is not None:
+            _refuse_if_unusable(account)
         return account
 
     def end_session(self, token: str) -> None:

@@ -31,18 +31,40 @@ def _emit(payload: Any) -> None:
     typer.echo(json.dumps(payload, indent=2))
 
 
-def _service(pool: Any, actor: str):
+def _service(pool: Any, actor: str, with_data: bool = False):
     from split_video.admin import AdminService
     from split_video.identity_service import IdentityService
     from split_video.postgres_identity import PostgresIdentityStore
     from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
 
+    identity = IdentityService(PostgresIdentityStore(pool))
     return AdminService(
-        IdentityService(PostgresIdentityStore(pool)),
+        identity,
         PostgresInviteStore(pool),
         PostgresAuditLog(pool),
         actor or f"cli:{getpass.getuser()}",
+        lifecycle=lifecycle_from_env(pool, identity.store) if with_data else None,
     )
+
+
+def lifecycle_from_env(pool: Any, identity_store: Any, env: dict[str, str] | None = None):
+    """The data lifecycle over the object store named by `SPLIT_VIDEO_S3_*`; None when no bucket is configured."""
+    from split_video.lifecycle import Lifecycle
+    from split_video.postgres_lifecycle import PostgresBlocklist, PostgresTenantData
+    from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
+
+    try:
+        config = S3Config.from_env(env)
+    except RuntimeError:
+        return None
+    client = config.client()
+
+    def media_for(tenant: str) -> S3MediaStore:
+        if not tenant:
+            raise ValueError("a tenant id is required")
+        return S3MediaStore(client, config.bucket, tenant_prefix(config.prefix, tenant))
+
+    return Lifecycle(identity_store, PostgresTenantData(pool), media_for, PostgresBlocklist(pool))
 
 
 def _pool() -> Any:
@@ -54,14 +76,14 @@ def _pool() -> Any:
         raise typer.BadParameter(str(exc)) from None
 
 
-def _run(actor: str, action: Any) -> None:
+def _run(actor: str, action: Any, with_data: bool = False) -> None:
     """Open the pool, build the service, print what `action(service)` returns; a refusal is the catalogue's payload."""
     from split_video.identity_service import IdentityError
 
     pool = _pool()
     with pool:
         try:
-            _emit(action(_service(pool, actor)))
+            _emit(action(_service(pool, actor, with_data)))
         except IdentityError as exc:
             raise cli_errors.fail(exc, True) from None
 
@@ -127,6 +149,48 @@ def user_make_admin(user_id: str = typer.Argument(...), actor: str = ACTOR_OPT) 
 def user_remove_admin(user_id: str = typer.Argument(...), actor: str = ACTOR_OPT) -> None:
     """Take the admin flag away."""
     _run(actor, lambda a: a.set_admin(user_id, False))
+
+
+@user_app.command("reopen")
+def user_reopen(user_id: str = typer.Argument(...), actor: str = ACTOR_OPT) -> None:
+    """Undo an account's closure (its data is deleted 30 days after the owner closed it)."""
+    _run(actor, lambda a: a.reopen(user_id))
+
+
+@admin_app.command("purge")
+def purge_cmd(
+    user_id: str = typer.Argument(..., help="An account id from `user list`."),
+    confirm: str = typer.Option("", "--confirm", help="Repeat the account id to really delete. Without it: a dry run."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Delete an account's objects, projects, jobs and the account itself. A DRY RUN unless `--confirm USER_ID` is
+    given: it prints what would go. This cannot be undone."""
+    _run(actor, lambda a: a.purge_user(user_id, confirm or None), with_data=True)
+
+
+@admin_app.command("takedown")
+def takedown_cmd(
+    sha256: str = typer.Argument(..., help="The file's SHA-256 (64 hex digits)."),
+    confirm: str = typer.Option("", "--confirm", help="Repeat the hash to really act. Without it: a dry run."),
+    reason: str = typer.Option("", "--reason", help="Kept in the audit log."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Block a content hash from being uploaded again and remove that media for every user. A DRY RUN unless
+    `--confirm HASH` is given."""
+    _run(actor, lambda a: a.takedown(sha256, confirm or None, reason), with_data=True)
+
+
+@admin_app.command("sweep")
+def sweep_cmd(
+    execute: bool = typer.Option(False, "--execute", help="Really delete. Without it: a dry run that prints the plan."),
+    renders_days: int = typer.Option(30, "--renders-days", min=1, help="Renders older than this go."),
+    derived_days: int = typer.Option(30, "--derived-days", min=1, help="Derived files not written for this long go."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """The retention rules: renders and derived files 30 days, accounts closed 30 days. A DRY RUN unless `--execute`."""
+    _run(
+        actor, lambda a: a.sweep(execute=execute, renders_days=renders_days, derived_days=derived_days), with_data=True
+    )
 
 
 @keys_app.command("revoke")

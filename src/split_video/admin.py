@@ -5,11 +5,16 @@ few admin HTTP routes (`editor/admin_routes.py`, for the invite screen). Both ar
 the `actor` (an admin account id, or `cli:<os user>`) and print or return the dicts built here, so the JSON is the same.
 The admin flag itself is set only through `set_admin`, which the CLI calls; no HTTP route can.
 
+The data commands (`purge_user`, `takedown`, `sweep`) are dry runs unless told to execute, and `confirm` must repeat the
+account id or hash, so a slip of the keyboard removes nothing; they need a `Lifecycle` (`lifecycle.py`), which is only
+built where the object store is configured. They are tested on fake, moto and test-database data only.
+
 Nothing here returns a secret except `create_invite`, which returns the code once (only its hash is stored).
 """
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -18,6 +23,9 @@ from split_video.accounts import Account
 from split_video.audit import AuditEntry, AuditLog
 from split_video.identity_service import IdentityError, IdentityService
 from split_video.invites import InviteRecord, InviteStore, new_invite
+from split_video.lifecycle import Lifecycle
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 class AdminError(IdentityError):
@@ -70,7 +78,9 @@ class AdminService:
         audit: AuditLog,
         actor: str,
         clock: Callable[[], float] = time.time,
+        lifecycle: Lifecycle | None = None,
     ) -> None:
+        self.lifecycle = lifecycle
         self.identity = identity
         self.invites = invites
         self.audit = audit
@@ -142,6 +152,78 @@ class AdminService:
         self.identity.store.set_admin(account.id, admin)
         self.record("user.make_admin" if admin else "user.remove_admin", account.id)
         return account_json(self.account(account.id))
+
+    def reopen(self, account_id: str) -> dict[str, Any]:
+        """Undo an account's closure (before its data is deleted)."""
+        account = self.account(account_id)
+        self.identity.store.set_closed(account.id, None)
+        self.record("user.reopen", account.id)
+        return account_json(self.account(account.id))
+
+    # --- data: purge, takedown, retention ------------------------------------------------------
+
+    def _lifecycle(self) -> Lifecycle:
+        if self.lifecycle is None:
+            raise AdminError("the object store is not configured", "auth.not_configured")
+        return self.lifecycle
+
+    @staticmethod
+    def _confirmed(confirm: str | None, expected: str) -> bool:
+        if confirm is None:
+            return False
+        if confirm != expected:
+            raise AdminError(f"--confirm must repeat {expected!r} exactly", "admin.confirm_mismatch")
+        return True
+
+    def purge_user(self, account_id: str, confirm: str | None = None) -> dict[str, Any]:
+        """Dry run by default: what deleting the account's objects, rows and the account would remove. With `confirm`
+        equal to the account id it does it."""
+        life, account = self._lifecycle(), self.account(account_id)
+        if not self._confirmed(confirm, account.id):
+            return {"dry_run": True, **life.purge_plan(account.id)}
+        result = life.purge(account.id)
+        self.record(
+            "user.purge",
+            account.id,
+            **{k: v for k, v in result.items() if isinstance(v, int) and not isinstance(v, bool)},
+        )
+        return {"dry_run": False, **result}
+
+    def takedown(self, sha256: str, confirm: str | None = None, reason: str = "") -> dict[str, Any]:
+        """Dry run by default: which accounts hold a file with this SHA-256. With `confirm` equal to the hash it blocks
+        the hash from being uploaded again and removes the media (and its derived files) for every user."""
+        sha256 = sha256.strip().lower()
+        if not _SHA256.fullmatch(sha256):
+            raise AdminError("a content hash is 64 hexadecimal characters", "upload.invalid_hash")
+        life = self._lifecycle()
+        if not self._confirmed(confirm, sha256):
+            return {"dry_run": True, **life.takedown_plan(sha256)}
+        result = life.takedown(sha256, self.actor, reason)
+        self.record(
+            "media.takedown", sha256, accounts=len(result["accounts"]), objects=result["objects_deleted"], reason=reason
+        )
+        return {"dry_run": False, **result}
+
+    def sweep(
+        self, *, execute: bool = False, renders_days: int | None = None, derived_days: int | None = None
+    ) -> dict[str, Any]:
+        """The retention rules (renders and derived files 30 days, closed accounts 30 days); a dry run unless `execute`."""
+        from split_video.lifecycle import DERIVED_DAYS, RENDER_DAYS
+
+        result = self._lifecycle().sweep(
+            execute=execute,
+            renders_days=RENDER_DAYS if renders_days is None else renders_days,
+            derived_days=DERIVED_DAYS if derived_days is None else derived_days,
+        )
+        if execute:
+            self.record(
+                "retention.sweep",
+                "all",
+                renders=result["renders"]["count"],
+                derived=result["derived"]["count"],
+                accounts=len(result.get("purged_accounts", [])),
+            )
+        return result
 
     def audit_log(self, limit: int = 100, action: str | None = None, target: str | None = None) -> list[dict[str, Any]]:
         return [audit_json(e) for e in self.audit.list(limit, action, target)]

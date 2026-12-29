@@ -6,7 +6,7 @@ bucket), jobs go to the durable queue that workers drain (`postgres_jobs.py`), a
 user (session cookie or API key). Nothing here is reachable in local mode, which keeps `create_app`'s defaults.
 
 Configuration is environment only: `SPLIT_VIDEO_DATABASE_URL`, `SPLIT_VIDEO_S3_*`, `SPLIT_VIDEO_OIDC_*`,
-`SPLIT_VIDEO_SESSION_SECRET` and the sign-up settings. Run the schema migration first (`split-video db migrate`).
+`SPLIT_VIDEO_SESSION_SECRET`, `SPLIT_VIDEO_QUOTA_STORAGE_BYTES` and the sign-up settings. Run the schema migration first (`split-video db migrate`).
 """
 
 from __future__ import annotations
@@ -32,9 +32,12 @@ from split_video.oidc import OidcClient
 from split_video.postgres_identity import PostgresIdentityStore
 from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
 from split_video.postgres_jobs import PostgresJobQueue
+from split_video.postgres_lifecycle import PostgresBlocklist
 from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
+from split_video.quota import StorageQuota
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
 from split_video.store_provider import TenantStoreProvider
+from split_video.upload_guard import UploadGuard
 from split_video.usage import UsageMeter, settle_renders
 
 DEFAULTS = StateParams(silence_threshold=-35.0, min_silence_duration=2.0, min_song_length=30.0, padding=0.5)
@@ -48,10 +51,14 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     client = config.client()
     limits = Limits.from_env(env)
     meter = UsageMeter(PostgresUsageStore(pool))
-    governor = Governor(limits, PostgresRateLimiter(pool), meter, env.get(CLIENT_IP_HEADER_ENV))
+    quota = StorageQuota.from_env(env)
+    guard = UploadGuard(quota, PostgresBlocklist(pool))
+    governor = Governor(limits, PostgresRateLimiter(pool), meter, env.get(CLIENT_IP_HEADER_ENV), quota)
     provider = TenantStoreProvider(
         lambda tenant: postgres_store.PostgresProjectStore(pool, tenant),
-        lambda tenant: MeteredS3MediaStore(client, config.bucket, tenant_prefix(config.prefix, tenant), meter=meter),
+        lambda tenant: MeteredS3MediaStore(
+            client, config.bucket, tenant_prefix(config.prefix, tenant), meter=meter, upload_guard=guard
+        ),
     )
     queue = PostgresJobQueue(pool, None, kind_limits={RENDER: render_concurrency_from_env(), PREVIEW_RANGE: 1})
     jobs = LimitedJobs(queue, limits, meter)
@@ -68,9 +75,10 @@ class MeteredS3MediaStore(S3MediaStore):
     """The caller's prefix of the bucket, counting the bytes of each resumable upload against the API key that sent it
     (once, when the parts are joined; see `usage.py`)."""
 
-    def __init__(self, *args: Any, meter: UsageMeter) -> None:
+    def __init__(self, *args: Any, meter: UsageMeter, upload_guard: UploadGuard | None = None) -> None:
         super().__init__(*args)
         self._meter = meter
+        self.upload_guard = upload_guard  # asked by `resumable_upload`: takedown blocklist, storage quota
 
     def multipart_complete(self, media_id: str, token: str, parts: list[UploadedPart]) -> None:
         super().multipart_complete(media_id, token, parts)

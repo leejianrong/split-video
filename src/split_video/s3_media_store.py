@@ -41,6 +41,7 @@ from split_video.media_store import (
     MediaOutsideRootError,
     MediaStat,
     PresignedRequest,
+    StoredObject,
     UploadedPart,
 )
 
@@ -411,6 +412,33 @@ class S3MediaStore:
         except Exception as exc:
             if not (_is_not_found(exc) or _error_code(exc) == "NoSuchUpload"):
                 raise
+
+    # --- accounting and clean-up (ListingMediaStore) -----------------------------
+
+    def iter_objects(self) -> Iterator[StoredObject]:
+        paginator = self._client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self._bucket, Prefix=self._prefix):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                if key.endswith("/") and obj["Size"] == 0:
+                    continue  # a folder marker
+                yield StoredObject(key[len(self._prefix) :], int(obj["Size"]), obj["LastModified"].timestamp())
+
+    def delete_all(self) -> int:
+        """Delete every object under the prefix and abort the unfinished multipart uploads there."""
+        if not self._prefix:
+            raise ValueError("refusing to delete a whole bucket: this store has no prefix")
+        count = 0
+        paginator = self._client.get_paginator("list_multipart_uploads")
+        for page in paginator.paginate(Bucket=self._bucket, Prefix=self._prefix):
+            for upload in page.get("Uploads", []):
+                self._client.abort_multipart_upload(Bucket=self._bucket, Key=upload["Key"], UploadId=upload["UploadId"])
+        for stored in list(self.iter_objects()):
+            self._client.delete_object(
+                Bucket=self._bucket, Key=self._prefix + stored.media_id
+            )  # one by one: some S3 servers refuse the bulk call
+            count += 1
+        return count
 
     # --- derived caches ----------------------------------------------------------
 

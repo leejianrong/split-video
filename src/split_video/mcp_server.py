@@ -2492,7 +2492,8 @@ def create_server(
         """What your API keys have used over the last `days` (1 to 366, default 30) UTC days, per key and in total:
         `requests`, `bytes_uploaded` (resumable uploads, counted when completed) and `render_minutes` (the output
         duration of finished renders, credited to the key that queued them). `key_id` limits it to one key (ids are in
-        the keys list in the browser). Same JSON as `GET /api/v1/usage` and `split-video keys usage`. Hosted only."""
+        the keys list in the browser). `storage` is your stored bytes against your storage quota. Same JSON as
+        `GET /api/v1/usage` and `split-video keys usage`. Hosted only."""
         if usage is None:
             raise IdentityError("usage is only counted on a hosted server", "auth.not_configured")
         return await run(usage, days, key_id)

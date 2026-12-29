@@ -37,6 +37,8 @@ PUBLIC = {
 ADMIN = {"/admin/invites", "/admin/invites/{invite_id}"}
 # About the caller's own account or credential (keys, the session, who am I); scoped by the credential itself.
 ACCOUNT = {
+    "/account/close",
+    "/account/export",
     "/auth/device/approve",
     "/auth/keys",
     "/auth/keys/{key_id}",

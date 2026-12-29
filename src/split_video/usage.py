@@ -187,8 +187,10 @@ def usage_report(
     days: int = DEFAULT_DAYS,
     key_id: str | None = None,
     now: float | None = None,
+    storage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The account's usage per API key over the last `days` UTC days (today included), as one JSON object."""
+    """The account's usage per API key over the last `days` UTC days (today included), as one JSON object. `storage` is
+    the account's stored bytes against its quota (`quota.StorageQuota.report`), when the caller can measure it."""
     if not 1 <= days <= MAX_DAYS:
         raise ValueError(f"days must be between 1 and {MAX_DAYS}")
     moment = time.time() if now is None else now
@@ -220,7 +222,14 @@ def usage_report(
     total = Counts()
     for c in (counts.get(k.id, Counts()) for k in keys):
         total = total + c
-    return {"account": account_id, "days": days, "since": since, "keys": rows, "totals": _numbers(total)}
+    return {
+        "account": account_id,
+        "days": days,
+        "since": since,
+        "keys": rows,
+        "totals": _numbers(total),
+        "storage": storage,
+    }
 
 
 def _numbers(c: Counts) -> dict[str, Any]:

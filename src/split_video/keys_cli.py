@@ -9,12 +9,26 @@ tool and prints exactly their JSON (`usage.usage_report`). The connection string
 from __future__ import annotations
 
 import json
+import os
 
 import typer
 
 from split_video import cli_errors, usage
 
 keys_app = typer.Typer(help="Hosted mode: API key usage.")
+
+
+def _storage(account: str) -> dict | None:
+    """Stored bytes against the quota, when the object store is configured (`SPLIT_VIDEO_S3_*`), else None."""
+    from split_video.quota import StorageQuota
+    from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
+
+    try:
+        config = S3Config.from_env()
+    except RuntimeError:
+        return None
+    media = S3MediaStore(config.client(), config.bucket, tenant_prefix(config.prefix, account))
+    return StorageQuota.from_env(os.environ).report(media)
 
 
 @keys_app.command("usage")
@@ -37,7 +51,7 @@ def usage_cmd(
         service = IdentityService(PostgresIdentityStore(pool))
         meter = usage.UsageMeter(PostgresUsageStore(pool))
         try:
-            report = usage.usage_report(service, meter, account, days, key or None)
+            report = usage.usage_report(service, meter, account, days, key or None, storage=_storage(account))
         except (IdentityError, ValueError) as exc:
             raise cli_errors.fail(exc, True) from None
     typer.echo(json.dumps(report, indent=2))

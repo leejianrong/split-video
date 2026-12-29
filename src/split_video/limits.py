@@ -27,6 +27,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from split_video.identity import Principal, acting_principal
 from split_video.jobs import RENDER, JobInfo, JobQueue
+from split_video.quota import StorageQuota
 from split_video.usage import UsageMeter
 
 ENV_PREFIX = "SPLIT_VIDEO_LIMIT_"
@@ -147,8 +148,14 @@ class Governor:
     """What the HTTP middleware and the MCP endpoint ask before serving a request, and where usage is recorded."""
 
     def __init__(
-        self, limits: Limits, limiter: RateLimiter, meter: UsageMeter, client_ip_header: str | None = None
+        self,
+        limits: Limits,
+        limiter: RateLimiter,
+        meter: UsageMeter,
+        client_ip_header: str | None = None,
+        quota: StorageQuota | None = None,
     ) -> None:
+        self.quota = quota  # reported with the usage (`usage.usage_report`); enforced by the upload guard
         self.limits = limits
         self.limiter = limiter
         self.meter = meter

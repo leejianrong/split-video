@@ -11,7 +11,7 @@ from typing import Any
 from split_video.accounts import Account, DeviceRecord, KeyRecord, SessionRecord
 from split_video.postgres_store import _require_psycopg
 
-_ACCOUNT = "id, issuer, subject, email, name, created_at, disabled, admin"
+_ACCOUNT = "id, issuer, subject, email, name, created_at, disabled, admin, closed_at"
 
 
 def _account(row: Any) -> Account:
@@ -24,6 +24,7 @@ def _account(row: Any) -> Account:
         created_at=row[5],
         disabled=row[6],
         admin=row[7],
+        closed_at=row[8],
     )
 
 
@@ -89,6 +90,22 @@ class PostgresIdentityStore:
     def set_admin(self, account_id: str, admin: bool) -> None:
         with self._pool.connection() as conn:
             conn.execute("UPDATE sv_accounts SET admin = %s WHERE id = %s", (admin, account_id))
+
+    def set_closed(self, account_id: str, closed_at: float | None) -> None:
+        with self._pool.connection() as conn:
+            conn.execute("UPDATE sv_accounts SET closed_at = %s WHERE id = %s", (closed_at, account_id))
+
+    def list_closed(self, before: float) -> list[Account]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {_ACCOUNT} FROM sv_accounts WHERE closed_at IS NOT NULL AND closed_at <= %s ORDER BY closed_at",  # type: ignore[arg-type]
+                (before,),
+            ).fetchall()
+        return [_account(r) for r in rows]
+
+    def delete_account(self, account_id: str) -> None:
+        with self._pool.connection() as conn:
+            conn.execute("DELETE FROM sv_accounts WHERE id = %s", (account_id,))
 
     def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
         with self._pool.connection() as conn:

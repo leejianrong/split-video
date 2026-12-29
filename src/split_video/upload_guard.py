@@ -1,0 +1,31 @@
+"""What may start, continue and finish an upload before the store takes it: the takedown blocklist and the storage quota
+(SPL-215, SPL-242). A hosted media store carries one as `upload_guard`; `resumable_upload.py` asks it at each step and a
+store without one (local files, tests) is unrestricted. Each refusal is an `ImportError_` with a catalogue code, so the
+HTTP route, CLI and MCP tools answer it the way they answer every other upload refusal.
+"""
+
+from __future__ import annotations
+
+from split_video.blocklist import Blocklist
+from split_video.media_import import ImportError_
+from split_video.media_store import MediaStore
+from split_video.quota import StorageQuota
+
+
+class UploadBlocked(ImportError_):
+    def __init__(self) -> None:
+        super().__init__("this file cannot be uploaded to this service", "upload.blocked")
+
+
+class UploadGuard:
+    def __init__(self, quota: StorageQuota | None = None, blocklist: Blocklist | None = None) -> None:
+        self.quota = quota
+        self.blocklist = blocklist
+
+    def check_hash(self, sha256: str) -> None:
+        if self.blocklist is not None and self.blocklist.is_blocked(sha256):
+            raise UploadBlocked
+
+    def check_room(self, media: MediaStore, size: int, exclude_upload: str | None = None) -> None:
+        if self.quota is not None:
+            self.quota.check(media, size, exclude_upload)
