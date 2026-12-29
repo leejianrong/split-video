@@ -5,6 +5,9 @@ import {
   configureClient,
   connectEvents,
   ifMatch,
+  onUnauthorized,
+  setCsrfToken,
+  startUploadApiV1UploadsPost,
   toApiError,
   uploadFile,
   whoamiApiV1WhoamiGet,
@@ -78,6 +81,37 @@ describe('requests', () => {
     const fetchMock = mockFetch(() => json({}));
     await whoamiApiV1WhoamiGet({ ...ifMatch(7) });
     expect(lastRequest(fetchMock).headers.get('If-Match')).toBe('"7"');
+  });
+});
+
+describe('hosted sessions', () => {
+  afterEach(() => {
+    setCsrfToken(null);
+    onUnauthorized(null);
+  });
+
+  it('sends the CSRF token on changes, never on reads, and stops when it is cleared', async () => {
+    const fetchMock = mockFetch(() => json({}));
+    setCsrfToken('tok-1');
+    await whoamiApiV1WhoamiGet();
+    expect(lastRequest(fetchMock).headers.get('X-CSRF-Token')).toBeNull();
+    await startUploadApiV1UploadsPost({
+      body: { name: 'gig.mp4', size: 1, sha256: 'a'.repeat(64) },
+    });
+    expect(lastRequest(fetchMock).headers.get('X-CSRF-Token')).toBe('tok-1');
+    setCsrfToken(null);
+    await startUploadApiV1UploadsPost({
+      body: { name: 'gig.mp4', size: 1, sha256: 'a'.repeat(64) },
+    });
+    expect(lastRequest(fetchMock).headers.get('X-CSRF-Token')).toBeNull();
+  });
+
+  it('tells the app when any answer is 401, so it can show the sign-in screen', async () => {
+    mockFetch(() => json({ detail: 'no', error: 'unauthorized' }, 401));
+    const seen = vi.fn();
+    onUnauthorized(seen);
+    await caught(whoamiApiV1WhoamiGet());
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 });
 

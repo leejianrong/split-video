@@ -94,7 +94,10 @@ export function toApiError(body: unknown, status: number): ApiError {
 client.interceptors.error.use((error, response) => {
   if (error instanceof ApiError) return error;
   if (error instanceof DOMException && error.name === 'AbortError') return error;
-  if (response) return toApiError(error, response.status);
+  if (response) {
+    if (response.status === 401) unauthorizedHandler?.();
+    return toApiError(error, response.status);
+  }
   return new ApiError({
     code: 'network',
     message:
@@ -114,6 +117,30 @@ client.interceptors.request.use((request) => {
   if (bearerToken) request.headers.set('Authorization', `Bearer ${bearerToken}`);
   return request;
 });
+
+// Hosted mode (docs/hosted/identity.md): a signed-in browser carries a session cookie, and every request that is not a
+// read must also carry the session's CSRF token. Direct-to-storage requests (uploads) do not go through this client.
+let csrfToken: string | null = null;
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+client.interceptors.request.use((request) => {
+  if (csrfToken && !SAFE_METHODS.has(request.method.toUpperCase())) {
+    request.headers.set('X-CSRF-Token', csrfToken);
+  }
+  return request;
+});
+
+/** The CSRF token of the signed-in session (`null` clears it). Set by `state/session.svelte.ts`. */
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Called when any API answer is 401 (the session ended), so the app can show the sign-in screen. */
+export function onUnauthorized(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
 
 export interface ClientSettings {
   /** Sent as `Authorization: Bearer ...` when set; `null` clears it. */

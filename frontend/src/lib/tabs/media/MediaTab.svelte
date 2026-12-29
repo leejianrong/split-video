@@ -2,6 +2,7 @@
   import { hasFileDrag } from '../../state/dnd';
   import { assets } from '../../state/assets.svelte';
   import { project } from '../../state/project.svelte';
+  import { session } from '../../state/session.svelte';
   import { announce } from '../../a11y/announce';
   import Button from '../../ui/Button.svelte';
   import Icon from '../../ui/icons/Icon.svelte';
@@ -10,6 +11,7 @@
   import PickDialog from './PickDialog.svelte';
   import QuickActions from './QuickActions.svelte';
   import UploadCard from './UploadCard.svelte';
+  import PendingUploads from '../../upload/PendingUploads.svelte';
 
   // The Media tab (ux-spec #left-tabs): import, the library as a grid of cards, and the quick actions. Dropping files
   // from the computer anywhere on the panel imports them; the Import button does the same with a file picker.
@@ -123,6 +125,8 @@
     />
   </header>
 
+  <PendingUploads onChoose={() => input?.click()} />
+
   <QuickActions />
 
   {#if assets.status === 'error' && assets.error}
@@ -136,7 +140,11 @@
   {:else if empty}
     <div class="empty" data-testid="panel-empty">
       <p class="lead">Add your first recording</p>
-      <p class="muted">Drop a video here, or press Import. Everything stays on this computer.</p>
+      <p class="muted">
+        Drop a video here, or press Import.{session.hosted
+          ? ''
+          : ' Everything stays on this computer.'}
+      </p>
     </div>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

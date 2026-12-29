@@ -239,7 +239,21 @@ Things to know about the output:
   an `open` with `reconnect: true` means refetch what you mirror. An `EventSource` can be injected for tests. Browsers
   cannot send the bearer token on an `EventSource` (see [api.md](api.md)).
 
+- `setCsrfToken(token)` and `onUnauthorized(handler)`: for a hosted sign-in. With a token set, every request that is not a
+  `GET`, `HEAD` or `OPTIONS` carries `X-CSRF-Token`; any 401 calls the handler.
+
 The top bar's server status line (`lib/shell/ServerStatus.svelte`) calls `GET /api/v1/whoami` through this client.
+
+### Local or hosted, and sign-in
+
+`state/session.svelte.ts` (`SessionStore`) decides which app to show, once, with `GET /api/v1/whoami` (a request the app
+makes anyway): the `local` principal means local mode, and then **nothing changes**: no sign-in screen, no extra request, no
+CSRF header. Any other answer is a hosted deployment ([identity](hosted/identity.md)): a 401 shows `auth/SignInView`
+(one button to `GET /api/v1/auth/login?return_to=...`, the OIDC redirect), otherwise `GET /api/v1/auth/session` gives the
+account and the CSRF token, and `ServerStatus` shows **Sign out** (`POST /auth/logout`). A 401 later (the session ended)
+goes back to the sign-in screen. A server that cannot be reached is treated as local, so the app shows its own error. A
+local server started with `SPLIT_VIDEO_TOKEN` also answers 401 and so shows the sign-in screen; token mode was never usable
+from the bundled UI (see [api.md](api.md)).
 
 ## Components, tokens and shortcuts
 
@@ -294,6 +308,30 @@ the editor shortcuts off. `announce(message)` in `a11y/announce.ts` speaks a mes
   where they are, with no copy (`POST /assets/register`). Use this for a very large recording.
 
 A video that was imported gets its preview prepared (a `proxy` job); the card shows "Preparing preview 72%" and stays usable.
+
+**Hosted upload** (SPL-228). When the session is hosted, the same Import button, drop and first-run page send the file
+**straight to the object store** instead of through the API (`assets.svelte.ts` picks `hostedUpload` over `uploadFile`;
+the cards and the start page are the same). No API request carries file bytes: the API only starts the upload, hands out
+presigned URLs, joins the parts and registers the asset ([how it works and why](hosted/upload-path.md)). The code is in
+`lib/upload/`:
+
+| Piece | File | Notes |
+|---|---|---|
+| State machine | `resumableUpload.ts` (`ResumableUpload`) | Hash, start (or dedup), send parts, complete, register. The network is behind `UploadApi` and `PartTransport`, so `resumableUpload.test.ts` runs it against a fake server and a fake clock. |
+| Hash | `sha256.ts`, `hash.worker.ts`, `hashFile.ts` | An incremental SHA-256 in a worker, 8 MiB read at a time: a 10 GB file never sits in memory and the page does not freeze. |
+| Part PUT | `xhrTransport.ts` | XHR for upload progress, without credentials and with only the headers the server signed. |
+| Resume | `resumeStore.ts`, `PendingUploads.svelte` | `localStorage` maps name, size and modified time to the upload id. After a reload the Media tab lists unfinished uploads; choosing the file again continues it. |
+| Words | `uploadErrors.ts`, `format.ts`, `UploadStatus.svelte` | `upload.*` codes become messages with the number (10 GB, 6 hours, 4096 px, 60 fps). |
+
+Behaviour: up to 3 parts in flight (64 MiB each); a failed part is retried up to 5 times with exponential backoff
+(1 s doubling to 30 s, jittered), a 403 asks for a fresh URL first, any other 4xx fails at once and names the part. After
+the last try the upload stops with "Part 4 could not be sent" and **Retry** continues it. **Pause** drops what is in
+flight and keeps the stored parts; **Resume** asks the server which parts it holds and sends the rest. **Cancel** aborts the
+upload on the server. A file the server already holds (same SHA-256 and size, per user) is accepted at once ("Already
+uploaded") and sends nothing. The card shows the stage (Checking the file, Uploading, Finishing), the percent, and under the
+bar `12.4 MB/s · 3 min left` in the data face. Joining and checking a big file takes the server a while, so a lost answer from
+`complete` (a proxy timeout) is waited out by polling the upload instead of failing. Tests: `lib/upload/*.test.ts`,
+`e2e/hosted-upload.spec.ts` ([e2e](e2e.md)).
 
 **Cards.** A thumbnail (`GET /assets/{id}/frame`: one ffmpeg seek, 240 px wide, a frame 10% in and at most 30 s in, lazy
 loaded, never a whole decode), the name and the length. States: importing, failed, preparing preview, missing source

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from '../ui/Button.svelte';
   import { ApiError, whoamiApiV1WhoamiGet, type WhoAmIOut } from '../api/client';
+  import { session } from '../state/session.svelte';
 
   // The top bar's status line. GET /api/v1/whoami is the lightest real endpoint: it answers without a project
   // and also shows whether the server wants a token (docs/api.md).
@@ -41,6 +42,11 @@
     <span class="dot bad" aria-hidden="true"></span>
     <span class="error" title={state.fix}>Server unreachable: {state.message}</span>
     <Button size="sm" onclick={load}>Retry</Button>
+  {/if}
+  {#if session.state.kind === 'signed-in'}
+    <Button size="sm" variant="ghost" data-testid="sign-out" onclick={() => session.signOut()}>
+      Sign out
+    </Button>
   {/if}
 </span>
 
