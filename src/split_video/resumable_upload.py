@@ -12,10 +12,11 @@ in the CLI, the `*_upload` MCP tools) and return exactly the dicts built here.
     complete(media, upload_id)            -> joins the parts, verifies size, SHA-256 and the caps, then it is `media_id`
     abort(media, upload_id)               -> drops the parts
 
-Limits (docs/hosted/capacity-model.md): 10 GB, 6 hours, 4096 px wide, 60 fps. The size is enforced when the upload is
-started and again on every part (a URL signs its exact length) and on completion. Duration, width and frame rate are
-only known from the file, so they are checked on completion with one probe, and a file over a limit is deleted. That is
-not the deeper validation gate (probe allow-list, protocol whitelist, playlist refusal: SPL-238).
+Limits (docs/hosted/capacity-model.md): 10 GB, 6 hours, 4096 px wide and high, 60 fps. The size is enforced when the
+upload is started and again on every part (a URL signs its exact length) and on completion. Duration, size and frame
+rate are only known from the file, so they are checked on completion, after `upload_validation.validate` (text and
+playlist refusal, container and codec allow-list; SPL-238) with the same probe. A file that fails any check is deleted:
+a rejected upload leaves no stored object.
 
 State lives in the store, next to the media, as `.split-video-uploads/<upload_id>.json`, so any server replica can
 continue an upload and nothing is kept in memory. The dedup index is `.split-video-uploads/by-hash/<sha256>.json`;
@@ -33,8 +34,8 @@ import secrets
 import time
 from typing import Any
 
-from split_video import media_import
-from split_video.ffmpeg import MediaInfo, ProbeError, probe_media
+from split_video import media_import, upload_validation
+from split_video.ffmpeg import MediaInfo, ProbeError
 from split_video.media_import import ImportError_ as UploadError
 from split_video.media_store import (
     MediaNotFoundError,
@@ -47,6 +48,7 @@ from split_video.media_store import (
 MAX_BYTES = 10 * 1024**3
 MAX_DURATION_SECONDS = 6 * 3600
 MAX_WIDTH = 4096
+MAX_HEIGHT = 4096
 MAX_FPS = 60.0
 PART_SIZE = 64 * 1024 * 1024  # below the ~100 MB body limit of a Cloudflare proxy; S3's minimum part is 5 MiB
 MAX_PARTS = 10_000  # S3's limit; never reached with 10 GB in 64 MiB parts (160)
@@ -55,6 +57,7 @@ LIMITS = {
     "max_bytes": MAX_BYTES,
     "max_duration_seconds": MAX_DURATION_SECONDS,
     "max_width": MAX_WIDTH,
+    "max_height": MAX_HEIGHT,
     "max_fps": MAX_FPS,
 }
 STATE_DIR = ".split-video-uploads"
@@ -245,14 +248,17 @@ def _sha256_and_probe(media: MediaStore, media_id: str) -> tuple[str, MediaInfo]
         with open(path, "rb") as f:
             while chunk := f.read(_HASH_CHUNK):
                 digest.update(chunk)
-        return digest.hexdigest(), probe_media(path)
+        return digest.hexdigest(), upload_validation.validate(path)
 
 
 def check_caps(info: MediaInfo) -> None:
     """Refuse media over the beta limits (docs/hosted/capacity-model.md)."""
+    if info.duration <= 0:
+        raise _fail("the file has no duration", "media.unreadable")
     for key, limit, value in (
         ("max_duration_seconds", MAX_DURATION_SECONDS, info.duration),
         ("max_width", MAX_WIDTH, info.width or 0),
+        ("max_height", MAX_HEIGHT, info.height or 0),
         ("max_fps", MAX_FPS, info.fps or 0.0),
     ):
         if value > limit + (0.5 if key == "max_fps" else 0):  # an average rate of 60000/1001 etc. is not over 60

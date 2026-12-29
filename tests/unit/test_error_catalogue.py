@@ -159,6 +159,8 @@ def _samples() -> dict[str, BaseException]:
         "upload.incomplete": _upload_error("upload.incomplete", missing=[2], wrong_size=[]),
         "upload.checksum_mismatch": _upload_error("upload.checksum_mismatch"),
         "upload.limit_exceeded": _upload_error("upload.limit_exceeded", limit="max_fps"),
+        "upload.unsupported_format": _upload_error("upload.unsupported_format", reason="the container is not accepted"),
+        "upload.unsafe_input": _upload_error("upload.unsafe_input", reason="an HLS or M3U playlist"),
         "download.not_found": _download_error("download.not_found"),
         "download.not_ready": _download_error("download.not_ready"),
         "download.unsupported_backend": _download_error("download.unsupported_backend"),

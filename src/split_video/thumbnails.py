@@ -38,7 +38,7 @@ from typing import Any
 import numpy as np
 
 from split_video import assets, frames, preview, scenes
-from split_video.ffmpeg import ExtractError, _require_binary
+from split_video.ffmpeg import ExtractError, _require_binary, run_command
 from split_video.jobs import CancelToken
 from split_video.media_store import MediaStore
 from split_video.timeline import Project
@@ -130,7 +130,7 @@ def _decode_grey(data: bytes, width: int, height: int) -> np.ndarray | None:
         "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-",
     ]  # fmt: skip
     try:
-        result = subprocess.run(cmd, input=data, capture_output=True, check=False, timeout=TIMEOUT)
+        result = run_command(cmd, input=data, capture_output=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return None
     if result.returncode != 0 or len(result.stdout) != width * height:

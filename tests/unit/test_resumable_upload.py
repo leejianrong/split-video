@@ -33,10 +33,19 @@ def small_parts(monkeypatch):
 
 @pytest.fixture(scope="module")
 def clip(tmp_path_factory):
-    """About 12 MB of real, readable video (uncompressed frames, so it is big and quick to make)."""
+    """About 12 MB of real, readable video (MPEG-4 of noise, which does not compress, so it is big and quick to make)."""
     path = tmp_path_factory.mktemp("clip") / "big.mkv"
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=10"]
-    cmd += ["-c:v", "rawvideo", "-pix_fmt", "yuv420p", str(path)]
+    cmd = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=400x300:rate=10:duration=10,noise=alls=100:allf=t",
+    ]
+    cmd += ["-c:v", "mpeg4", "-q:v", "1", str(path)]
     try:
         subprocess.run(cmd, check=True, timeout=60, capture_output=True)
     except (FileNotFoundError, subprocess.CalledProcessError) as exc:
@@ -144,11 +153,14 @@ def test_the_caps_are_6_hours_4096_wide_and_60_fps():
 
 
 def test_something_that_is_not_media_is_refused(media):
-    junk = b"this is not a video" * 10
-    state = ru.start(media, "junk.mp4", len(junk), sha(junk))
-    send(media, state, junk)
-    assert error_code(ru.complete, media, state["upload_id"]) == "media.unreadable"
-    assert not media.exists("junk.mp4")
+    for junk, code in (
+        (b"this is not a video" * 10, "upload.unsafe_input"),
+        (bytes(range(256)) * 8, "media.unreadable"),
+    ):
+        state = ru.start(media, "junk.mp4", len(junk), sha(junk))
+        send(media, state, junk)
+        assert error_code(ru.complete, media, state["upload_id"]) == code
+        assert not media.exists("junk.mp4")
 
 
 def test_the_start_checks(media):

@@ -27,7 +27,7 @@ How it maps to the interface:
 - A media id is the object key without the prefix. Ids stay opaque to the engine; `..` is refused (`MediaOutsideRootError`), so a store cannot reach outside its prefix. Directories are the implicit folders of keys.
 - Derived caches and the asset table are ordinary objects beside the media, named as in local mode. A cache is valid for one size and ETag, so overwriting the media invalidates it.
 - `open_read` is a seekable stream of ranged GETs (1 MB buffer): the editor serves a video without downloading it.
-- `local_path`, `write_local` and `probe` go through scratch space where ffmpeg needs a real file. Probing by URL instead belongs to the upload validation gate (SPL-238).
+- `local_path`, `write_local` and `probe` go through scratch space where ffmpeg needs a real file. The upload validation gate (SPL-238) probes the staged copy, never a URL.
 - `presign_get` and `presign_put` return a short-lived URL for one object and one verb: 15 minutes by default, 1 hour at most. Reads honour `Range`; `presign_get` can sign the response `Content-Type` (a derived file is stored without one, and the preview needs `video/mp4`). A browser or agent moves bytes straight to and from the object store, never through the API.
 
 ## Contract tests
@@ -59,7 +59,7 @@ A file goes to the object store in parts of 64 MiB (under a tunnel's request-bod
 
 - **Resume.** S3 keeps the parts; `GET /uploads/{id}` lists them and the client sends the rest. State is a small JSON object in the store (`.split-video-uploads/<id>.json`), so any replica can continue an upload. Configure the bucket with a lifecycle rule that aborts incomplete multipart uploads after 24 hours (the threat model's U5); the code does not run a janitor.
 - **Dedup by content hash.** The client gives the SHA-256 up front. If this store already holds a file with that hash and size, the upload is complete at once and sends nothing. The index is per store (per user), so one user can never learn that another has a file. The server checks the hash after the parts are joined, so a wrong claim cannot poison the index.
-- **Caps** (capacity model): 10 GB is checked at the start, per part (a part URL signs its exact length, where the server enforces it) and at completion. Duration (6 h), width (4096 px) and frame rate (60) are known only from the file, so completion probes it once and deletes a file over a limit. Completion downloads the object once to hash and probe it (up to 10 GB read inside the request); probing by URL and the full validation gate (allow-list, protocol whitelist, playlist refusal) are SPL-238.
+- **Caps** (capacity model): 10 GB is checked at the start, per part (a part URL signs its exact length, where the server enforces it) and at completion. Duration (6 h), width and height (4096 px) and frame rate (60) are known only from the file, so completion probes it once and deletes a file over a limit. Completion downloads the object once to hash and probe it (up to 10 GB read inside the request) and runs the [validation gate](upload-path.md#validation-gate-spl-238) on it.
 - Not built here: registering the result as an asset happens with the existing `POST /assets/register`; quotas are SPL-215.
 
 The job queue lives in the same database (`sv_jobs`, same `split-video db migrate`): see [workers](workers.md).

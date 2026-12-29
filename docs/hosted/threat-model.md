@@ -29,7 +29,7 @@ Priority: P0 before the first invite, P1 before the beta grows, P2 before public
 
 | # | Threat | Mitigation | Pri | Cards |
 | --- | --- | --- | --- | --- |
-| U1 | Malformed media crashes or exploits ffmpeg and the probe | ffprobe first, in the worker; reject unknown containers; workers non-root, read-only root, no network, seccomp default, CPU, memory and time limits, pod per job | P0 | SPL-217, new N1, N2 |
+| U1 | Malformed media crashes or exploits ffmpeg and the probe (gate built: [upload path](upload-path.md#validation-gate-spl-238)) | ffprobe first, in the worker; reject unknown containers; workers non-root, read-only root, no network, seccomp default, CPU, memory and time limits, pod per job | P0 | SPL-217, new N1, N2 |
 | U2 | ffmpeg reads local files or URLs named inside the upload (HLS or concat playlists, `file:` subtitles) | run with `-protocol_whitelist file,pipe` on the single input; refuse playlist-like and image-sequence containers; no network in the pod makes SSRF moot | P0 | new N1, N2 |
 | U3 | Huge dimensions, fps, duration or bitrate (decompression bomb), extreme stream counts | caps at upload from the probe: 4096 px, 60 fps, 6 h, 10 GB, few streams; cap on frame-count, not just size | P0 | SPL-214, new N1 |
 | U4 | Zip or archive uploads, polyglot files | accept video and audio only, by probe not extension; never unpack archives | P0 | new N1 |
