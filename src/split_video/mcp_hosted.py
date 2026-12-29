@@ -36,10 +36,11 @@ from split_video.identity_service import IdentityError, IdentityService
 from split_video.jobs import JobInfo, JobQueue, UnknownJobError
 from split_video.limits import Governor
 from split_video.mcp_server import INSTRUCTIONS, create_server, error_text
-from split_video.media_store import MediaStore, MultipartMediaStore, PresigningMediaStore
+from split_video.media_store import MediaStore, MovableMediaStore, MultipartMediaStore, PresigningMediaStore
 from split_video.reports import ReportService
 from split_video.store import ProjectStore
 from split_video.store_provider import StoreProvider
+from split_video.trash import TrashingProjectStore
 from split_video.usage import usage_report
 
 MCP_PATH = "/mcp"
@@ -81,8 +82,10 @@ def _proxy_class(name: str, *protocols: type) -> type:
     return type(name, (), namespace)
 
 
-_ProjectStoreProxy = _proxy_class("ProjectStoreProxy", ProjectStore)
-_MediaStoreProxy = _proxy_class("MediaStoreProxy", MediaStore, MultipartMediaStore, PresigningMediaStore)
+_ProjectStoreProxy = _proxy_class("ProjectStoreProxy", ProjectStore, TrashingProjectStore)
+_MediaStoreProxy = _proxy_class(
+    "MediaStoreProxy", MediaStore, MultipartMediaStore, PresigningMediaStore, MovableMediaStore
+)
 
 
 def tenant_stores(provider: StoreProvider) -> tuple[ProjectStore, MediaStore]:

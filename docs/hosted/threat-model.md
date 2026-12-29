@@ -49,7 +49,7 @@ Priority: P0 before the first invite, P1 before the beta grows, P2 before public
 | T4 | Tunnel body limit breaks uploads or tempts a bypass | multipart parts under the limit; verify the limit (unverified, ~100 MB) | P0 | SPL-228, SPL-214 |
 | B1 | Disk failure loses everything (single node) | Postgres daily dump off-box; originals not backed up in beta and invitees are told; restore drill before invites | P0 for Postgres | new N8 |
 | B2 | Deleted data remains in backups or derived copies | deletion removes object, proxies, sidecars, DB rows; backups age out in 14 days; stated in the policy | P1 | SPL-215, SPL-234 |
-| B3 | A bug or agent deletes a project | 7-day trash; revisions | P1 | new N7 |
+| B3 | A bug or agent deletes a project | 7-day trash (built: [trash](trash.md)); revisions | P1 | new N7 |
 | A1 | Invite abused: shared links, account sharing | one account per invite, revocable, admin can suspend and purge | P1 | new N4, new N5 |
 
 ## Abuse policy (for invitees)

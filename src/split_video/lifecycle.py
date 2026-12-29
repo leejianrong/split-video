@@ -41,6 +41,7 @@ from split_video.resumable_upload import STATE_DIR
 from split_video.service_areas import is_service_area
 
 RENDER_DAYS = 30
+TRASH_DAYS = 7  # `trash.TRASH_DAYS`; not imported here (trash.py needs the asset table, lifecycle does not)
 DERIVED_DAYS = 30
 CLOSED_DAYS = 30
 SAMPLE = 50  # how many items a dry run lists
@@ -55,6 +56,17 @@ class RenderRecord:
     finished_at: float
 
 
+@dataclass(frozen=True)
+class TrashRecord:
+    tenant: str
+    id: str
+    kind: str
+    name: str
+    deleted_at: float
+    size: int = 0
+    held_id: str | None = None  # the file of a trashed asset, which the sweep deletes with the row
+
+
 @runtime_checkable
 class TenantData(Protocol):
     """A tenant's database rows (projects, jobs) and the finished renders on record."""
@@ -66,6 +78,12 @@ class TenantData(Protocol):
     def expired_renders(self, before: float) -> list[RenderRecord]:
         """Done render jobs finished before `before`, with the media id each one wrote."""
         ...
+
+    def expired_trash(self, before: float) -> list[TrashRecord]:
+        """Trash items deleted before `before` (7 days ago for the retention rule)."""
+        ...
+
+    def delete_trash(self, tenant: str, item_id: str) -> None: ...
 
 
 class LifecycleError(MediaError):
@@ -266,12 +284,18 @@ class Lifecycle:
         renders_days: int = RENDER_DAYS,
         derived_days: int = DERIVED_DAYS,
         closed_days: int = CLOSED_DAYS,
+        trash_days: int = TRASH_DAYS,
     ) -> dict[str, Any]:
         """Apply the retention rules, or with `execute=False` (the default) only report what they would remove."""
         now = self.clock()
         cut = {
             k: now - d * 86400
-            for k, d in (("renders", renders_days), ("derived", derived_days), ("closed", closed_days))
+            for k, d in (
+                ("renders", renders_days),
+                ("derived", derived_days),
+                ("closed", closed_days),
+                ("trash", trash_days),
+            )
         }
         closed = self.identity.list_closed(cut["closed"])
         closed_ids = {a.id for a in closed}
@@ -300,16 +324,29 @@ class Lifecycle:
                 if is_derived(obj.media_id) and obj.modified < cut["derived"]:
                     derived.append((account.id, obj))
 
+        trash = [r for r in self.data.expired_trash(cut["trash"]) if r.tenant not in closed_ids]
         report: dict[str, Any] = {
             "dry_run": not execute,
             "cutoffs": {k: v for k, v in cut.items()},
             "renders": _section(renders),
             "derived": _section(derived),
+            "trash": {
+                "count": len(trash),
+                "bytes": sum(r.size for r in trash),
+                "items": [
+                    {"account": r.tenant, "id": r.id, "kind": r.kind, "name": r.name, "size": r.size}
+                    for r in trash[:SAMPLE]
+                ],
+            },
             "closed_accounts": {"count": len(closed), "accounts": [a.id for a in closed][:SAMPLE]},
         }
         if execute:
             for tenant, obj in renders + derived:
                 self.media_for(tenant).delete(obj.media_id)
+            for record in trash:
+                if record.held_id:
+                    self.media_for(record.tenant).delete(record.held_id)
+                self.data.delete_trash(record.tenant, record.id)
             report["purged_accounts"] = [self.purge(a.id)["account"] for a in closed]
         return report
 

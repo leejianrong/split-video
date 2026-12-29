@@ -86,6 +86,7 @@ from split_video import condensed_plan as condensed_engine
 from split_video import highlights_video as highlights_video_engine
 from split_video import preview_range as preview_range_module
 from split_video import project as project_module
+from split_video import trash as trash_module
 from split_video.editor.cache import ClassificationCache
 from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out, wait_for_job
 from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
@@ -597,6 +598,33 @@ def create_server(
     async def list_timelines() -> dict[str, Any]:
         """List the timeline projects (multi-clip compositions) in the root."""
         return {"projects": await run(store.list_timelines)}
+
+    @server.tool(annotations=_REPLACES_PROJECT)
+    async def delete_project(name: str) -> dict[str, Any]:
+        """Move the timeline project `name` to the trash (hosted only). It is hidden from list_timelines and can be
+        brought back with restore_trash_item for 7 days, then it is removed for good. Returns the trash item (`id`,
+        `kind`, `name`, `deleted_at`, `expires_at`, `size`). Same JSON as `DELETE /api/v1/compose/projects/{name}`."""
+        return await run(trash_module.delete_project, store, name)
+
+    @server.tool(annotations=_REPLACES_PROJECT)
+    async def delete_asset(asset_id: str) -> dict[str, Any]:
+        """Move an asset's file to the trash and drop it from the library (hosted only). Timelines that use it keep
+        their clips, unlinked, until restore_trash_item brings it back (within 7 days). Its bytes still count against
+        your storage until then. Returns the trash item. Same JSON as `DELETE /api/v1/assets/{asset_id}`."""
+        return await run(trash_module.delete_asset, store, media, asset_id)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def list_trash() -> dict[str, Any]:
+        """What was deleted in the last 7 days: `items` (`id`, `kind` project or asset, `name`, `deleted_at`,
+        `expires_at`, `size`) and `retention_days`. Same JSON as `GET /api/v1/trash`. Hosted only."""
+        return await run(trash_module.list_trash, store)
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def restore_trash_item(item_id: str) -> dict[str, Any]:
+        """Bring a deleted project or asset back (an id from list_trash). A project whose name is taken now is the
+        error trash.name_taken. Returns `item` and `restored` (`kind`, and `name` or `asset` and `media_id`). Same JSON
+        as `POST /api/v1/trash/{id}/restore`. There is no tool to empty the trash: that is a person's decision."""
+        return await run(trash_module.restore, store, media, item_id)
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def create_timeline(name: str) -> dict[str, Any]:

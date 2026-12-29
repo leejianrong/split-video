@@ -51,6 +51,7 @@ from split_video import (
     thumbnails_cli,
     time_index_cli,
     transcribe_cli,
+    trash_cli,
     upload_cli,
     worker_cli,
 )
@@ -339,6 +340,7 @@ ocr_cli.register(app)
 search_cli.register(app)
 time_index_cli.register(app)
 media_report_cli.register(app)
+trash_cli.register(app)
 highlights_cli.register(app)
 dead_stretches_cli.register(app)
 sections_cli.register(app)

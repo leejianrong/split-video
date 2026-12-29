@@ -108,6 +108,7 @@ from split_video.editor.splits import make_router as make_splits_router
 from split_video.editor.thumbnails import make_router as make_thumbnails_router
 from split_video.editor.time_index import make_router as make_time_index_router
 from split_video.editor.transcripts import make_router as make_transcripts_router
+from split_video.editor.trash_routes import make_router as make_trash_router
 from split_video.editor.uploads import make_router as make_uploads_router
 from split_video.editor.usage import make_router as make_usage_router
 from split_video.editor.video_timeline import make_router as make_video_timeline_router
@@ -567,6 +568,7 @@ def create_app(
     app.include_router(make_admin_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_account_router(provider, identity), prefix=API_PREFIX, **guard)
     app.include_router(make_report_router(provider, reports), prefix=API_PREFIX, **guard)
+    app.include_router(make_trash_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider, hosted=identity is not None), prefix=API_PREFIX, **guard)

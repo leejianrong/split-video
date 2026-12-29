@@ -4113,6 +4113,17 @@ export type PublishMetadataOut = {
 };
 
 /**
+ * PurgeOut
+ */
+export type PurgeOut = {
+    item: TrashItemOut;
+    /**
+     * Purged
+     */
+    purged: boolean;
+};
+
+/**
  * RangeBoundsOut
  */
 export type RangeBoundsOut = {
@@ -4751,6 +4762,42 @@ export type ReportStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * RestoreOut
+ */
+export type RestoreOut = {
+    item: TrashItemOut;
+    restored: RestoredOut;
+};
+
+/**
+ * RestoredOut
+ */
+export type RestoredOut = {
+    /**
+     * Asset
+     *
+     * The asset id.
+     */
+    asset?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Media Id
+     *
+     * Where the asset's file is again.
+     */
+    media_id?: string | null;
+    /**
+     * Name
+     *
+     * The project's name.
+     */
+    name?: string | null;
 };
 
 /**
@@ -6063,6 +6110,58 @@ export type TransitionRequest = {
      * Transition
      */
     transition: string;
+};
+
+/**
+ * TrashItemOut
+ */
+export type TrashItemOut = {
+    /**
+     * Deleted At
+     */
+    deleted_at: number;
+    /**
+     * Expires At
+     *
+     * When the sweep removes it for good (7 days after `deleted_at`).
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     *
+     * `project` or `asset`.
+     */
+    kind: string;
+    /**
+     * Name
+     *
+     * The project's name, or the asset's file name.
+     */
+    name: string;
+    /**
+     * Size
+     *
+     * Bytes held in storage (assets); counted against your quota until it is purged.
+     */
+    size: number;
+};
+
+/**
+ * TrashListOut
+ */
+export type TrashListOut = {
+    /**
+     * Items
+     */
+    items: Array<TrashItemOut>;
+    /**
+     * Retention Days
+     */
+    retention_days: number;
 };
 
 /**
@@ -7399,6 +7498,48 @@ export type UploadAssetApiV1AssetsUploadPostResponses = {
 };
 
 export type UploadAssetApiV1AssetsUploadPostResponse = UploadAssetApiV1AssetsUploadPostResponses[keyof UploadAssetApiV1AssetsUploadPostResponses];
+
+export type DeleteAssetApiV1AssetsAssetIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}';
+};
+
+export type DeleteAssetApiV1AssetsAssetIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DeleteAssetApiV1AssetsAssetIdDeleteError = DeleteAssetApiV1AssetsAssetIdDeleteErrors[keyof DeleteAssetApiV1AssetsAssetIdDeleteErrors];
+
+export type DeleteAssetApiV1AssetsAssetIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrashItemOut;
+};
+
+export type DeleteAssetApiV1AssetsAssetIdDeleteResponse = DeleteAssetApiV1AssetsAssetIdDeleteResponses[keyof DeleteAssetApiV1AssetsAssetIdDeleteResponses];
 
 export type GetAssetApiV1AssetsAssetIdGetData = {
     body?: never;
@@ -10661,6 +10802,48 @@ export type CreateProjectApiV1ComposeProjectsPostResponses = {
 };
 
 export type CreateProjectApiV1ComposeProjectsPostResponse = CreateProjectApiV1ComposeProjectsPostResponses[keyof CreateProjectApiV1ComposeProjectsPostResponses];
+
+export type DeleteProjectApiV1ComposeProjectsNameDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/compose/projects/{name}';
+};
+
+export type DeleteProjectApiV1ComposeProjectsNameDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DeleteProjectApiV1ComposeProjectsNameDeleteError = DeleteProjectApiV1ComposeProjectsNameDeleteErrors[keyof DeleteProjectApiV1ComposeProjectsNameDeleteErrors];
+
+export type DeleteProjectApiV1ComposeProjectsNameDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrashItemOut;
+};
+
+export type DeleteProjectApiV1ComposeProjectsNameDeleteResponse = DeleteProjectApiV1ComposeProjectsNameDeleteResponses[keyof DeleteProjectApiV1ComposeProjectsNameDeleteResponses];
 
 export type GetProjectApiV1ComposeProjectsNameGetData = {
     body?: never;
@@ -14079,6 +14262,123 @@ export type GetStateApiV1StateGetResponses = {
 };
 
 export type GetStateApiV1StateGetResponse = GetStateApiV1StateGetResponses[keyof GetStateApiV1StateGetResponses];
+
+export type ListTrashApiV1TrashGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/trash';
+};
+
+export type ListTrashApiV1TrashGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ListTrashApiV1TrashGetError = ListTrashApiV1TrashGetErrors[keyof ListTrashApiV1TrashGetErrors];
+
+export type ListTrashApiV1TrashGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrashListOut;
+};
+
+export type ListTrashApiV1TrashGetResponse = ListTrashApiV1TrashGetResponses[keyof ListTrashApiV1TrashGetResponses];
+
+export type PurgeItemApiV1TrashItemIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/trash/{item_id}';
+};
+
+export type PurgeItemApiV1TrashItemIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type PurgeItemApiV1TrashItemIdDeleteError = PurgeItemApiV1TrashItemIdDeleteErrors[keyof PurgeItemApiV1TrashItemIdDeleteErrors];
+
+export type PurgeItemApiV1TrashItemIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: PurgeOut;
+};
+
+export type PurgeItemApiV1TrashItemIdDeleteResponse = PurgeItemApiV1TrashItemIdDeleteResponses[keyof PurgeItemApiV1TrashItemIdDeleteResponses];
+
+export type RestoreItemApiV1TrashItemIdRestorePostData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/trash/{item_id}/restore';
+};
+
+export type RestoreItemApiV1TrashItemIdRestorePostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type RestoreItemApiV1TrashItemIdRestorePostError = RestoreItemApiV1TrashItemIdRestorePostErrors[keyof RestoreItemApiV1TrashItemIdRestorePostErrors];
+
+export type RestoreItemApiV1TrashItemIdRestorePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: RestoreOut;
+};
+
+export type RestoreItemApiV1TrashItemIdRestorePostResponse = RestoreItemApiV1TrashItemIdRestorePostResponses[keyof RestoreItemApiV1TrashItemIdRestorePostResponses];
 
 export type StartUploadApiV1UploadsPostData = {
     body: UploadStartIn;

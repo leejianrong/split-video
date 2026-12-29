@@ -35,7 +35,7 @@ import threading
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Generic, Literal, Protocol, TypeVar, runtime_checkable
+from typing import Any, Generic, Literal, Protocol, TypeVar, runtime_checkable
 
 from split_video import history, linked_tracks, timeline
 from split_video.errors import RevisionConflictError
@@ -298,6 +298,7 @@ class InMemoryProjectStore:
         self._timelines: dict[str, tuple[Project, int]] = {}
         self._video_timelines: dict[str, tuple[Project, int]] = {}
         self._logs: dict[tuple[str, str], history.Log] = {}
+        self._trash: dict[str, tuple[Any, Any]] = {}  # item id -> (TrashItem, (project, revision, log) for a project)
         # Re-entrant so `change` callbacks can read (never write) the project they are editing.
         self._lock = threading.RLock()
 
@@ -432,6 +433,45 @@ class InMemoryProjectStore:
         check_base_revision("timeline project", name, current, base_revision)
         self._timelines[name] = (project, current + 1)
         return current + 1
+
+    # --- trash (SPL-244, `trash.py`) -------------------------------------------------------
+
+    def trash_timeline(self, name: str, item: Any) -> Any:
+        timeline.validate_name(name)
+        with self._lock:
+            if name not in self._timelines:
+                raise ProjectNotFoundError(f"no project named {name!r}")
+            project, revision = self._timelines.pop(name)
+            self._trash[item.id] = (item, (project, revision, self._logs.pop(("timeline", name), None)))
+        return item
+
+    def untrash_timeline(self, item_id: str) -> str:
+        with self._lock:
+            item, (project, revision, log) = self._trash[item_id]
+            if item.name in self._timelines:
+                raise ProjectExistsError(f"project {item.name!r} already exists")
+            self._timelines[item.name] = (project, revision)
+            if log is not None:
+                self._logs[("timeline", item.name)] = log
+            del self._trash[item_id]
+        return str(item.name)
+
+    def trash_put(self, item: Any) -> None:
+        with self._lock:
+            self._trash[item.id] = (item, None)
+
+    def trash_get(self, item_id: str) -> Any:
+        with self._lock:
+            found = self._trash.get(item_id)
+        return found[0] if found else None
+
+    def trash_list(self) -> list[Any]:
+        with self._lock:
+            return sorted((i for i, _ in self._trash.values()), key=lambda i: -i.deleted_at)
+
+    def trash_remove(self, item_id: str) -> None:
+        with self._lock:
+            self._trash.pop(item_id, None)
 
     def create_timeline(self, name: str) -> Project:
         timeline.validate_name(name)

@@ -27,7 +27,7 @@ The smallest slice that is useful to an invited user: **sign in, upload, edit, r
 | Conflict UI in the browser | SPL-230 | the server already returns 409; the browser shows a plain "reload" error until then |
 | HLS, adaptive streaming | SPL-229 (rest) | proxies over range reads are enough for 10 to 20 users |
 | Billing, plans, usage metering | SPL-235 | no spend, so no billing; revisit with real usage |
-| Public sign-up, full privacy and terms flow, malware scanning | SPL-233, SPL-234 (rest) | gate for opening sign-up |
+| Public sign-up, full privacy and terms flow, malware scanning | SPL-233, SPL-234 (rest; drafts of the [privacy notice](privacy.md) and [terms](terms.md) exist, for legal review) | gate for opening sign-up |
 | Multi-node, HA, backups of originals | | see "when to scale out" in the capacity model |
 | Real-time collaboration, native apps | | ADR 0005 out of scope |
 

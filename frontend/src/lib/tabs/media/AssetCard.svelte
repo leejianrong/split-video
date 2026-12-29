@@ -7,6 +7,8 @@
   import { selection } from '../../state/selection.svelte';
   import type { AssetOut } from '../../api/client';
   import { toasts } from '../../state/toasts.svelte';
+  import { session } from '../../state/session.svelte';
+  import { trash } from '../../state/trash.svelte';
   import { reportEditError } from '../../state/editErrors';
   import { announce } from '../../a11y/announce';
   import Icon from '../../ui/icons/Icon.svelte';
@@ -55,6 +57,10 @@
         `${name} was not found. Fix: move it back into the recordings folder, or import it again.`,
       );
     }
+  }
+
+  async function remove() {
+    await trash.deleteAsset(asset.id, name);
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -124,6 +130,21 @@
         </Button>
       </div>
     {:else}
+      {#if session.hosted}
+        <span class="del">
+          <Button
+            iconOnly
+            size="sm"
+            variant="secondary"
+            aria-label={`Delete ${name}`}
+            title="Move to the trash (you can undo)"
+            onclick={remove}
+            data-testid="media-delete"
+          >
+            <Icon name="trash" size={16} />
+          </Button>
+        </span>
+      {/if}
       <span class="add">
         <!-- A native title, not a Tooltip: a bubble at the card's edge would widen the panel's scroll area. -->
         <Button
@@ -240,21 +261,30 @@
     font-size: var(--font-size-xs);
   }
 
-  .add {
+  .add,
+  .del {
     position: absolute;
     top: var(--space-1);
     right: var(--space-1);
     opacity: 0;
   }
+  .del {
+    right: auto;
+    left: var(--space-1);
+  }
 
   .card:hover .add,
   .card:focus-within .add,
-  .card.selected .add {
+  .card.selected .add,
+  .card:hover .del,
+  .card:focus-within .del,
+  .card.selected .del {
     opacity: 1;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .add {
+    .add,
+    .del {
       transition: opacity var(--duration-fast);
     }
   }

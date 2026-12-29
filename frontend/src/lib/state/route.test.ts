@@ -20,6 +20,13 @@ describe('parseHash', () => {
     expect(parseHash('#/p/gigs/a%20b%23.mp4')).toEqual({ view: 'editor', id: 'gigs/a b#.mp4' });
   });
 
+  it('reads the trash and settings views', () => {
+    expect(parseHash('#/trash')).toEqual({ view: 'trash' });
+    expect(parseHash('#/settings')).toEqual({ view: 'settings' });
+    expect(formatHash({ view: 'trash' })).toBe('#/trash');
+    expect(formatHash({ view: 'settings' })).toBe('#/settings');
+  });
+
   it('keeps the components gallery', () => {
     expect(parseHash('#/dev')).toEqual({ view: 'dev' });
   });
@@ -31,6 +38,8 @@ describe('formatHash', () => {
     { view: 'library', dir: '' },
     { view: 'library', dir: 'my gigs/2026' },
     { view: 'editor', id: 'gigs/a b#?%.mp4' },
+    { view: 'trash' },
+    { view: 'settings' },
     { view: 'dev' },
   ];
   it.each(routes)('round-trips %o', (route) => {

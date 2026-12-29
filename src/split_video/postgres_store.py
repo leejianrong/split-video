@@ -250,6 +250,21 @@ CREATE TABLE sv_quarantine (
 CREATE INDEX sv_quarantine_status ON sv_quarantine (status, created_at DESC);
 """
 
+# Trash and undo (SPL-244): deleted projects and assets wait here for 7 days.
+TRASH_MIGRATION = """
+CREATE TABLE sv_trash (
+    id          text PRIMARY KEY,
+    tenant      text NOT NULL,
+    kind        text NOT NULL CHECK (kind IN ('project', 'asset')),
+    name        text NOT NULL,
+    deleted_at  double precision NOT NULL,
+    size        bigint NOT NULL DEFAULT 0,
+    payload     jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX sv_trash_tenant ON sv_trash (tenant, deleted_at DESC);
+CREATE INDEX sv_trash_deleted ON sv_trash (deleted_at);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -271,6 +286,7 @@ MIGRATIONS = [
     GATE_MIGRATION,
     LIFECYCLE_MIGRATION,
     SAFETY_MIGRATION,
+    TRASH_MIGRATION,
 ]
 
 
@@ -531,6 +547,91 @@ class PostgresProjectStore:
             self._put(conn, "timeline", name, timeline_document(project, 0), log=None)
         announce_revision(RevisionChange("timeline", name, 0, self))
         return project
+
+    # --- trash (SPL-244, `trash.py`; table `sv_trash`, migration 9) -------------------------------
+
+    def trash_timeline(self, name: str, item: Any) -> Any:
+        from psycopg.types.json import Jsonb
+
+        timeline.validate_name(name)
+        with self._write("timeline", name) as conn:
+            found = self._row(conn, "timeline", name)
+            if found is None:
+                raise ProjectNotFoundError(f"no project named {name!r}")
+            revision, document, log = found
+            payload = {"revision": revision, "document": document, "history": log}
+            conn.execute(
+                "INSERT INTO sv_trash (id, tenant, kind, name, deleted_at, size, payload) VALUES (%s,%s,%s,%s,%s,0,%s)",
+                (item.id, self._tenant, "project", name, item.deleted_at, Jsonb(payload)),
+            )
+            conn.execute(
+                "DELETE FROM sv_projects WHERE tenant = %s AND kind = 'timeline' AND project_id = %s",
+                (self._tenant, name),
+            )
+        announce_revision(RevisionChange("timeline", name, revision, self))
+        return item
+
+    def untrash_timeline(self, item_id: str) -> str:
+        from psycopg.types.json import Jsonb
+
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                "SELECT name, payload FROM sv_trash WHERE tenant = %s AND id = %s AND kind = 'project' FOR UPDATE",
+                (self._tenant, item_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(item_id)
+            name, payload = row
+            conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"{len(self._tenant)}:{self._tenant}:timeline:{name}",),
+            )
+            if self._row(conn, "timeline", name) is not None:
+                raise ProjectExistsError(f"project {name!r} already exists")
+            conn.execute(
+                "INSERT INTO sv_projects (tenant, kind, project_id, revision, document, history) "
+                "VALUES (%s, 'timeline', %s, %s, %s, %s)",
+                (
+                    self._tenant, name, payload["revision"], Jsonb(payload["document"]),
+                    None if payload.get("history") is None else Jsonb(payload["history"]),
+                ),
+            )  # fmt: skip
+            conn.execute("DELETE FROM sv_trash WHERE tenant = %s AND id = %s", (self._tenant, item_id))
+        return str(name)
+
+    _TRASH_COLUMNS = "id, kind, name, deleted_at, size, payload"
+
+    def trash_put(self, item: Any) -> None:
+        from psycopg.types.json import Jsonb
+
+        with self._pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO sv_trash (id, tenant, kind, name, deleted_at, size, payload) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                (item.id, self._tenant, item.kind, item.name, item.deleted_at, item.size, Jsonb(item.payload)),
+            )
+
+    def trash_get(self, item_id: str) -> Any:
+        from split_video.trash import TrashItem
+
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                f"SELECT {self._TRASH_COLUMNS} FROM sv_trash WHERE tenant = %s AND id = %s", (self._tenant, item_id)
+            ).fetchone()
+        return TrashItem(*row) if row else None
+
+    def trash_list(self) -> list[Any]:
+        from split_video.trash import TrashItem
+
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {self._TRASH_COLUMNS} FROM sv_trash WHERE tenant = %s ORDER BY deleted_at DESC",
+                (self._tenant,),
+            ).fetchall()
+        return [TrashItem(*r) for r in rows]
+
+    def trash_remove(self, item_id: str) -> None:
+        with self._pool.connection() as conn:
+            conn.execute("DELETE FROM sv_trash WHERE tenant = %s AND id = %s", (self._tenant, item_id))
 
     # --- undo and redo -----------------------------------------------------------------
 

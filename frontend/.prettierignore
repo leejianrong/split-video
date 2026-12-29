@@ -4,3 +4,4 @@ package-lock.json
 
 src/lib/api/generated
 e2e-results
+public/legal
