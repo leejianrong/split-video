@@ -43,7 +43,7 @@ def clip_bytes(tmp_path_factory):
 
 
 @pytest.fixture
-def hosted_app(pg_pool, s3_area, idp):
+def hosted_app(pg_pool, s3_area, idp, exclusive_workers):
     from split_video.hosted_app import create_hosted_app
 
     client, bucket, base = s3_area("s3-moto")

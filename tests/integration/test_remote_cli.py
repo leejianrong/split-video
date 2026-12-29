@@ -45,7 +45,7 @@ def clip(tmp_path_factory):
 
 
 @pytest.fixture
-def server(pg_pool, s3_area, idp, monkeypatch, tmp_path):
+def server(pg_pool, s3_area, idp, monkeypatch, tmp_path, exclusive_workers):
     """(base URL, a browser client signed in as ann): the hosted app on a random port, with a render worker."""
     from split_video import worker_cli
     from split_video.hosted_app import create_hosted_app
