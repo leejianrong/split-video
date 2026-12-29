@@ -10,6 +10,7 @@
   import { router } from './lib/state/route.svelte';
   import { session } from './lib/state/session.svelte';
   import SignInView from './lib/auth/SignInView.svelte';
+  import SharedView from './lib/share/SharedView.svelte';
   import { ui } from './lib/state/ui.svelte';
   import ShortcutHelp from './lib/ui/ShortcutHelp.svelte';
   import ToastHost from './lib/ui/ToastHost.svelte';
@@ -27,8 +28,9 @@
   });
 
   // Hosted mode asks for a sign-in first; local mode (the server answers 501 to the session probe) shows the app as it was.
+  // A share link needs no account, so it skips the session probe entirely.
   $effect(() => {
-    void session.load();
+    if (router.current.view !== 'shared') void session.load();
   });
 
   // Opening: #/p/<id> loads that project, again after a reload, and again when the id changes.
@@ -45,7 +47,9 @@
   });
 </script>
 
-{#if gate === 'checking'}
+{#if route.view === 'shared'}
+  <SharedView token={route.token} />
+{:else if gate === 'checking'}
   <!-- one quick request decides local or hosted; nothing is shown (and nothing else is asked) until it answers -->
 {:else if gate === 'signed-out'}
   <SignInView />

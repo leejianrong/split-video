@@ -31,8 +31,10 @@ class Principal:
     name: str | None = None
     kind: PrincipalKind = "local"
     scopes: frozenset[str] = frozenset(SCOPES)
-    credential: str = ""  # how the caller proved who they are, for hosted users: "session" or "key"
+    credential: str = ""  # how the caller proved who they are, for hosted users: "session", "key" or "share"
     key_id: str = ""  # the API key's id when `credential` is "key" (what usage is counted against); else empty
+    share_id: str = ""  # a share link's id when `credential` is "share" (shares.py); `id` is then the owner's
+    share_project: str = ""  # the one project a share link opens
 
 
 # The one user of a local, single-user install; also the owner of jobs nobody submitted on a request's behalf.
