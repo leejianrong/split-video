@@ -103,6 +103,7 @@ from split_video.jobs import (
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaNotFoundError, MediaOutsideRootError, MediaStore
+from split_video.reports import ReportService
 from split_video.store import HistoryKind, ProjectStore
 from split_video.timeline import OutsideRootError, SourceNotFoundError, TimelineError
 
@@ -256,6 +257,7 @@ def create_server(
     inline_render: bool = True,
     caller: Callable[[], Principal] | None = None,
     usage: Callable[[int, str | None], dict[str, Any]] | None = None,
+    reports: ReportService | None = None,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
     files next to the videos); tests pass in-memory ones. Queued renders (`queue_renders`) run on `jobs`, by
@@ -264,7 +266,7 @@ def create_server(
     that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused. `inline_render=False` (hosted: no ffmpeg
     inside the API process) makes `render_timeline` refuse and point at `queue_renders`, which runs on the job queue.
     `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's. `usage`
-    (hosted) builds the report `get_usage` returns."""
+    (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -2520,6 +2522,22 @@ def create_server(
 
         return await run(build)
 
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def report_content(
+        reason: str, sha256: str | None = None, media_id: str | None = None, details: str = ""
+    ) -> dict[str, Any]:
+        """Report content to the operator as copyright infringement, illegal or abusive (hosted only). `reason` is
+        `copyright`, `illegal`, `abuse` or `other`. Name the content by `sha256` (best) or by a `media_id` in your
+        library (its hash is looked up), and say in `details` (at most 2000 characters) what is wrong. At most a few a
+        minute (429 `rate.limited`). Returns the report with its `id` and `status`. Same JSON as
+        `POST /api/v1/reports`."""
+        if reports is None:
+            raise IdentityError("reports exist only on a hosted server", "auth.not_configured")
+        who = viewer()
+        return await run(
+            lambda: reports.create(who.id, media, reason=reason, details=details, sha256=sha256, media_id=media_id)
+        )
+
     # --- resumable upload to an object store (hosted workspaces; resumable_upload.py) ---------------------------
 
     @server.tool(annotations=_EDITS_PROJECT)
@@ -2530,7 +2548,8 @@ def create_server(
         file was stored before it answers `status` "complete" with `deduplicated` true and sends nothing. Otherwise
         call get_upload_part_urls and PUT each part's bytes to its URL yourself (an HTTP PUT with the `headers`
         given, never through a tool), then complete_upload. The file is checked on completion against 6 hours,
-        4096 px wide and 60 fps (`limits`)."""
+        4096 px wide and high and 60 fps (`limits`), a list of accepted formats and codecs, and a content scan; a
+        playlist or script is refused (`upload.unsafe_input`)."""
         return await run(resumable_upload.start, media, name, size, sha256, folder)
 
     @server.tool(annotations=_READ_ONLY)

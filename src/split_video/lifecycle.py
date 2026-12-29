@@ -38,6 +38,7 @@ from split_video.media_store import (
 )
 from split_video.project_documents import ProjectDocument
 from split_video.resumable_upload import STATE_DIR
+from split_video.service_areas import is_service_area
 
 RENDER_DAYS = 30
 DERIVED_DAYS = 30
@@ -82,6 +83,11 @@ def is_state(media_id: str) -> bool:
     return media_id.startswith(f"{STATE_DIR}/")
 
 
+def is_hidden(media_id: str) -> bool:
+    """The service's own objects (upload state, held uploads, trash): never exported or served (`service_areas.py`)."""
+    return is_service_area(media_id)
+
+
 def _bytes(objects: list[StoredObject]) -> int:
     return sum(o.size for o in objects)
 
@@ -102,7 +108,7 @@ def export_manifest(
         raise ValueError(f"expires_in must be between 1 and {EXPORT_LINK_SECONDS} seconds")
     files = []
     for obj in sorted(media.iter_objects(), key=lambda o: o.media_id):
-        if is_derived(obj.media_id) or is_state(obj.media_id):
+        if is_derived(obj.media_id) or is_hidden(obj.media_id):
             continue
         entry: dict[str, Any] = {"media_id": obj.media_id, "size": obj.size, "modified": obj.modified}
         if isinstance(media, PresigningMediaStore):

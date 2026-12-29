@@ -217,6 +217,39 @@ CREATE TABLE sv_blocked_hashes (
 );
 """
 
+# Content safety (SPL-233): abuse reports and uploads held back by a failed scan.
+SAFETY_MIGRATION = """
+CREATE TABLE sv_reports (
+    id           text PRIMARY KEY,
+    reporter     text NOT NULL,
+    reason       text NOT NULL,
+    details      text NOT NULL DEFAULT '',
+    sha256       text,
+    media_id     text,
+    created_at   double precision NOT NULL,
+    status       text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+    resolution   text NOT NULL DEFAULT '',
+    resolved_by  text,
+    resolved_at  double precision,
+    note         text NOT NULL DEFAULT ''
+);
+CREATE INDEX sv_reports_status ON sv_reports (status, created_at DESC);
+CREATE INDEX sv_reports_reporter ON sv_reports (reporter, created_at DESC);
+CREATE TABLE sv_quarantine (
+    id          text PRIMARY KEY,
+    tenant      text NOT NULL,
+    name        text NOT NULL,
+    held_id     text NOT NULL,
+    sha256      text NOT NULL,
+    size        bigint NOT NULL,
+    scanner     text NOT NULL,
+    detail      text NOT NULL DEFAULT '',
+    created_at  double precision NOT NULL,
+    status      text NOT NULL DEFAULT 'held' CHECK (status IN ('held', 'deleted'))
+);
+CREATE INDEX sv_quarantine_status ON sv_quarantine (status, created_at DESC);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -237,6 +270,7 @@ MIGRATIONS = [
     LIMITS_MIGRATION,
     GATE_MIGRATION,
     LIFECYCLE_MIGRATION,
+    SAFETY_MIGRATION,
 ]
 
 

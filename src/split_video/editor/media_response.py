@@ -17,6 +17,7 @@ from fastapi import HTTPException, Request
 from starlette.responses import Response, StreamingResponse
 
 from split_video.media_store import MediaNotFoundError, MediaStore
+from split_video.service_areas import is_service_area
 
 CHUNK = 64 * 1024
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
@@ -58,6 +59,8 @@ def _stream(media: MediaStore, media_id: str, start: int, end: int) -> Iterator[
 
 
 def media_response(media: MediaStore, media_id: str, request: Request) -> Response:
+    if is_service_area(media_id):  # upload state, held and deleted files are the service's, not the user's
+        raise HTTPException(status_code=404, detail="file not found")
     try:
         stat = media.stat(media_id)
     except MediaNotFoundError:

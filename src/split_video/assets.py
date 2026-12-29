@@ -76,6 +76,7 @@ from typing import Any, NamedTuple
 
 from split_video.ffmpeg import AudioTrack, MediaInfo, ProbeError, audio_track_from_dict
 from split_video.media_store import MediaError, MediaStat, MediaStore
+from split_video.service_areas import is_service_area
 from split_video.timeline import AssetNotFoundError, Project, SourceNotFoundError, TimelineError, source_media_id
 
 TABLE_VERSION = 2  # 2: rows may carry `audio_tracks`; a version 1 table loads as it is (the key is read if present)
@@ -265,7 +266,7 @@ class AssetBook:
         Raises `MediaOutsideRootError` for a path outside the workspace, `SourceNotFoundError`
         if it isn't a file and `ProbeError` if it isn't readable media."""
         media_id = self.media.resolve(path)
-        if not self.media.is_file(media_id):
+        if is_service_area(media_id) or not self.media.is_file(media_id):
             raise SourceNotFoundError(f"file not found: {path}")
         stat = self.media.stat(media_id)
         unchanged = self.unchanged(media_id, stat)

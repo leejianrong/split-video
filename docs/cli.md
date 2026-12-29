@@ -105,6 +105,10 @@ split-video upload complete UPLOAD_ID
 split-video upload abort UPLOAD_ID
 ```
 
+## Abuse reports and held uploads (hosted, run on the server)
+
+`split-video abuse-report create --account ID --reason copyright|illegal|abuse|other [--sha256 H | --media-id M] [--details T]` files a report as that account (the JSON of `POST /api/v1/reports`). The operator's side: `split-video admin report list|add|resolve` and `admin quarantine list|delete`. Details in [safety](hosted/safety.md).
+
 ## Worker (hosted deployments)
 
 `split-video login --server URL [--scope "read write render"]` signs the command line in to a hosted server with the OAuth device flow and keeps the API key it gets in `~/.config/split-video/credentials.json` (mode 0600; never printed). `split-video logout --server URL` revokes it. Account commands with no MCP twin; the other commands do not use the key yet. See [identity](hosted/identity.md).

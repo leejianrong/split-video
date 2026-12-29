@@ -27,7 +27,7 @@ URL = f"{HOSTED_ORIGIN}/mcp"
 class McpWorld:
     """A hosted app (in-memory tenant stores, real keys and scopes through the fake provider) with `/mcp` mounted."""
 
-    def __init__(self, tmp_path, hosted, idp, *, governor=None, jobs=None):
+    def __init__(self, tmp_path, hosted, idp, *, governor=None, jobs=None, reports=None):
         self.media: dict[str, InMemoryMediaStore] = {}
         self.projects: dict[str, InMemoryProjectStore] = {}
         self.provider = TenantStoreProvider(
@@ -36,9 +36,15 @@ class McpWorld:
         )
         self.jobs = jobs if jobs is not None else InProcessJobQueue()
         self.app = create_app(
-            tmp_path, hosted_defaults(), provider=self.provider, jobs=self.jobs, identity=hosted, governor=governor
+            tmp_path,
+            hosted_defaults(),
+            provider=self.provider,
+            jobs=self.jobs,
+            identity=hosted,
+            governor=governor,
+            reports=reports,
         )
-        self.mcp = mount_mcp(self.app, self.provider, self.jobs, hosted.service, governor=governor)
+        self.mcp = mount_mcp(self.app, self.provider, self.jobs, hosted.service, governor=governor, reports=reports)
         self.hosted, self.idp = hosted, idp
         self.accounts: dict[str, TestClient] = {}
 

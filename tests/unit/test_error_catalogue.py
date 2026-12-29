@@ -120,6 +120,12 @@ def _auth_error(code, **details):
     return IdentityError("sample", code, **details)
 
 
+def _report_error(code):
+    from split_video.reports import ReportError
+
+    return ReportError("sample", code)
+
+
 def _samples() -> dict[str, BaseException]:
     segments = [SavedSegment(0.0, 10.0), SavedSegment(10.0, 20.0)]
     return {
@@ -160,6 +166,13 @@ def _samples() -> dict[str, BaseException]:
         "upload.checksum_mismatch": _upload_error("upload.checksum_mismatch"),
         "upload.limit_exceeded": _upload_error("upload.limit_exceeded", limit="max_fps"),
         "upload.unsupported_format": _upload_error("upload.unsupported_format", reason="the container is not accepted"),
+        "upload.quarantined": _upload_error("upload.quarantined", scanner="clamdscan"),
+        "upload.scan_unavailable": _upload_error("upload.scan_unavailable", scanner="clamdscan"),
+        "report.invalid": _report_error("report.invalid"),
+        "report.not_found": _report_error("report.not_found"),
+        "report.already_resolved": _report_error("report.already_resolved"),
+        "report.no_content_hash": _report_error("report.no_content_hash"),
+        "quarantine.not_found": _auth_error("quarantine.not_found"),
         "upload.unsafe_input": _upload_error("upload.unsafe_input", reason="an HLS or M3U playlist"),
         "download.not_found": _download_error("download.not_found"),
         "download.not_ready": _download_error("download.not_ready"),

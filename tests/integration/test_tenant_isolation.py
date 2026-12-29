@@ -39,6 +39,7 @@ ADMIN = {"/admin/invites", "/admin/invites/{invite_id}"}
 ACCOUNT = {
     "/account/close",
     "/account/export",
+    "/reports",
     "/auth/device/approve",
     "/auth/keys",
     "/auth/keys/{key_id}",

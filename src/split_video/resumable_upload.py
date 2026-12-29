@@ -15,8 +15,9 @@ in the CLI, the `*_upload` MCP tools) and return exactly the dicts built here.
 Limits (docs/hosted/capacity-model.md): 10 GB, 6 hours, 4096 px wide and high, 60 fps. The size is enforced when the
 upload is started and again on every part (a URL signs its exact length) and on completion. Duration, size and frame
 rate are only known from the file, so they are checked on completion, after `upload_validation.validate` (text and
-playlist refusal, container and codec allow-list; SPL-238) with the same probe. A file that fails any check is deleted:
-a rejected upload leaves no stored object.
+playlist refusal, container and codec allow-list; SPL-238) with the same probe, then the content scan (SPL-233) when the
+store's guard has a scanner. A file that fails a check is deleted: a rejected upload leaves no stored object, except a
+scan match, which is held in the quarantine area for the operator (`quarantine.py`) and never served.
 
 State lives in the store, next to the media, as `.split-video-uploads/<upload_id>.json`, so any server replica can
 continue an upload and nothing is kept in memory. The dedup index is `.split-video-uploads/by-hash/<sha256>.json`;
@@ -31,11 +32,14 @@ import json
 import math
 import re
 import secrets
+import shutil
 import time
 from typing import Any
 
 from split_video import media_import, upload_validation
+from split_video.content_scanner import ScanResult
 from split_video.ffmpeg import MediaInfo, ProbeError
+from split_video.identity import acting_principal
 from split_video.media_import import ImportError_ as UploadError
 from split_video.media_store import (
     MediaNotFoundError,
@@ -44,6 +48,8 @@ from split_video.media_store import (
     PresignedRequest,
     UploadedPart,
 )
+from split_video.quarantine import QUARANTINE_DIR, QuarantineEntry
+from split_video.service_areas import UPLOAD_STATE_DIR
 
 MAX_BYTES = 10 * 1024**3
 MAX_DURATION_SECONDS = 6 * 3600
@@ -60,7 +66,7 @@ LIMITS = {
     "max_height": MAX_HEIGHT,
     "max_fps": MAX_FPS,
 }
-STATE_DIR = ".split-video-uploads"
+STATE_DIR = UPLOAD_STATE_DIR
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _HASH_CHUNK = 8 * 1024 * 1024
 
@@ -242,13 +248,36 @@ def part_urls(media: MediaStore, upload_id: str, part_numbers: list[int]) -> dic
     return {"upload_id": upload_id, "parts": parts}
 
 
-def _sha256_and_probe(media: MediaStore, media_id: str) -> tuple[str, MediaInfo]:
-    with media.local_path(media_id) as path:
-        digest = hashlib.sha256()
-        with open(path, "rb") as f:
-            while chunk := f.read(_HASH_CHUNK):
-                digest.update(chunk)
-        return digest.hexdigest(), upload_validation.validate(path)
+def _sha256_of(path: Any) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(_HASH_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _by_media_id(media_id: str) -> str:
+    return f"{STATE_DIR}/by-media/{hashlib.sha256(media_id.encode()).hexdigest()}.json"
+
+
+def hash_of(media: MediaStore, media_id: str) -> str | None:
+    """The SHA-256 an accepted upload of `media_id` was announced with (from the index written at completion), or None."""
+    record = _read(media, _by_media_id(media_id))
+    return str(record["sha256"]) if record and isinstance(record.get("sha256"), str) else None
+
+
+def _hold(media: MediaStore, guard: Any, session: dict[str, Any], path: Any, scan: ScanResult) -> None:
+    """Copy the scanned file to the quarantine area and record it for the operator (SPL-233, `quarantine.py`)."""
+    held_id = f"{QUARANTINE_DIR}/{session['upload_id']}/{session['name']}"
+    with media.write_local(held_id) as target:
+        shutil.copyfile(path, target)
+    who = acting_principal()
+    guard.quarantine.add(
+        QuarantineEntry(
+            session["upload_id"], who.id if who else "", session["name"], held_id, session["sha256"],
+            int(session["size"]), scan.scanner, scan.detail, scan.at or time.time(),
+        )
+    )  # fmt: skip
 
 
 def check_caps(info: MediaInfo) -> None:
@@ -299,27 +328,44 @@ def complete(media: MediaStore, upload_id: str) -> dict[str, Any]:
         guard.check_room(media, int(session["size"]), upload_id)
     media_id = session["media_id"]
     store.multipart_complete(media_id, session["token"], [stored[n] for n in sorted(stored)])
+    scan: ScanResult | None = None
     try:
-        digest, info = _sha256_and_probe(media, media_id)
-        if digest != session["sha256"]:
-            raise _fail(
-                "the stored file does not match the sha256 given at the start",
-                "upload.checksum_mismatch",
-                expected=session["sha256"],
-                actual=digest,
-            )
-        check_caps(info)
-        if guard is not None:
-            guard.check_hash(digest)
+        with media.local_path(media_id) as path:
+            digest = _sha256_of(path)
+            if digest != session["sha256"]:
+                raise _fail(
+                    "the stored file does not match the sha256 given at the start",
+                    "upload.checksum_mismatch",
+                    expected=session["sha256"],
+                    actual=digest,
+                )
+            check_caps(upload_validation.validate(path))
+            if guard is not None:
+                guard.check_hash(digest)
+                scan = guard.scan(path)
+            if scan is not None and scan.verdict == "infected":
+                _hold(media, guard, session, path, scan)
+                raise _fail(
+                    "the file was held back by the content scan and is not available",
+                    "upload.quarantined",
+                    scanner=scan.scanner,
+                )
+            if scan is not None and scan.verdict == "error":
+                raise _fail(
+                    "the content scan could not run; try the upload again later",
+                    "upload.scan_unavailable",
+                    scanner=scan.scanner,
+                )
     except ProbeError as exc:
         _discard(media, session)
         raise _fail(str(exc), "media.unreadable") from None
     except BaseException:
         _discard(media, session)
         raise
-    done = {**session, "status": "complete", "token": None}
+    done = {**session, "status": "complete", "token": None, **({"scan": scan.to_dict()} if scan else {})}
     _write(media, _session_id(upload_id), done)
     _write(media, f"{STATE_DIR}/by-hash/{session['sha256']}.json", done)
+    _write(media, _by_media_id(media_id), {"media_id": media_id, "sha256": session["sha256"]})
     return _out(done)
 
 

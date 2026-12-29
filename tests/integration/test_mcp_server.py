@@ -43,6 +43,7 @@ async def test_exposes_the_documented_tools(root):
         "start_upload",
         "get_download_url",
         "get_usage",
+        "report_content",
         "get_upload",
         "get_upload_part_urls",
         "complete_upload",

@@ -45,6 +45,8 @@ class Limits:
     user_burst: int = 100
     public_rpm: int = 20  # sign-in and device-flow routes, per client address: nothing there needs more
     public_burst: int = 10
+    reports_rpm: int = 1  # abuse reports per account (SPL-233): a refill of one a minute ...
+    reports_burst: int = 5  # ... after five at once
     renders_running_per_user: int = 1  # enforced by the workers (`tenant_kind_limits`)
     renders_queued_per_user: int = 5
     queued_overall: int = 20
@@ -191,6 +193,20 @@ class Governor:
             return None
         decision = self.limiter.hit(f"public:{client}", lim.public_rpm, max(1, lim.public_burst))
         return None if decision.allowed else rate_limited("address", decision)
+
+
+def report_limit(limiter: RateLimiter, limits: Limits) -> Callable[[str], None]:
+    """The check `ReportService` makes before filing a report: a bucket of its own per account (`reports_rpm`, `reports_burst`),
+    so a script cannot flood the operator's queue even within the general request limits."""
+
+    def check(account_id: str) -> None:
+        if not limits.reports_rpm:
+            return
+        decision = limiter.hit(f"report:{account_id}", limits.reports_rpm, max(1, limits.reports_burst))
+        if not decision.allowed:
+            raise rate_limited("account (reports)", decision)
+
+    return check
 
 
 class LimitedJobs:

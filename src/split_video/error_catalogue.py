@@ -475,6 +475,54 @@ _register(
     status=422,
 )
 _register(
+    "upload.quarantined",
+    "The content scanner matched the uploaded file. It was removed from the library and is held for the operator; it "
+    "cannot be served, downloaded or used.",
+    "If you think the match is wrong, tell the operator (the upload id is in `details`); otherwise upload a different "
+    "file.",
+    status=422,
+)
+_register(
+    "upload.scan_unavailable",
+    "The content scan could not run (the scanner timed out or failed), so the file was not accepted and was deleted. "
+    "This is the service's problem, not the file's.",
+    "Send the upload again in a few minutes (`POST /api/v1/uploads`, MCP `start_upload`, CLI `upload put`); earlier uploads are not affected.",
+    status=503,
+)
+_register(
+    "report.invalid",
+    "An abuse report is missing something or has a bad value: the reason must be `copyright`, `illegal`, `abuse` or "
+    "`other`, `sha256` is 64 hexadecimal digits, details are at most 2000 characters, and the content must be named by "
+    "`sha256` or `media_id` or described in `details`.",
+    "Send a `reason` from the list and say which content it is about (the file's SHA-256 is best).",
+    status=422,
+)
+_register(
+    "report.not_found",
+    "No report has this id.",
+    "List the reports (`split-video admin report list --status all`) and use an id from that list.",
+    status=404,
+)
+_register(
+    "report.already_resolved",
+    "The report was already resolved or dismissed.",
+    "Read it with `split-video admin report list --status all`; open a new report if the content came back.",
+    status=409,
+)
+_register(
+    "report.no_content_hash",
+    "A takedown needs the content hash, and this report names none.",
+    "Find the file's SHA-256 (the dry run of `split-video admin takedown`, or the owner's upload record), then add it "
+    "with `admin report add` or dismiss this report.",
+    status=422,
+)
+_register(
+    "quarantine.not_found",
+    "No held upload has this id.",
+    "List what is held with `split-video admin quarantine list` and use an id from that list.",
+    status=404,
+)
+_register(
     "admin.user_not_found",
     "No account has this id.",
     "List the accounts (`split-video admin user list`) and use an id from that list.",

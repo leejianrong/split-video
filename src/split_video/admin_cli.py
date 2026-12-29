@@ -23,6 +23,10 @@ keys_app = typer.Typer(help="API keys of an account.")
 admin_app.add_typer(invite_app, name="invite")
 admin_app.add_typer(user_app, name="user")
 admin_app.add_typer(keys_app, name="keys")
+report_app = typer.Typer(help="Abuse reports: list, add (from an email), resolve (dismiss or take down).")
+quarantine_app = typer.Typer(help="Uploads held back by the content scan.")
+admin_app.add_typer(report_app, name="report")
+admin_app.add_typer(quarantine_app, name="quarantine")
 
 ACTOR_OPT = typer.Option("", "--actor", help="Who is acting, for the audit log (default: cli:<your OS user>).")
 
@@ -36,6 +40,7 @@ def _service(pool: Any, actor: str, with_data: bool = False):
     from split_video.identity_service import IdentityService
     from split_video.postgres_identity import PostgresIdentityStore
     from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
+    from split_video.postgres_safety import PostgresQuarantine, PostgresReportStore
 
     identity = IdentityService(PostgresIdentityStore(pool))
     return AdminService(
@@ -44,6 +49,8 @@ def _service(pool: Any, actor: str, with_data: bool = False):
         PostgresAuditLog(pool),
         actor or f"cli:{getpass.getuser()}",
         lifecycle=lifecycle_from_env(pool, identity.store) if with_data else None,
+        reports=PostgresReportStore(pool),
+        quarantine=PostgresQuarantine(pool),
     )
 
 
@@ -200,6 +207,61 @@ def keys_revoke(
 ) -> None:
     """Revoke every API key of an account."""
     _run(actor, lambda a: a.revoke_keys(user))
+
+
+@report_app.command("list")
+def report_list(
+    status: str = typer.Option("open", "--status", help="open, resolved, dismissed or all."),
+    limit: int = typer.Option(100, "--limit", min=1, max=1000),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """List abuse reports, newest first."""
+    _run(actor, lambda a: {"reports": a.list_reports(None if status == "all" else status, limit)})
+
+
+@report_app.command("add")
+def report_add(
+    reason: str = typer.Option(..., "--reason", help="copyright, illegal, abuse or other."),
+    sha256: str = typer.Option("", "--sha256", help="The content's SHA-256, if known."),
+    details: str = typer.Option("", "--details", help="What was reported, and by whom (at most 2000 characters)."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Record a complaint that came by email, so it is tracked and audited like the others."""
+    _run(actor, lambda a: a.add_report(reason, details, sha256 or None))
+
+
+@report_app.command("resolve")
+def report_resolve(
+    report_id: str = typer.Argument(..., help="A report id from `report list`."),
+    action: str = typer.Option(
+        ..., "--action", help="`dismiss`, or `takedown` (block the hash, remove it for everyone)."
+    ),
+    confirm: str = typer.Option("", "--confirm", help="For takedown: repeat the content hash. Without it: a dry run."),
+    note: str = typer.Option("", "--note", help="Kept with the report and in the audit log."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Close a report. `takedown` is a DRY RUN unless `--confirm HASH` is given; it then does what `admin takedown`
+    does and marks the report resolved."""
+    _run(actor, lambda a: a.resolve_report(report_id, action, confirm or None, note), with_data=True)
+
+
+@quarantine_app.command("list")
+def quarantine_list(
+    status: str = typer.Option("held", "--status", help="held, deleted or all."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Uploads held back by the content scan: who, what, which scanner matched."""
+    _run(actor, lambda a: {"held": a.list_quarantine(None if status == "all" else status)})
+
+
+@quarantine_app.command("delete")
+def quarantine_delete(
+    entry_id: str = typer.Argument(..., help="An upload id from `quarantine list`."),
+    confirm: str = typer.Option("", "--confirm", help="Repeat the id to really delete. Without it: a dry run."),
+    actor: str = ACTOR_OPT,
+) -> None:
+    """Delete a held upload's bytes for good. A DRY RUN unless `--confirm ID` is given."""
+    _run(actor, lambda a: a.delete_quarantined(entry_id, confirm or None), with_data=True)
 
 
 @admin_app.command("audit")

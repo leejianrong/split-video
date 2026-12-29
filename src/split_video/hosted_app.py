@@ -19,14 +19,15 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from split_video import ffmpeg, postgres_store
+from split_video import ffmpeg, postgres_store, resumable_upload
 from split_video.admission import UploadAdmission
+from split_video.content_scanner import scanner_from_env
 from split_video.editor.app import create_app
 from split_video.editor.identity_auth import HostedAuth
 from split_video.editor.schemas import StateParams
 from split_video.identity import acting_principal
 from split_video.jobs import PREVIEW_RANGE, RENDER, render_concurrency_from_env
-from split_video.limits import CLIENT_IP_HEADER_ENV, Governor, LimitedJobs, Limits
+from split_video.limits import CLIENT_IP_HEADER_ENV, Governor, LimitedJobs, Limits, report_limit
 from split_video.mcp_hosted import mount_mcp
 from split_video.media_store import UploadedPart
 from split_video.oidc import OidcClient
@@ -35,7 +36,9 @@ from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
 from split_video.postgres_jobs import PostgresJobQueue
 from split_video.postgres_lifecycle import PostgresBlocklist
 from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
+from split_video.postgres_safety import PostgresQuarantine, PostgresReportStore
 from split_video.quota import StorageQuota
+from split_video.reports import ReportService
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
 from split_video.store_provider import TenantStoreProvider
 from split_video.upload_guard import UploadGuard
@@ -55,8 +58,11 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     meter = UsageMeter(PostgresUsageStore(pool))
     quota = StorageQuota.from_env(env)
     admission = UploadAdmission.from_env(env, client, config.bucket, config.prefix)
-    guard = UploadGuard(quota, PostgresBlocklist(pool), admission)
-    governor = Governor(limits, PostgresRateLimiter(pool), meter, env.get(CLIENT_IP_HEADER_ENV), quota)
+    guard = UploadGuard(
+        quota, PostgresBlocklist(pool), admission, scanner_from_env(env), PostgresQuarantine(pool)
+    )  # the scanner is a no-op unless the operator set SPLIT_VIDEO_SCAN_COMMAND
+    limiter = PostgresRateLimiter(pool)
+    governor = Governor(limits, limiter, meter, env.get(CLIENT_IP_HEADER_ENV), quota)
     provider = TenantStoreProvider(
         lambda tenant: postgres_store.PostgresProjectStore(pool, tenant),
         lambda tenant: MeteredS3MediaStore(
@@ -68,8 +74,13 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     identity = HostedAuth.from_env(
         env, PostgresIdentityStore(pool), oidc, invites=PostgresInviteStore(pool), audit=PostgresAuditLog(pool)
     )
-    app = create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor)
-    mount_mcp(app, provider, jobs, identity.service, governor=governor)  # agents: MCP over HTTP at /mcp, bearer key
+    reports = ReportService(PostgresReportStore(pool), resumable_upload.hash_of, report_limit(limiter, limits))
+    app = create_app(
+        Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor, reports=reports
+    )
+    mount_mcp(
+        app, provider, jobs, identity.service, governor=governor, reports=reports
+    )  # agents: MCP over HTTP at /mcp, bearer key
     _count_renders_and_flush(app, queue, meter)
     return app
 

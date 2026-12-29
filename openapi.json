@@ -7738,133 +7738,64 @@
         "title": "RenderStatusOut",
         "type": "object"
       },
-      "ReportOut": {
-        "description": "The media report (`media_report.media_report`, version 1). The nested parts are documented in\ndocs/media-report.md; they are plain JSON so that the shape is identical on every surface.",
+      "ReportIn": {
         "properties": {
-          "asset": {
-            "additionalProperties": true,
-            "title": "Asset",
-            "type": "object"
+          "details": {
+            "default": "",
+            "description": "What is wrong and where you saw it (at most 2000 characters).",
+            "title": "Details",
+            "type": "string"
           },
-          "buckets": {
+          "media_id": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Buckets"
+            "description": "A file in your own library; its hash is looked up for you.",
+            "title": "Media Id"
           },
-          "limits": {
-            "additionalProperties": true,
-            "title": "Limits",
-            "type": "object"
+          "reason": {
+            "description": "`copyright`, `illegal`, `abuse` or `other`.",
+            "title": "Reason",
+            "type": "string"
           },
-          "loudness": {
+          "sha256": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Loudness"
-          },
-          "notices": {
-            "additionalProperties": true,
-            "title": "Notices",
-            "type": "object"
-          },
-          "prepared": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prepared"
-          },
-          "regions": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Regions"
-          },
-          "scene_changes": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scene Changes"
-          },
-          "signals": {
-            "additionalProperties": true,
-            "title": "Signals",
-            "type": "object"
-          },
-          "silence_gaps": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Silence Gaps"
-          },
-          "transcript": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Transcript"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
+            "description": "The content's SHA-256 (64 hex digits), if you know it.",
+            "title": "Sha256"
           }
         },
         "required": [
-          "version",
-          "asset",
-          "signals",
-          "prepared",
-          "limits",
-          "notices",
-          "buckets",
-          "loudness",
-          "regions",
-          "silence_gaps",
-          "scene_changes",
-          "transcript"
+          "reason"
         ],
-        "title": "ReportOut",
+        "title": "ReportIn",
+        "type": "object"
+      },
+      "ReportListOut": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/split_video__editor__report_routes__ReportOut"
+            },
+            "title": "Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reports"
+        ],
+        "title": "ReportListOut",
         "type": "object"
       },
       "ReportStartResponse": {
@@ -11032,6 +10963,193 @@
           "end"
         ],
         "title": "ReviewIn",
+        "type": "object"
+      },
+      "split_video__editor__media_report__ReportOut": {
+        "description": "The media report (`media_report.media_report`, version 1). The nested parts are documented in\ndocs/media-report.md; they are plain JSON so that the shape is identical on every surface.",
+        "properties": {
+          "asset": {
+            "additionalProperties": true,
+            "title": "Asset",
+            "type": "object"
+          },
+          "buckets": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buckets"
+          },
+          "limits": {
+            "additionalProperties": true,
+            "title": "Limits",
+            "type": "object"
+          },
+          "loudness": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loudness"
+          },
+          "notices": {
+            "additionalProperties": true,
+            "title": "Notices",
+            "type": "object"
+          },
+          "prepared": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared"
+          },
+          "regions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regions"
+          },
+          "scene_changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Changes"
+          },
+          "signals": {
+            "additionalProperties": true,
+            "title": "Signals",
+            "type": "object"
+          },
+          "silence_gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence Gaps"
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcript"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "asset",
+          "signals",
+          "prepared",
+          "limits",
+          "notices",
+          "buckets",
+          "loudness",
+          "regions",
+          "silence_gaps",
+          "scene_changes",
+          "transcript"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
+      "split_video__editor__report_routes__ReportOut": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "details": {
+            "title": "Details",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "status": {
+            "description": "`open`, `resolved` or `dismissed`.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "reason",
+          "details",
+          "sha256",
+          "media_id",
+          "created_at"
+        ],
+        "title": "ReportOut",
         "type": "object"
       },
       "split_video__editor__secrets__ReviewIn": {
@@ -14624,7 +14742,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportOut"
+                  "$ref": "#/components/schemas/split_video__editor__media_report__ReportOut"
                 }
               }
             },
@@ -24362,6 +24480,128 @@
           }
         },
         "summary": "Undo Video"
+      }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "description": "The reports you made, newest first, with their status. You never see anyone else's.",
+        "operationId": "my_reports_api_v1_reports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "My Reports",
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "description": "Report content for the operator to review. Rate limited per account (429 `rate.limited`).",
+        "operationId": "create_report_api_v1_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/split_video__editor__report_routes__ReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Create Report",
+        "tags": [
+          "reports"
+        ]
       }
     },
     "/api/v1/schemas/edit-ops": {
