@@ -6,7 +6,7 @@ shapes); these are the generic view of the same jobs.
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from split_video.editor.auth import principal_dependency
 from split_video.editor.errors import api_error
@@ -40,6 +40,18 @@ def job_out(info: JobInfo) -> JobOut:
         owner=info.owner,
         group=info.group,
     )
+
+
+MAX_WAIT_SECONDS = 30.0
+
+
+def wait_for_job(jobs: JobQueue, job_id: str, seconds: float, principal: Principal | None = None) -> JobInfo:
+    """The job's snapshot, after waiting up to `seconds` (capped at `MAX_WAIT_SECONDS`) for it to finish. One long
+    call instead of a polling loop; `seconds <= 0` is a plain `status`. Another principal's job is unknown, as ever."""
+    info = jobs.status(job_id) if principal is None else job_of_kind(jobs, job_id, None, principal)
+    if info.finished or seconds <= 0:
+        return info
+    return jobs.wait(job_id, min(seconds, MAX_WAIT_SECONDS))
 
 
 def job_of_kind(
@@ -81,9 +93,17 @@ def make_router(jobs: JobQueue) -> APIRouter:
         )
 
     @router.get("/jobs/{job_id}", response_model=JobOut)
-    def get_job(job_id: str, principal: Principal = principal_dependency) -> JobOut:
-        """One job by id, still available after it finishes (until the server restarts)."""
-        return job_out(job_of_kind(jobs, job_id, None, principal))
+    def get_job(
+        job_id: str,
+        wait: float = Query(
+            0, ge=0, le=MAX_WAIT_SECONDS, description="Seconds to wait for the job to finish (at most 30)."
+        ),
+        principal: Principal = principal_dependency,
+    ) -> JobOut:
+        """One job by id, still available after it finishes (until the server restarts). With `wait` the answer
+        comes as soon as the job has finished, or after that many seconds with its current state: a long poll, so an
+        agent waiting for a render makes one call instead of a loop."""
+        return job_out(wait_for_job(jobs, job_id, wait, principal))
 
     @router.post("/jobs/{job_id}/cancel", response_model=JobOut)
     def cancel(job_id: str, principal: Principal = principal_dependency) -> JobOut:

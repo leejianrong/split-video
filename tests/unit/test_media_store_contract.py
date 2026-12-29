@@ -345,6 +345,14 @@ def test_a_presigned_get_can_sign_the_response_type(s3):
     assert typed.status_code == 200 and typed.headers["content-type"] == "video/mp4"
 
 
+def test_a_presigned_get_can_sign_the_download_name(s3):
+    s3.write_bytes("v/out.mp4", b"x" * 10)
+    named = httpx.get(
+        s3.presign_get("v/out.mp4", content_disposition='attachment; filename="my cut.mp4"').url, timeout=30
+    )
+    assert named.status_code == 200 and named.headers["content-disposition"] == 'attachment; filename="my cut.mp4"'
+
+
 def test_a_presigned_put_uploads_one_object(s3):
     signed = s3.presign_put("up/new.mp4", content_type="video/mp4")
     assert signed.method == "PUT" and signed.headers == {"Content-Type": "video/mp4"}

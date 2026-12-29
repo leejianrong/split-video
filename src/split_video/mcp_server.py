@@ -28,6 +28,7 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -45,6 +46,7 @@ from split_video import (
     chapters,
     contact_sheet,
     dead_stretches,
+    downloads,
     edit_ops,
     edit_plan,
     export_modes,
@@ -85,9 +87,10 @@ from split_video import highlights_video as highlights_video_engine
 from split_video import preview_range as preview_range_module
 from split_video import project as project_module
 from split_video.editor.cache import ClassificationCache
-from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out
+from split_video.editor.job_routes import CANCEL_WAIT_SECONDS, job_out, wait_for_job
 from split_video.error_catalogue import ErrorInfo, argument_error, error_dict
 from split_video.history import Step
+from split_video.identity import LOCAL_PRINCIPAL, Principal
 from split_video.job_work import submit_split
 from split_video.jobs import (
     RENDER,
@@ -204,6 +207,10 @@ def invalid_arguments(tool: str, exc: ValidationError) -> ErrorInfo:
     return argument_error(f"{tool}", problems)
 
 
+class RenderUsesQueueError(Exception):
+    error_code = "render.use_queue"
+
+
 class ToolPolicy(Protocol):
     """Who may use which tool (hosted mode, `mcp_hosted.py`): `check` raises a `ToolError` for a refused call and
     `visible` hides tools the caller could not call from `tools/list`. Local mode has no policy."""
@@ -245,12 +252,16 @@ def create_server(
     render_concurrency: int | None = None,
     policy: ToolPolicy | None = None,
     instructions: str = INSTRUCTIONS,
+    inline_render: bool = True,
+    caller: Callable[[], Principal] | None = None,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
     files next to the videos); tests pass in-memory ones. Queued renders (`queue_renders`) run on `jobs`, by
     default an in-process queue for the life of the server that runs `render_concurrency` of them at once
     (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2). The hosted process passes stores, a job queue and a `policy`
-    that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused."""
+    that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused. `inline_render=False` (hosted: no ffmpeg
+    inside the API process) makes `render_timeline` refuse and point at `queue_renders`, which runs on the job queue.
+    `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -261,6 +272,14 @@ def create_server(
         jobs = InProcessJobQueue(max_workers=limit, kind_limits={RENDER: limit})
     store = store if store is not None else LocalProjectStore(root)
     media = media if media is not None else LocalMediaStore(root)
+
+    def principal() -> Principal | None:
+        """The caller to record as a job's owner (None locally: jobs have no owner, as ever)."""
+        return None if caller is None else caller()
+
+    def viewer() -> Principal:
+        return principal() or LOCAL_PRINCIPAL
+
     server = _StructuredServer("split-video", instructions=instructions)
     server.policy = policy
     register_tool = server.tool
@@ -416,11 +435,13 @@ def create_server(
         return {"job_id": job_id}
 
     @server.tool(annotations=_READ_ONLY)
-    async def get_job(job_id: str) -> dict[str, Any]:
+    async def get_job(job_id: str, wait_seconds: float = 0) -> dict[str, Any]:
         """One job by id (from split_by_silence), the shape of `GET /jobs/{id}`: `state` (queued, running, done, error,
         cancelled), `fraction` 0..1, `message`, `result` once done, `error_info {code, message, fix}` when it failed.
-        Poll it until `state` is done, error or cancelled; it stays available until the server restarts."""
-        return job_out(await run(jobs.status, job_id)).model_dump()
+        Poll it until `state` is done, error or cancelled; it stays available until the server restarts. With
+        `wait_seconds` (up to 30) the call returns as soon as the job has finished, or after that long with its current
+        state: one call of 25 seconds replaces a polling loop (`GET /jobs/{id}?wait=25`)."""
+        return job_out(await run(wait_for_job, jobs, job_id, wait_seconds)).model_dump()
 
     @server.tool(annotations=_REPLACES_PROJECT)
     async def cancel_job(job_id: str) -> dict[str, Any]:
@@ -1813,6 +1834,7 @@ def create_server(
                 base_revision=base_revision,
                 replace_unconditionally=replace_unconditionally,
                 dry_run=dry_run,
+                principal=principal(),
             )
         )
 
@@ -2327,6 +2349,11 @@ def create_server(
         preset, fit, width, height, fps used and `captions` (null, or style, clips_with_transcript,
         clips_without, words, lines, events)."""
 
+        if not inline_render:
+            raise RenderUsesQueueError(
+                "render_timeline renders inside the server process, which a hosted server never does"
+            )
+
         def work() -> dict[str, Any]:
             caption_request = captions_module.request(
                 captions, caption_range, caption_font_size, caption_highlight_color, caption_position, caption_tracks
@@ -2356,7 +2383,7 @@ def create_server(
         cannot start (unknown timeline, bad preset, output exists) is already `failed` with error {code, message}
         and does not stop the others; neither does one that fails later. Poll with render_queue_status, stop with
         cancel_renders."""
-        return await run(lambda: render_queue.submit_batch(jobs, store, media, renders))
+        return await run(lambda: render_queue.submit_batch(jobs, store, media, renders, principal=principal()))
 
     @server.tool(annotations=_REPLACES_PROJECT)
     async def export_project(
@@ -2436,6 +2463,7 @@ def create_server(
                 output_format=output_format,
                 manifest=manifest,
                 options=options,
+                principal=principal(),
             )
         )
 
@@ -2446,15 +2474,37 @@ def create_server(
         progress 0..1, error {code, message} when failed and, when done, result (name, output, duration, preset,
         fit, width, height, fps, captions). `finished` is true once nothing is queued or running."""
         if batch_id is None:
-            return await run(lambda: render_queue.queue_status(jobs))
-        return await run(lambda: render_queue.batch_status(jobs, batch_id))
+            return await run(lambda: render_queue.queue_status(jobs, viewer()))
+        return await run(lambda: render_queue.batch_status(jobs, batch_id, viewer()))
 
     @server.tool(annotations=_REPLACES_PROJECT)
     async def cancel_renders(batch_id: str | None = None, job_id: str | None = None) -> dict[str, Any]:
         """Cancel the unfinished renders of a batch (`batch_id`) or one render (`job_id`); give exactly one. Queued
         renders never start; running ones have ffmpeg terminated and their partial output file deleted. Finished
         renders are left alone, and the others are not affected. Returns the batch's status as render_queue_status."""
-        return await run(lambda: render_queue.cancel_renders(jobs, batch_id=batch_id, job_id=job_id))
+        return await run(lambda: render_queue.cancel_renders(jobs, batch_id=batch_id, job_id=job_id, viewer=viewer()))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_download_url(
+        job_id: str | None = None,
+        media_id: str | None = None,
+        filename: str | None = None,
+        expires_in: int = downloads.DEFAULT_SECONDS,
+    ) -> dict[str, Any]:
+        """A short-lived presigned URL to download a finished file (a render or export) straight from the object store
+        (hosted workspaces only): `GET /api/v1/downloads`. Give the `job_id` of the finished render (from queue_renders /
+        render_queue_status / split_by_silence) or a `media_id` (a render's `output`). Fetch `url` yourself with an
+        ordinary HTTP GET (`headers` if any, Range is supported); the bytes never pass through a tool call. `filename`
+        is the name to save as, `expires_in` seconds (default 900, at most 3600) how long the URL works: ask again
+        when it has expired. A job that is not done is download.not_ready (wait for it with get_job `wait_seconds`)."""
+
+        def build() -> dict[str, Any]:
+            if (media_id is None) == (job_id is None):
+                raise ValueError("give exactly one of media_id and job_id")
+            target = media_id if job_id is None else downloads.media_id_of_job(media, jobs.status(job_id))
+            return downloads.link(media, target, filename, expires_in)
+
+        return await run(build)
 
     # --- resumable upload to an object store (hosted workspaces; resumable_upload.py) ---------------------------
 

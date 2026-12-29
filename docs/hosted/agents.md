@@ -25,13 +25,49 @@ Any MCP client that supports streamable HTTP and a custom header works the same 
 | Results | The tools are the stdio server's tools, unchanged, so a result is the same JSON the CLI and the HTTP routes give (tested against the stdio server on the same stores). Errors are the same catalogue payload (`code`, `message`, `fix`) in the tool error text. |
 | Body size | A tool call is JSON and capped at 4 MiB. File bytes never go through a tool call: see the upload flow. |
 
-## Bring a file in
+## Bring a file in (SPL-226)
 
 `start_upload` (name, size, sha256) returns the part size and count, or `status: complete` when the same bytes were stored before. `get_upload_part_urls` returns one presigned `PUT` per part; the agent sends each part's bytes straight to the object store with an ordinary HTTP client, then `complete_upload` verifies size and hash and the file is its `media_id`. `get_upload` lists the parts already stored, so an interrupted upload resumes. The raw-body `POST /api/v1/assets/upload` is refused on a hosted server (403 `upload.use_resumable`, SPL-247): it would carry the bytes through the API and its tunnel.
 
+## Get a finished file out (SPL-226)
+
+Renders and exports run on workers, so a hosted agent queues them (`queue_renders`, `export_project`; `render_timeline` renders inside the API process and is refused with `render.use_queue`), waits, and downloads by URL:
+
+- **Wait cheaply.** `get_job` with `wait_seconds` (HTTP `GET /api/v1/jobs/{id}?wait=25`, at most 30) returns the moment the job finishes, or after that long with its current state, so a render is one or a few calls, not a polling loop. A job is `done`, `error` (see `error_info`) or `cancelled`; `render_queue_status` shows a whole batch.
+- **Get the URL.** `get_download_url` (HTTP `GET /api/v1/downloads?job_id=...` or `?media_id=...`, CLI `split-video download-url MEDIA_ID`) returns a presigned `GET` for that one object: `url`, `size`, `content_type`, `filename`, `expires_in` (default 900 s, at most 3600) and `expires_at`. `filename` (optional argument) is signed into the URL as `Content-Disposition: attachment`, so a client that saves the response names the file properly; path separators, quotes and control characters are stripped. Range requests work. Ask again after it expires. It needs only the `read` scope: it changes nothing.
+- **The bytes never pass through the API or a tool call.** The agent fetches `url` itself (`curl -L -o reel.mp4 "$URL"`). Another user's job id or file name is "unknown", like any id. On a workspace of local files there is no URL (`download.unsupported_backend`; the error names the path).
+
+Upload is the mirror image: `start_upload` / `get_upload_part_urls` give presigned `PUT` URLs, the agent sends the bytes to the object store, `complete_upload` verifies them.
+
+### Example: upload, cut, render, download
+
+Captured from `tests/integration/test_hosted_mcp_backends.py::test_render_on_a_worker_then_download_by_presigned_url` (Postgres, moto S3, a real worker and a real ffmpeg render; results trimmed, URL signatures elided):
+
+```text
+agent> start_upload {name: "gig.mp4", size: 26512, sha256: "66b39f8a..."}
+server> {upload_id: "n2J7SCRn...", status: "uploading", part_size: 67108864, part_count: 1, deduplicated: false}
+agent> get_upload_part_urls {upload_id: "n2J7SCRn...", part_numbers: [1]}
+server> {parts: [{part_number: 1, size: 26512, method: "PUT", url: "https://storage.example/.../gig.mp4?uploadId=...&partNumber=1&X-Amz-Signature=...", headers: {"Content-Length": "26512"}}]}
+agent> (HTTP, not a tool)  PUT <url>  <26512 bytes>            -> 200, straight to the object store
+agent> complete_upload {upload_id: "n2J7SCRn..."}
+server> {status: "complete", media_id: "gig.mp4", ...}
+agent> scan_library {folder: ""}
+server> {added: [{id: "a_6f22f42eb28663ff", path: "gig.mp4"}], total: 1, ...}
+agent> create_timeline {name: "reel"}
+agent> add_clip_to_timeline {name: "reel", video: "gig.mp4"}
+server> {name: "reel", revision: 1, duration: 2.0, tracks: [{clips: [{id: "3d944d2d", source: "gig.mp4", ...}]}], ...}
+agent> queue_renders {renders: [{project: "reel", output: "reel.mp4"}]}
+server> {batch_id: "694bf29b...", counts: {queued: 1, ...}, jobs: [{job_id: "16492975...", output: "reel.mp4", state: "queued"}]}
+agent> get_job {job_id: "16492975...", wait_seconds: 25}     (one call; returns when the worker is done)
+server> {state: "done", fraction: 1.0, result: {output: "reel.mp4", duration: 2.0, width: 160, height: 120, fps: 30, ...}}
+agent> get_download_url {job_id: "16492975...", filename: "My reel.mp4"}
+server> {media_id: "reel.mp4", filename: "My reel.mp4", size: 42607, content_type: "video/mp4", method: "GET", url: "https://storage.example/.../reel.mp4?response-content-disposition=attachment...&X-Amz-Signature=...", expires_in: 900, ...}
+agent> (HTTP, not a tool)  GET <url>                           -> 200, 42607 bytes, Content-Disposition: attachment; filename="My reel.mp4"
+```
+
 ## Tests
 
-`tests/integration/test_hosted_mcp.py` drives the app with the official MCP client over HTTP (in process): 401s, scopes per tool, two users sharing nothing (stores, timelines, assets, jobs), path escapes, JSON equal to the stdio server's, revocation. `tests/integration/test_hosted_mcp_backends.py` runs the assembled `create_hosted_app` over Postgres and moto S3: an upload by presigned URL, then work on the file, then a second user who sees none of it (CI job `hosted-contract`).
+`tests/integration/test_hosted_mcp.py` drives the app with the official MCP client over HTTP (in process): 401s, scopes per tool, two users sharing nothing (stores, timelines, assets, jobs), path escapes, JSON equal to the stdio server's, revocation. `tests/integration/test_hosted_mcp_backends.py` runs the assembled `create_hosted_app` over Postgres and moto S3: an upload by presigned URL, then work on the file, then a second user who sees none of it (CI job `hosted-contract`); the same file runs the example above, with a worker and a real render.
 
 ## Limits
 

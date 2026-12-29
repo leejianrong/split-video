@@ -2449,6 +2449,68 @@
         "title": "DigestSignalsOut",
         "type": "object"
       },
+      "DownloadOut": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "The same moment as a Unix time.",
+            "title": "Expires At",
+            "type": "number"
+          },
+          "expires_in": {
+            "description": "Seconds the URL stays valid; ask again after that.",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "filename": {
+            "description": "The name to save the file as (the URL also sends it as `Content-Disposition`).",
+            "title": "Filename",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Send these headers with the request (usually none).",
+            "title": "Headers",
+            "type": "object"
+          },
+          "media_id": {
+            "title": "Media Id",
+            "type": "string"
+          },
+          "method": {
+            "description": "`GET`: fetch `url` with an ordinary HTTP client; `Range` is honoured.",
+            "title": "Method",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes.",
+            "title": "Size",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id",
+          "filename",
+          "size",
+          "content_type",
+          "method",
+          "url",
+          "headers",
+          "expires_in",
+          "expires_at"
+        ],
+        "title": "DownloadOut",
+        "type": "object"
+      },
       "EvidenceOut": {
         "additionalProperties": true,
         "description": "One piece of what a moment is made of: a hit of one source (the source's own fields come along: `segment` and\n`word` for the transcript; `frame` and `matched_tokens` for on-screen text).",
@@ -20516,6 +20578,133 @@
         "summary": "Detect"
       }
     },
+    "/api/v1/downloads": {
+      "get": {
+        "description": "A presigned download URL for a finished file, straight from the object store (nothing is streamed through\nthe API). Give exactly one of `job_id` (the render or export job) and `media_id`. On local files this is 501\n`download.unsupported_backend`: the file is already on disk.",
+        "operationId": "get_download_api_v1_downloads_get",
+        "parameters": [
+          {
+            "description": "A file in the workspace, for example a render's `output`.",
+            "in": "query",
+            "name": "media_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A file in the workspace, for example a render's `output`.",
+              "title": "Media Id"
+            }
+          },
+          {
+            "description": "A finished render or export job: its output file.",
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A finished render or export job: its output file.",
+              "title": "Job Id"
+            }
+          },
+          {
+            "description": "The name to save as; default the file's own name.",
+            "in": "query",
+            "name": "filename",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The name to save as; default the file's own name.",
+              "title": "Filename"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires_in",
+            "required": false,
+            "schema": {
+              "default": 900,
+              "maximum": 3600,
+              "minimum": 1,
+              "title": "Expires In",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Download"
+      }
+    },
     "/api/v1/events": {
       "get": {
         "description": "A `text/event-stream` of job progress and project changes; keep it open instead of polling. Frames: `event: hello` first (server `time`, `resync`, `resumed`, `last_event_id`, and the `jobs` queued or running now); `event: job` with `{type: submitted|progress|state, job: <the JobOut of GET /jobs/{id}>, previous?: <state>}`; `event: project` with `{kind: split|timeline, project_id, revision, source: local|external}` (`local`: written through this server; `external`: another process, e.g. the CLI or MCP server, changed the project and the server noticed within about a second); `: keepalive` comment lines when quiet; `event: overflow` (the client fell behind, reconnect) and `event: shutdown` (the server is stopping) end the stream. Every `job` and `project` frame has an increasing `id:`; a reconnect with `Last-Event-ID` replays what it missed from the last 500 events, or gets `hello` with `resync: true` (refetch state) if that is no longer possible. `progress` is throttled to about 10 per second per job and the final progress always precedes the job's `state` event. `kind` (`job`, `project`; repeatable or comma-separated), `job` and `project` filter the stream; `hello`, `overflow` and `shutdown` are always sent. The polling endpoints stay available.",
@@ -20747,7 +20936,7 @@
     },
     "/api/v1/jobs/{job_id}": {
       "get": {
-        "description": "One job by id, still available after it finishes (until the server restarts).",
+        "description": "One job by id, still available after it finishes (until the server restarts). With `wait` the answer\ncomes as soon as the job has finished, or after that many seconds with its current state: a long poll, so an\nagent waiting for a render makes one call instead of a loop.",
         "operationId": "get_job_api_v1_jobs__job_id__get",
         "parameters": [
           {
@@ -20757,6 +20946,20 @@
             "schema": {
               "title": "Job Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Seconds to wait for the job to finish (at most 30).",
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Seconds to wait for the job to finish (at most 30).",
+              "maximum": 30.0,
+              "minimum": 0,
+              "title": "Wait",
+              "type": "number"
             }
           }
         ],

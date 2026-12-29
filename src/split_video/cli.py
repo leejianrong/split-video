@@ -22,6 +22,7 @@ from split_video import (
     condensed_plan_cli,
     contact_sheet_cli,
     dead_stretches_cli,
+    download_cli,
     frames_cli,
     highlight_review_cli,
     highlights_cli,
@@ -351,6 +352,7 @@ cleanup_cli.register(app)
 hosted_db_cli.register(app)
 worker_cli.register(app)
 upload_cli.register(app)
+download_cli.register(app)
 login_cli.register(app)
 hosted_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)

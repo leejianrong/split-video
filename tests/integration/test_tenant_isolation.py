@@ -115,6 +115,7 @@ TENANT = {
     "/compose/render/{job_id}",
     "/compose/render/{job_id}/cancel",
     "/detect",
+    "/downloads",
     "/jobs",
     "/jobs/{job_id}",
     "/jobs/{job_id}/cancel",

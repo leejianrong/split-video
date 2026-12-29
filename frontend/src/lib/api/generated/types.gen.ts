@@ -1563,6 +1563,62 @@ export type DigestSignalsOut = {
 };
 
 /**
+ * DownloadOut
+ */
+export type DownloadOut = {
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Expires At
+     *
+     * The same moment as a Unix time.
+     */
+    expires_at: number;
+    /**
+     * Expires In
+     *
+     * Seconds the URL stays valid; ask again after that.
+     */
+    expires_in: number;
+    /**
+     * Filename
+     *
+     * The name to save the file as (the URL also sends it as `Content-Disposition`).
+     */
+    filename: string;
+    /**
+     * Headers
+     *
+     * Send these headers with the request (usually none).
+     */
+    headers: {
+        [key: string]: string;
+    };
+    /**
+     * Media Id
+     */
+    media_id: string;
+    /**
+     * Method
+     *
+     * `GET`: fetch `url` with an ordinary HTTP client; `Range` is honoured.
+     */
+    method: string;
+    /**
+     * Size
+     *
+     * Bytes.
+     */
+    size: number;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * EvidenceOut
  *
  * One piece of what a moment is made of: a hit of one source (the source's own fields come along: `segment` and
@@ -11561,6 +11617,66 @@ export type DetectApiV1DetectPostResponses = {
 
 export type DetectApiV1DetectPostResponse = DetectApiV1DetectPostResponses[keyof DetectApiV1DetectPostResponses];
 
+export type GetDownloadApiV1DownloadsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Media Id
+         *
+         * A file in the workspace, for example a render's `output`.
+         */
+        media_id?: string | null;
+        /**
+         * Job Id
+         *
+         * A finished render or export job: its output file.
+         */
+        job_id?: string | null;
+        /**
+         * Filename
+         *
+         * The name to save as; default the file's own name.
+         */
+        filename?: string | null;
+        /**
+         * Expires In
+         */
+        expires_in?: number;
+    };
+    url: '/api/v1/downloads';
+};
+
+export type GetDownloadApiV1DownloadsGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetDownloadApiV1DownloadsGetError = GetDownloadApiV1DownloadsGetErrors[keyof GetDownloadApiV1DownloadsGetErrors];
+
+export type GetDownloadApiV1DownloadsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: DownloadOut;
+};
+
+export type GetDownloadApiV1DownloadsGetResponse = GetDownloadApiV1DownloadsGetResponses[keyof GetDownloadApiV1DownloadsGetResponses];
+
 export type EventsApiV1EventsGetData = {
     body?: never;
     headers?: {
@@ -11679,7 +11795,14 @@ export type GetJobApiV1JobsJobIdGetData = {
          */
         job_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Wait
+         *
+         * Seconds to wait for the job to finish (at most 30).
+         */
+        wait?: number;
+    };
     url: '/api/v1/jobs/{job_id}';
 };
 
