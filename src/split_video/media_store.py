@@ -121,6 +121,16 @@ class StoredObject:
 
 
 @runtime_checkable
+class MovableMediaStore(Protocol):
+    """What a store adds so a file can change id without being read: an object store copies server-side. Used by the
+    trash (`trash.py`)."""
+
+    def move(self, src_id: str, dst_id: str) -> None:
+        """Move the file `src_id` to `dst_id` (replacing anything there). `MediaNotFoundError` if `src_id` is missing."""
+        ...
+
+
+@runtime_checkable
 class ListingMediaStore(Protocol):
     """What an object-store `MediaStore` adds for accounting and clean-up: every object it holds, and wiping them all.
     Local files do not have it (a user's disk is theirs). Used for storage quotas, retention, export and purge."""
@@ -329,6 +339,11 @@ class InMemoryMediaStore:
         entry = self._entry(old)
         del self._files[self.resolve(old)]
         self._files[self.resolve(new)] = entry
+
+    def move(self, src_id: str, dst_id: str) -> None:
+        entry = self._entry(src_id)
+        self._files[self.resolve(dst_id)] = entry
+        del self._files[self.resolve(src_id)]
 
     def remove(self, media_id: str) -> None:
         self._entry(media_id)

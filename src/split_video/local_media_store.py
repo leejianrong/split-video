@@ -189,6 +189,13 @@ class LocalMediaStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
+    def move(self, src_id: str, dst_id: str) -> None:
+        source, target = self._path(src_id), self._path(dst_id)
+        if not source.is_file():
+            raise MediaNotFoundError(src_id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.replace(target)
+
     def delete(self, media_id: str) -> None:
         self._path(media_id).unlink(missing_ok=True)
 

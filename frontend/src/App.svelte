@@ -2,6 +2,8 @@
   import { registerAction } from './lib/a11y/dispatcher';
   import StartView from './lib/firstrun/StartView.svelte';
   import LibraryView from './lib/library/LibraryView.svelte';
+  import SettingsView from './lib/settings/SettingsView.svelte';
+  import TrashView from './lib/trash/TrashView.svelte';
   import EditorShell from './lib/shell/EditorShell.svelte';
   import ProjectState from './lib/shell/ProjectState.svelte';
   import { project } from './lib/state/project.svelte';
@@ -55,6 +57,10 @@
   {/if}
 {:else if route.view === 'library'}
   <LibraryView />
+{:else if route.view === 'trash'}
+  <TrashView />
+{:else if route.view === 'settings'}
+  <SettingsView />
 {:else}
   <StartView />
 {/if}

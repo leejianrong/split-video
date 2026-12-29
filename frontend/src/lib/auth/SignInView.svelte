@@ -56,6 +56,10 @@
     {:else}
       <a class="go" {href} data-testid="sign-in-link">Sign in</a>
     {/if}
+    <p class="legal" data-testid="legal-links">
+      By signing in you agree to the <a href="/app/legal/terms.html">terms</a>. How your data is
+      handled is in the <a href="/app/legal/privacy.html">privacy notice</a>.
+    </p>
   </div>
 </main>
 
@@ -86,6 +90,15 @@
     flex-direction: column;
     gap: var(--space-4);
     align-self: stretch;
+  }
+
+  .legal {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .legal a {
+    color: var(--color-accent);
   }
 
   .notice {

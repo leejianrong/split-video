@@ -211,15 +211,22 @@ class AdminService:
         return {"dry_run": False, **result}
 
     def sweep(
-        self, *, execute: bool = False, renders_days: int | None = None, derived_days: int | None = None
+        self,
+        *,
+        execute: bool = False,
+        renders_days: int | None = None,
+        derived_days: int | None = None,
+        trash_days: int | None = None,
     ) -> dict[str, Any]:
-        """The retention rules (renders and derived files 30 days, closed accounts 30 days); a dry run unless `execute`."""
-        from split_video.lifecycle import DERIVED_DAYS, RENDER_DAYS
+        """The retention rules (renders and derived files 30 days, trash 7 days, closed accounts 30 days); a dry run
+        unless `execute`."""
+        from split_video.lifecycle import DERIVED_DAYS, RENDER_DAYS, TRASH_DAYS
 
         result = self._lifecycle().sweep(
             execute=execute,
             renders_days=RENDER_DAYS if renders_days is None else renders_days,
             derived_days=DERIVED_DAYS if derived_days is None else derived_days,
+            trash_days=TRASH_DAYS if trash_days is None else trash_days,
         )
         if execute:
             self.record(
@@ -227,6 +234,7 @@ class AdminService:
                 "all",
                 renders=result["renders"]["count"],
                 derived=result["derived"]["count"],
+                trash=result["trash"]["count"],
                 accounts=len(result.get("purged_accounts", [])),
             )
         return result

@@ -96,6 +96,9 @@ Every failure of the CLI, the MCP server and the HTTP API carries the same four 
 | `report.not_found` | 404 | 1 | No report has this id. | List the reports (`split-video admin report list --status all`) and use an id from that list. |
 | `report.already_resolved` | 409 | 1 | The report was already resolved or dismissed. | Read it with `split-video admin report list --status all`; open a new report if the content came back. |
 | `report.no_content_hash` | 422 | 1 | A takedown needs the content hash, and this report names none. | Find the file's SHA-256 (the dry run of `split-video admin takedown`, or the owner's upload record), then add it with `admin report add` or dismiss this report. |
+| `trash.unsupported_backend` | 501 | 1 | Delete with undo (the trash) exists on hosted workspaces only; this workspace is on local files, where the editor never deletes your files. | Delete the file or project yourself in your file manager, or use a hosted workspace. |
+| `trash.not_found` | 404 | 1 | Nothing in the trash has this id (it was restored, emptied, or removed after its 7 days). | List the trash (`GET /api/v1/trash`, MCP `list_trash`, CLI `trash list`) and use an id from that list. |
+| `trash.name_taken` | 409 | 1 | A project with the name of the one you are restoring exists now. | Rename or delete the project that has the name (the trashed one keeps its seven days), then use restore again. |
 | `quarantine.not_found` | 404 | 1 | No held upload has this id. | List what is held with `split-video admin quarantine list` and use an id from that list. |
 | `admin.user_not_found` | 404 | 1 | No account has this id. | List the accounts (`split-video admin user list`) and use an id from that list. |
 | `auth.login_failed` | 400 | 1 | The sign-in could not be completed: the login attempt expired, was started in another browser, or the identity provider refused it. | Use `GET /api/v1/auth/login` again to start a new sign-in. |

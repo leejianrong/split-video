@@ -19,9 +19,10 @@ Usage is visible where the other usage is: `GET /api/v1/usage`, the MCP `get_usa
 | Renders | 30 days after the render job finished | found through the done `render` jobs and the file each wrote (`out_id`); the timeline can render it again. The "user can pin" idea of the capacity model is not built. |
 | Derived files (proxies, thumbnails, caches under `.split-video-cache/`) | not written for 30 days | S3 records no reads, so "unused" is approximated by "not rewritten"; they are rebuilt on demand. |
 | Accounts closed by their owner | 30 days after closing | the account is purged like `admin purge`. |
+| Trash (deleted projects and assets) | 7 days after the delete | see [trash](trash.md); the one rule an owner can also apply early (`trash purge`). |
 | Originals | kept while the account is active | |
 
-Run it from a timer once there is somewhere to run it (deployment is not part of this work). Options: `--renders-days N`, `--derived-days N`. A swept run writes one `retention.sweep` audit entry. The trash rule (a deleted project is purged after 7 days) needs a trash and is not built.
+Run it from a timer once there is somewhere to run it (deployment is not part of this work). Options: `--renders-days N`, `--derived-days N`, `--trash-days N` (default 7). A swept run writes one `retention.sweep` audit entry. The trash rule is built ([trash](trash.md)).
 
 ## Closing an account, and export
 

@@ -6654,6 +6654,23 @@
         "title": "PublishMetadataOut",
         "type": "object"
       },
+      "PurgeOut": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/TrashItemOut"
+          },
+          "purged": {
+            "title": "Purged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "purged"
+        ],
+        "title": "PurgeOut",
+        "type": "object"
+      },
       "RangeBoundsOut": {
         "properties": {
           "end": {
@@ -7809,6 +7826,71 @@
           "job_id"
         ],
         "title": "ReportStartResponse",
+        "type": "object"
+      },
+      "RestoreOut": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/TrashItemOut"
+          },
+          "restored": {
+            "$ref": "#/components/schemas/RestoredOut"
+          }
+        },
+        "required": [
+          "item",
+          "restored"
+        ],
+        "title": "RestoreOut",
+        "type": "object"
+      },
+      "RestoredOut": {
+        "properties": {
+          "asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset id.",
+            "title": "Asset"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the asset's file is again.",
+            "title": "Media Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's name.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RestoredOut",
         "type": "object"
       },
       "RethresholdRequest": {
@@ -9797,6 +9879,69 @@
           "transition"
         ],
         "title": "TransitionRequest",
+        "type": "object"
+      },
+      "TrashItemOut": {
+        "properties": {
+          "deleted_at": {
+            "title": "Deleted At",
+            "type": "number"
+          },
+          "expires_at": {
+            "description": "When the sweep removes it for good (7 days after `deleted_at`).",
+            "title": "Expires At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`project` or `asset`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The project's name, or the asset's file name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes held in storage (assets); counted against your quota until it is purged.",
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "deleted_at",
+          "expires_at",
+          "size"
+        ],
+        "title": "TrashItemOut",
+        "type": "object"
+      },
+      "TrashListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "retention_days": {
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "retention_days"
+        ],
+        "title": "TrashListOut",
         "type": "object"
       },
       "TrimRequest": {
@@ -11947,6 +12092,77 @@
       }
     },
     "/api/v1/assets/{asset_id}": {
+      "delete": {
+        "description": "Move the asset's file to the trash and take it out of the library. Timelines that use it keep their clips\n(unlinked) until it is restored. Its bytes still count against your storage until the trash is emptied.",
+        "operationId": "delete_asset_api_v1_assets__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Delete Asset",
+        "tags": [
+          "trash"
+        ]
+      },
       "get": {
         "description": "One asset; if its file was renamed or moved it is found again and the table updated.",
         "operationId": "get_asset_api_v1_assets__asset_id__get",
@@ -18494,6 +18710,77 @@
       }
     },
     "/api/v1/compose/projects/{name}": {
+      "delete": {
+        "description": "Move the project to the trash. Restore it within 7 days with `POST /trash/{id}/restore`.",
+        "operationId": "delete_project_api_v1_compose_projects__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Delete Project",
+        "tags": [
+          "trash"
+        ]
+      },
       "get": {
         "operationId": "get_project_api_v1_compose_projects__name__get",
         "parameters": [
@@ -24891,6 +25178,204 @@
           }
         },
         "summary": "Get State"
+      }
+    },
+    "/api/v1/trash": {
+      "get": {
+        "description": "What you deleted in the last 7 days, newest first.",
+        "operationId": "list_trash_api_v1_trash_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "List Trash",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/trash/{item_id}": {
+      "delete": {
+        "description": "Delete an item for good now, which frees its storage. This cannot be undone.",
+        "operationId": "purge_item_api_v1_trash__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Purge Item",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/trash/{item_id}/restore": {
+      "post": {
+        "description": "Bring a deleted project or asset back. A project whose name is taken now is 409 `trash.name_taken`.",
+        "operationId": "restore_item_api_v1_trash__item_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Restore Item",
+        "tags": [
+          "trash"
+        ]
       }
     },
     "/api/v1/uploads": {

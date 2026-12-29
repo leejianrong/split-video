@@ -105,6 +105,10 @@ split-video upload complete UPLOAD_ID
 split-video upload abort UPLOAD_ID
 ```
 
+## Trash (hosted, run on the server)
+
+`split-video trash list|delete-project NAME|delete-asset ID|restore ITEM|purge ITEM --account ID` prints the JSON of the `/api/v1/trash` routes. Deletes wait 7 days in the trash; `admin sweep --trash-days N` removes older items (a dry run unless `--execute`). Details in [trash](hosted/trash.md).
+
 ## Abuse reports and held uploads (hosted, run on the server)
 
 `split-video abuse-report create --account ID --reason copyright|illegal|abuse|other [--sha256 H | --media-id M] [--details T]` files a report as that account (the JSON of `POST /api/v1/reports`). The operator's side: `split-video admin report list|add|resolve` and `admin quarantine list|delete`. Details in [safety](hosted/safety.md).

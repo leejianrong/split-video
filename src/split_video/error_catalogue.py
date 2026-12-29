@@ -517,6 +517,25 @@ _register(
     status=422,
 )
 _register(
+    "trash.unsupported_backend",
+    "Delete with undo (the trash) exists on hosted workspaces only; this workspace is on local files, where the editor "
+    "never deletes your files.",
+    "Delete the file or project yourself in your file manager, or use a hosted workspace.",
+    status=501,
+)
+_register(
+    "trash.not_found",
+    "Nothing in the trash has this id (it was restored, emptied, or removed after its 7 days).",
+    "List the trash (`GET /api/v1/trash`, MCP `list_trash`, CLI `trash list`) and use an id from that list.",
+    status=404,
+)
+_register(
+    "trash.name_taken",
+    "A project with the name of the one you are restoring exists now.",
+    "Rename or delete the project that has the name (the trashed one keeps its seven days), then use restore again.",
+    status=409,
+)
+_register(
     "quarantine.not_found",
     "No held upload has this id.",
     "List what is held with `split-video admin quarantine list` and use an id from that list.",

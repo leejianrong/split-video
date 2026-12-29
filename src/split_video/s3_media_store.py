@@ -319,6 +319,12 @@ class S3MediaStore:
     def write_bytes(self, media_id: str, data: bytes) -> None:
         self._client.put_object(Bucket=self._bucket, Key=self._key(media_id), Body=data)
 
+    def move(self, src_id: str, dst_id: str) -> None:
+        """A server-side copy (multipart above 5 GB, done by boto3) and then delete: the bytes never come here."""
+        self._head(src_id)
+        self._client.copy({"Bucket": self._bucket, "Key": self._key(src_id)}, self._bucket, self._key(dst_id))
+        self._client.delete_object(Bucket=self._bucket, Key=self._key(src_id))
+
     def delete(self, media_id: str) -> None:
         self._client.delete_object(Bucket=self._bucket, Key=self._key(media_id))
 

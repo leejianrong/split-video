@@ -54,6 +54,9 @@ META = {"/caption-styles", "/presets", "/schemas/edit-ops", "/schemas/edit-plan"
 STREAM = {"/events"}
 # Everything else reads or changes a user's projects, media, uploads or jobs.
 TENANT = {
+    "/trash",
+    "/trash/{item_id}",
+    "/trash/{item_id}/restore",
     "/analyze",
     "/analyze/{job_id}",
     "/analyze/{job_id}/cancel",
@@ -252,6 +255,7 @@ def fill(template, w):
         "track_id": "t" * 8,
         "key_id": "f" * 32,
         "invite_id": "i" * 32,
+        "item_id": "t_" + "a" * 16,
     }
     return API + re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)], template)
 
@@ -373,12 +377,15 @@ def test_every_admin_route_refuses_an_account_without_the_admin_flag(world):
 
 # Routes that name no one else's resource: they act on the caller's own data (a list, a new project, a scan of their own
 # files), so another user gets a normal answer about THEIR data. Their body must still hold none of Ann's markers.
+# Deleting (to the trash) Ann's own project or asset: Bob must get a 404; Ann is not sent these in the loop above.
+OWNER_DESTROYS = {("DELETE", "/assets/{asset_id}"), ("DELETE", "/compose/projects/{name}")}
 OWN_DATA = {
     ("GET", "/assets"),
     ("GET", "/browse"),
     ("GET", "/compose/projects"),
     ("GET", "/compose/render-queue"),
     ("GET", "/jobs"),
+    ("GET", "/trash"),
     ("POST", "/compose/projects"),  # creates Bob's own project
     ("POST", "/library/scan"),
     ("POST", "/assets/upload"),  # a file into Bob's own workspace
@@ -406,7 +413,11 @@ def test_every_tenant_route_is_404_or_invalid_for_another_user(world):
         assert "ann-secret-result" not in response.text, (method, template)
     assert len(outcomes) > 100
     # the same requests as Ann are not simply all failing: her data is really there
-    by_ann = {(m, t): send(world.ann, m, u, p, b).status_code for m, t, u, p, b in tenant_requests(world)}
+    by_ann = {
+        (m, t): send(world.ann, m, u, p, b).status_code
+        for m, t, u, p, b in tenant_requests(world)
+        if (m, t) not in OWNER_DESTROYS  # Ann trashing her own data would starve the probes that follow
+    }
     reachable = [k for k, status in by_ann.items() if status < 400 and k in outcomes]
     assert len(reachable) >= 25, "the probes no longer reach Ann's data, so they prove nothing"
 

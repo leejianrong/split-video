@@ -192,11 +192,15 @@ def sweep_cmd(
     execute: bool = typer.Option(False, "--execute", help="Really delete. Without it: a dry run that prints the plan."),
     renders_days: int = typer.Option(30, "--renders-days", min=1, help="Renders older than this go."),
     derived_days: int = typer.Option(30, "--derived-days", min=1, help="Derived files not written for this long go."),
+    trash_days: int = typer.Option(7, "--trash-days", min=1, help="Deleted projects and assets older than this go."),
     actor: str = ACTOR_OPT,
 ) -> None:
-    """The retention rules: renders and derived files 30 days, accounts closed 30 days. A DRY RUN unless `--execute`."""
+    """The retention rules: renders and derived files 30 days, trash 7 days, accounts closed 30 days. A DRY RUN
+    unless `--execute`."""
     _run(
-        actor, lambda a: a.sweep(execute=execute, renders_days=renders_days, derived_days=derived_days), with_data=True
+        actor,
+        lambda a: a.sweep(execute=execute, renders_days=renders_days, derived_days=derived_days, trash_days=trash_days),
+        with_data=True,
     )
 
 

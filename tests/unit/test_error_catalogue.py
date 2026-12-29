@@ -126,6 +126,12 @@ def _report_error(code):
     return ReportError("sample", code)
 
 
+def _trash_error(code):
+    from split_video.trash import TrashError
+
+    return TrashError("sample", code)
+
+
 def _samples() -> dict[str, BaseException]:
     segments = [SavedSegment(0.0, 10.0), SavedSegment(10.0, 20.0)]
     return {
@@ -173,6 +179,9 @@ def _samples() -> dict[str, BaseException]:
         "report.already_resolved": _report_error("report.already_resolved"),
         "report.no_content_hash": _report_error("report.no_content_hash"),
         "quarantine.not_found": _auth_error("quarantine.not_found"),
+        "trash.unsupported_backend": _trash_error("trash.unsupported_backend"),
+        "trash.not_found": _trash_error("trash.not_found"),
+        "trash.name_taken": _trash_error("trash.name_taken"),
         "upload.unsafe_input": _upload_error("upload.unsafe_input", reason="an HLS or M3U playlist"),
         "download.not_found": _download_error("download.not_found"),
         "download.not_ready": _download_error("download.not_ready"),

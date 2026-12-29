@@ -6,6 +6,7 @@
   import PageFrame from '../shell/PageFrame.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/icons/Icon.svelte';
+  import { session } from '../state/session.svelte';
 
   // The library: the folders and videos under the server's root, from GET /api/v1/browse. Opening a video goes to
   // #/p/<path>, which opens it in the editor.
@@ -38,6 +39,14 @@
   <div class="library">
     <div class="head">
       <h1>Your recordings</h1>
+      {#if session.hosted}
+        <a class="up" href={hrefTo({ view: 'trash' })} data-testid="library-trash-link">
+          <Icon name="trash" size={16} /> Trash
+        </a>
+        <a class="settings" href={hrefTo({ view: 'settings' })} data-testid="library-settings-link">
+          Account
+        </a>
+      {/if}
       {#if state.kind === 'ready'}
         {#if state.listing.cwd}
           <span class="where" data-testid="library-path">{state.listing.cwd}</span>
@@ -118,6 +127,10 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    color: var(--color-accent);
+  }
+
+  .settings {
     color: var(--color-accent);
   }
 

@@ -253,6 +253,11 @@ class AssetBook:
     def payload(self) -> dict[str, Any]:
         return {"version": TABLE_VERSION, "assets": {a.id: a.to_dict() for a in self.list()}}
 
+    def remove(self, asset_id: str) -> None:
+        """Forget the asset (its file is the caller's business: the trash moves it away first)."""
+        if self._rows.pop(asset_id, None) is not None:
+            self.dirty = True
+
     def save(self) -> None:
         if self.dirty:
             self.media.save_asset_table(self.payload())
