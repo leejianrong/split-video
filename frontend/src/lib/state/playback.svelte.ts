@@ -15,7 +15,7 @@ export const LOOKAHEAD = 2;
  * Every chunk but the first is rendered from this long before its grid start (SPL-126), so the next element can be
  * playing, muted and hidden, before the join and be on the right frame at it.
  */
-export const LEAD_IN = 1;
+const LEAD_IN = 1;
 /** Start the next element this long before the playing chunk ends. */
 const JOIN_FROM = 0.75;
 /**

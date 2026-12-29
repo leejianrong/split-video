@@ -34,7 +34,7 @@ export const PRESETS: readonly { id: PresetId; label: string; size: string }[] =
   { id: 'original', label: 'Original quality, fastest (no re-encode)', size: 'as recorded' },
 ];
 
-export type Fit = 'crop' | 'letterbox';
+type Fit = 'crop' | 'letterbox';
 
 export interface ExportSettings {
   mode: ExportMode;

@@ -2,7 +2,7 @@
  * The edits that treat the picture and the sound of a clip separately (SPL-200): detach, link, unlink, delete one half.
  * They only build operations; the engine decides (docs/edit-ops.md, `detach_audio`, `link_clips`, `unlink_clips`).
  */
-import type { ClipOut, ProjectOut } from '../api/client';
+import type { ProjectOut } from '../api/client';
 import type { Half } from '../state/clipSelection.svelte';
 import type { EditOp } from './edits';
 import { hasSeparateSound, placedClips } from './links';
@@ -90,9 +90,4 @@ export function deleteOps(
       ? `Deleted the sound of ${count} ${count === 1 ? 'clip' : 'clips'}`
       : `Deleted ${count} ${count === 1 ? 'clip' : 'clips'}`;
   return { ops, note };
-}
-
-/** Whether the audio half of this clip can be picked on its own (a picture clip with a sound lane of its own). */
-export function isPicture(timeline: ProjectOut | null, clip: ClipOut): boolean {
-  return hasSeparateSound(timeline, clip);
 }

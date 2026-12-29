@@ -5,11 +5,10 @@ import { ThumbLoader } from '../timeline/thumbs';
  * (`want`, keyed by clip); the wanted lists are merged and handed to the loader once per tick, so it holds one queue
  * and a few requests in flight whatever the number of clips on screen.
  */
-export class ReactiveThumbs {
+class ReactiveThumbs {
   version = $state(0);
   #loader = new ThumbLoader();
   // Plain bookkeeping, nothing renders from it.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #wanted = new Map<string, readonly string[]>();
   #scheduled = false;
 

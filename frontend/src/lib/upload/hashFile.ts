@@ -1,6 +1,6 @@
 import { hashSliceable } from './sha256';
 
-export interface HashOptions {
+interface HashOptions {
   onProgress?: (done: number) => void;
   signal?: AbortSignal;
 }

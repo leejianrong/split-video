@@ -18,7 +18,7 @@ import {
 import { xhrTransport } from './xhrTransport';
 
 /** `UploadApi` over the generated client: the cookie, CSRF header and error mapping come from `client.ts`. */
-export const uploadApi: UploadApi = {
+const uploadApi: UploadApi = {
   start: async (body) => (await startUploadApiV1UploadsPost({ body })).data,
   status: async (id) => (await getUploadApiV1UploadsUploadIdGet({ path: { upload_id: id } })).data,
   partUrls: async (id, numbers) =>

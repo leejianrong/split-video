@@ -28,3 +28,19 @@ describe('reportEditError', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('reportEditError after a second conflict', () => {
+  it('asks again when the retried change loses the race once more', async () => {
+    const retry = vi.fn().mockImplementation(() => {
+      project.editError = { code: 'revision.conflict', message: 'm', fix: 'f', status: 409 };
+      project.conflict = { retry };
+      return Promise.resolve(false);
+    });
+    project.editError = { code: 'revision.conflict', message: 'm', fix: 'f', status: 409 };
+    project.conflict = { retry };
+    reportEditError();
+    toasts.items[0]?.action?.onclick();
+    await vi.waitFor(() => expect(toasts.items).toHaveLength(2));
+    expect(toasts.items[1]?.action?.label).toBe('Apply my change again');
+  });
+});
