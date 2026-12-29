@@ -30,7 +30,7 @@ import inspect
 import json
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import anyio.to_thread
 from mcp.server.mcpserver import Image, MCPServer
@@ -204,11 +204,30 @@ def invalid_arguments(tool: str, exc: ValidationError) -> ErrorInfo:
     return argument_error(f"{tool}", problems)
 
 
+class ToolPolicy(Protocol):
+    """Who may use which tool (hosted mode, `mcp_hosted.py`): `check` raises a `ToolError` for a refused call and
+    `visible` hides tools the caller could not call from `tools/list`. Local mode has no policy."""
+
+    def check(self, name: str) -> None: ...
+
+    def visible(self, name: str) -> bool: ...
+
+
 class _StructuredServer(MCPServer):
     """An `MCPServer` whose argument-validation failures carry the error catalogue's payload too, not pydantic's dump
     (a tool's own failures are handled by `structured_errors`; the arguments are checked before the tool runs)."""
 
+    policy: ToolPolicy | None = None
+    read_only: frozenset[str] = frozenset()  # filled while the tools are registered (`create_server`)
+
+    async def list_tools(self):  # type: ignore[no-untyped-def,override]
+        tools = await super().list_tools()
+        policy = self.policy
+        return tools if policy is None else [t for t in tools if policy.visible(t.name)]
+
     async def call_tool(self, name, arguments, context=None):  # type: ignore[no-untyped-def,override]
+        if self.policy is not None:
+            self.policy.check(name)
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
@@ -224,11 +243,14 @@ def create_server(
     media: MediaStore | None = None,
     jobs: JobQueue | None = None,
     render_concurrency: int | None = None,
+    policy: ToolPolicy | None = None,
+    instructions: str = INSTRUCTIONS,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
     files next to the videos); tests pass in-memory ones. Queued renders (`queue_renders`) run on `jobs`, by
     default an in-process queue for the life of the server that runs `render_concurrency` of them at once
-    (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2)."""
+    (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2). The hosted process passes stores, a job queue and a `policy`
+    that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused."""
     root = root.resolve()
     if jobs is None:
         limit = (
@@ -239,13 +261,21 @@ def create_server(
         jobs = InProcessJobQueue(max_workers=limit, kind_limits={RENDER: limit})
     store = store if store is not None else LocalProjectStore(root)
     media = media if media is not None else LocalMediaStore(root)
-    server = _StructuredServer("split-video", instructions=INSTRUCTIONS)
+    server = _StructuredServer("split-video", instructions=instructions)
+    server.policy = policy
     register_tool = server.tool
 
     def tool(*args: Any, **kwargs: Any):
         """`server.tool`, with every failure of the tool turned into the structured error (see `error_text`)."""
         decorate = register_tool(*args, **kwargs)
-        return lambda fn: decorate(structured_errors(fn))
+        annotations = kwargs.get("annotations")
+
+        def register(fn):
+            if annotations is not None and annotations.read_only_hint:
+                server.read_only |= {kwargs.get("name") or fn.__name__}
+            return decorate(structured_errors(fn))
+
+        return register
 
     server.tool = tool  # type: ignore[method-assign]
 

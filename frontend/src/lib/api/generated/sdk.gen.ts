@@ -77,7 +77,8 @@ export const registerAssetApiV1AssetsRegisterPost = <ThrowOnError extends boolea
  * Upload Asset
  *
  * Receive the raw body as a media file named `name` in `folder` and register it as an asset. Send the body
- * as is (`Content-Type: application/octet-stream`), not as a multipart form.
+ * as is (`Content-Type: application/octet-stream`), not as a multipart form. Hosted servers refuse it (403
+ * `upload.use_resumable`): files go straight to the object store with `POST /uploads`.
  */
 export const uploadAssetApiV1AssetsUploadPost = <ThrowOnError extends boolean = true>(options: Options<UploadAssetApiV1AssetsUploadPostData, ThrowOnError>): RequestResult<UploadAssetApiV1AssetsUploadPostResponses, UploadAssetApiV1AssetsUploadPostErrors, ThrowOnError> => (options.client ?? client).post<UploadAssetApiV1AssetsUploadPostResponses, UploadAssetApiV1AssetsUploadPostErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

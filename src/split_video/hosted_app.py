@@ -22,6 +22,7 @@ from split_video.editor.app import create_app
 from split_video.editor.identity_auth import HostedAuth
 from split_video.editor.schemas import StateParams
 from split_video.jobs import PREVIEW_RANGE, RENDER, render_concurrency_from_env
+from split_video.mcp_hosted import mount_mcp
 from split_video.oidc import OidcClient
 from split_video.postgres_identity import PostgresIdentityStore
 from split_video.postgres_jobs import PostgresJobQueue
@@ -43,4 +44,6 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     )
     jobs = PostgresJobQueue(pool, None, kind_limits={RENDER: render_concurrency_from_env(), PREVIEW_RANGE: 1})
     identity = HostedAuth.from_env(env, PostgresIdentityStore(pool), oidc)
-    return create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity)
+    app = create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity)
+    mount_mcp(app, provider, jobs, identity.service)  # agents: MCP over streamable HTTP at /mcp, bearer API key
+    return app

@@ -92,7 +92,7 @@ class IdentityAuth:
             account, record = key
             request.state.account = account
             request.state.key_id = record.id
-            return principal_of(account, credential="key", scopes=frozenset(record.scopes))
+            return principal_of(account, credential="key", scopes=frozenset(record.scopes), key_id=record.id)
         if request.headers.get("authorization"):
             return None  # some other scheme: not a session either
         token = request.cookies.get(self.hosted.session_cookie)

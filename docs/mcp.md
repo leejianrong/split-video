@@ -39,6 +39,17 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
   ghcr.io/leejianrong/split-video mcp --root /data
 ```
 
+### Hosted
+
+A hosted deployment serves the same tools over streamable HTTP at `/mcp`, with a scoped API key instead of a `--root`:
+
+```bash
+claude mcp add --transport http split-video https://edit.example.com/mcp \
+  --header "Authorization: Bearer $SPLIT_VIDEO_KEY"
+```
+
+Each key's tools run on its own account's storage only; a read-only key sees and may call only the read-only tools, and the render tools need the `render` scope. Files are brought in with `start_upload` (presigned part URLs, bytes never pass through a tool call). See [hosted/agents](hosted/agents.md).
+
 You can keep the visual editor open while an agent edits the same project:
 see [Revisions](revisions.md).
 

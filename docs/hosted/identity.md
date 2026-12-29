@@ -70,7 +70,7 @@ An agent sends `Authorization: Bearer svk_...`. A key is made in the browser (a 
 | `write` | any change except starting a render or an export |
 | `render` | start a render or an export (`POST /compose/export`, `/compose/render-queue`, `/compose/projects/{name}/render`, `/assets/{id}/split`, `/assets/{id}/highlights-video`) |
 
-The scopes do not include each other: a key that renders and edits has `write render`, one that only looks has `read`. The check is in `AuthMiddleware` (`required_scope`), by method and path, so it covers every route. A key may always revoke itself (`POST /auth/logout`). The same resolution, `IdentityService.principal_for_key(secret)`, is what the MCP server will call when its bearer wiring lands (SPL-224), so both doors give the same `Principal`.
+The scopes do not include each other: a key that renders and edits has `write render`, one that only looks has `read`. The check is in `AuthMiddleware` (`required_scope`), by method and path, so it covers every route. A key may always revoke itself (`POST /auth/logout`). The same resolution, `IdentityService.principal_for_key(secret)`, is what the MCP server calls (`mcp_hosted.py`, [agents](agents.md)), so both doors give the same `Principal`.
 
 ## `split-video login` (OAuth device flow, RFC 8628)
 
@@ -107,4 +107,4 @@ Known limits: the app's per-process caches are keyed by principal but are in mem
 
 ## Not built here
 
-`split-video hosted` is the entry point but nothing is deployed from here; MCP bearer wiring (SPL-224), the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.
+`split-video hosted` is the entry point but nothing is deployed from here; the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.

@@ -119,9 +119,8 @@ class LocalAuth:
         return LOCAL_PRINCIPAL
 
 
-def bearer_token(request: Request) -> str | None:
-    """The token in `Authorization: Bearer <token>`, or None if absent, another scheme, or empty."""
-    header = request.headers.get("authorization")
+def bearer_token_of(header: str | None) -> str | None:
+    """The token in an `Authorization: Bearer <token>` header value, or None if absent, another scheme, or empty."""
     if not header:
         return None
     scheme, _, rest = header.strip().partition(" ")
@@ -129,6 +128,11 @@ def bearer_token(request: Request) -> str | None:
     if scheme.lower() != "bearer" or not token:
         return None
     return token
+
+
+def bearer_token(request: Request) -> str | None:
+    """The token in the request's `Authorization: Bearer <token>`, or None."""
+    return bearer_token_of(request.headers.get("authorization"))
 
 
 class TokenAuth:

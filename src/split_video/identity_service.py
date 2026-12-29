@@ -38,9 +38,10 @@ USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"  # no vowels (no words) and no look-
 class IdentityError(Exception):
     """A refusal with a catalogue code (`error_catalogue.py`)."""
 
-    def __init__(self, message: str, error_code: str) -> None:
+    def __init__(self, message: str, error_code: str, **details: object) -> None:
         super().__init__(message)
         self.error_code = error_code
+        self.details = details
 
 
 class SignupClosed(IdentityError):
@@ -65,13 +66,16 @@ def normalise_user_code(value: str) -> str:
     return "".join(c for c in value.upper() if c.isalnum())
 
 
-def principal_of(account: Account, *, credential: str, scopes: frozenset[str] | None = None) -> Principal:
+def principal_of(
+    account: Account, *, credential: str, scopes: frozenset[str] | None = None, key_id: str = ""
+) -> Principal:
     return Principal(
         id=account.id,
         name=account.name or account.email,
         kind="user",
         scopes=frozenset(SCOPES) if scopes is None else scopes,
         credential=credential,
+        key_id=key_id,
     )
 
 
@@ -205,12 +209,12 @@ class IdentityService:
         return account, record
 
     def principal_for_key(self, secret: str) -> Principal | None:
-        """The principal a bearer API key stands for, or None. Shared by the HTTP API and (SPL-224) the MCP server."""
+        """The principal a bearer API key stands for, or None. Shared by the HTTP API and the MCP server (`mcp_hosted.py`)."""
         found = self.resolve_key(secret)
         if found is None:
             return None
         account, record = found
-        return principal_of(account, credential="key", scopes=frozenset(record.scopes))
+        return principal_of(account, credential="key", scopes=frozenset(record.scopes), key_id=record.id)
 
     # --- device authorization (RFC 8628) -------------------------------------------
 

@@ -1,0 +1,120 @@
+"""The assembled hosted app (`create_hosted_app`: Postgres projects, S3 media) driven by an MCP client over HTTP.
+
+An agent brings a file in through the upload tools (bytes go straight to the object store, never through a tool call),
+works on it through the tools, and a second user's agent sees none of it. Needs SPLIT_VIDEO_TEST_DATABASE_URL (skipped
+without it); S3 is moto's in-process server.
+"""
+
+import hashlib
+import os
+import subprocess
+import uuid
+
+import anyio.to_thread
+import httpx
+import pytest
+from conftest import HOSTED_ORIGIN
+from fake_oidc import sign_in
+from fastapi.testclient import TestClient
+from mcp_http import McpWorld, call, call_error, error_of
+
+pytestmark = pytest.mark.anyio
+
+API = "/api/v1"
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(scope="module")
+def clip_bytes(tmp_path_factory):
+    path = tmp_path_factory.mktemp("clip") / "gig.mp4"
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=2"]
+    cmd += ["-f", "lavfi", "-i", "sine=duration=2", "-shortest", "-pix_fmt", "yuv420p", str(path)]
+    try:
+        subprocess.run(cmd, check=True, timeout=60, capture_output=True)
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        pytest.skip(f"ffmpeg could not make a test clip: {exc}")
+    return path.read_bytes()
+
+
+@pytest.fixture
+def hosted_app(pg_pool, s3_area, idp):
+    from split_video.hosted_app import create_hosted_app
+
+    client, bucket, base = s3_area("s3-moto")
+    creds = client._request_signer._credentials.get_frozen_credentials()
+    env = {
+        "SPLIT_VIDEO_DATABASE_URL": os.environ["SPLIT_VIDEO_TEST_DATABASE_URL"],
+        "SPLIT_VIDEO_S3_BUCKET": bucket,
+        "SPLIT_VIDEO_S3_PREFIX": base,
+        "SPLIT_VIDEO_S3_ENDPOINT_URL": client.meta.endpoint_url,
+        "SPLIT_VIDEO_S3_ACCESS_KEY_ID": creds.access_key,
+        "SPLIT_VIDEO_S3_SECRET_ACCESS_KEY": creds.secret_key,
+        "SPLIT_VIDEO_OIDC_ISSUER": "https://idp.test",
+        "SPLIT_VIDEO_OIDC_CLIENT_ID": "split-video-test",
+        "SPLIT_VIDEO_OIDC_REDIRECT_URI": f"{HOSTED_ORIGIN}/api/v1/auth/callback",
+        "SPLIT_VIDEO_SESSION_SECRET": "s" * 40,
+        "SPLIT_VIDEO_SIGNUP": "open",
+    }
+    app = create_hosted_app(env, oidc=idp.client())
+    yield app
+    with pg_pool.connection() as conn:
+        tenants = [r[0] for r in conn.execute("SELECT id FROM sv_accounts WHERE issuer = 'https://idp.test'")]
+        conn.execute("DELETE FROM sv_projects WHERE tenant = ANY(%s)", (tenants,))
+        conn.execute("DELETE FROM sv_jobs WHERE tenant = ANY(%s)", (tenants,))
+        conn.execute("DELETE FROM sv_accounts WHERE issuer = 'https://idp.test'")
+
+
+class Assembled(McpWorld):
+    """`McpWorld`'s client helpers over an app that already has `/mcp` mounted (by `create_hosted_app`)."""
+
+    def __init__(self, app, idp):
+        self.app, self.idp = app, idp
+        self.accounts = {}
+
+    def browser(self, who):
+        if who not in self.accounts:
+            http = TestClient(self.app, base_url=HOSTED_ORIGIN, follow_redirects=False)
+            assert sign_in(http, self.idp, f"{who}-{uuid.uuid4().hex[:8]}").status_code == 302
+            info = http.get(f"{API}/auth/session").json()
+            http.headers.update({"X-CSRF-Token": info["csrf_token"]})
+            self.accounts[who] = http
+        return self.accounts[who]
+
+
+async def test_an_agent_uploads_and_works_while_another_user_sees_nothing(hosted_app, idp, clip_bytes):
+    world = Assembled(hosted_app, idp)
+    ann_key, bob_key = world.key("ann"), world.key("bob")
+    sha = hashlib.sha256(clip_bytes).hexdigest()
+    async with world.serving():
+        async with world.client(ann_key) as ann:
+            started = await call(ann, "start_upload", name="gig.mp4", size=len(clip_bytes), sha256=sha)
+            assert started["status"] == "uploading"
+            urls = await call(ann, "get_upload_part_urls", upload_id=started["upload_id"], part_numbers=[1])
+            part = urls["parts"][0]
+            put = await anyio.to_thread.run_sync(
+                lambda: httpx.put(part["url"], content=clip_bytes, headers=part["headers"], timeout=60)
+            )
+            assert put.status_code == 200  # the bytes went to the object store, not through the tool
+            done = await call(ann, "complete_upload", upload_id=started["upload_id"])
+            assert done["status"] == "complete"
+            assert [e["path"] for e in (await call(ann, "list_videos"))["entries"]] == ["gig.mp4"]
+            await call(ann, "scan_library", folder="")
+            [asset] = (await call(ann, "list_assets"))["assets"]
+            await call(ann, "create_timeline", name="reel")
+            await call(ann, "add_clip_to_timeline", name="reel", video="gig.mp4")
+        async with world.client(bob_key) as bob:
+            assert (await call(bob, "list_videos"))["entries"] == []
+            assert (await call(bob, "list_assets"))["assets"] == []
+            assert (await call(bob, "list_timelines"))["projects"] == []
+            assert error_of(await call_error(bob, "list_segments", video="gig.mp4"))["code"] == "source.not_found"
+            assert (
+                error_of(await call_error(bob, "get_upload", upload_id=started["upload_id"]))["code"]
+                == "upload.not_found"
+            )
+    assert asset["path"] == "gig.mp4"
+    # the same project through the HTTP API of the same account
+    assert world.browser("ann").get(f"{API}/compose/projects").json()["projects"] == ["reel"]

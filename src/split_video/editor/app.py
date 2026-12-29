@@ -554,7 +554,7 @@ def create_app(
     app.include_router(make_auth_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
-    app.include_router(make_uploads_router(provider), prefix=API_PREFIX, **guard)
+    app.include_router(make_uploads_router(provider, hosted=identity is not None), prefix=API_PREFIX, **guard)
     app.include_router(make_splits_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_video_timeline_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_proxies_router(provider, jobs), prefix=API_PREFIX, **guard)
