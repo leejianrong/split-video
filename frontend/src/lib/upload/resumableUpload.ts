@@ -70,7 +70,7 @@ export interface ResumeStore {
   delete(key: string): void;
 }
 
-export type Phase =
+type Phase =
   'hashing' | 'starting' | 'uploading' | 'paused' | 'finishing' | 'done' | 'failed' | 'cancelled';
 
 export interface UploadProgress {

@@ -34,7 +34,7 @@ What does not: remote storage, a durable queue and workers, accounts, per-user i
 
 Identity provider (decided 2026-12-29): the engine speaks standard OIDC and is provider-agnostic; a self-hosted one on the cluster (Zitadel or Keycloak) is recommended. See [identity](../hosted/identity.md). Backups and a single node mean no availability promise; invitees are told so.
 
-Planning documents from SPL-209 to SPL-211: [capacity model](../hosted/capacity-model.md), [threat model and abuse policy](../hosted/threat-model.md), [MVP scope and milestones](../hosted/mvp-scope.md). Job queue and workers: [workers](../hosted/workers.md).
+Planning documents from SPL-209 to SPL-211: [capacity model](../hosted/capacity-model.md), [threat model and abuse policy](../hosted/threat-model.md), [MVP scope and milestones](../hosted/mvp-scope.md). Job queue and workers: [workers](../hosted/workers.md). Logs and metrics: [observability](../hosted/observability.md).
 
 ## Risks
 

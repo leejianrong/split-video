@@ -14,6 +14,9 @@ def hosted_cmd(
     """Serve the hosted API: Postgres projects, object-store media, OIDC sign-in, API keys."""
     from split_video.editor.serve import serve
     from split_video.hosted_app import create_hosted_app
+    from split_video.observability import configure_logging
+
+    configure_logging()
 
     try:
         app = create_hosted_app()

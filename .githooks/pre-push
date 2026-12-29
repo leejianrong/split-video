@@ -11,6 +11,9 @@ uv run ruff check .
 echo "pre-push: running ruff format --check..."
 uv run ruff format --check .
 
+echo "pre-push: running vulture..."
+uv run vulture
+
 # Generated files that CI's lint job checks for drift (about 2 s together). Fix with: make openapi schemas errors
 echo "pre-push: checking generated files are up to date..."
 uv run python scripts/export_openapi.py --check
@@ -22,7 +25,7 @@ uv run python scripts/export_error_catalogue.py --check
 # `git diff` of src/lib/api/generated). Skipped with a message when the frontend dependencies are not installed.
 if [ -d frontend/node_modules ]; then
     echo "pre-push: running frontend lint and check..."
-    (cd frontend && npm run lint && npm run check)
+    (cd frontend && npm run lint && npm run check && npm run knip)
 
     echo "pre-push: checking the generated API client is up to date..."
     (

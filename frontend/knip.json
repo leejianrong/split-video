@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["e2e/**/*.ts"],
+  "ignore": ["src/lib/api/generated/**"],
+  "ignoreBinaries": ["ffmpeg", "ffprobe"],
+  "ignoreIssues": { "src/lib/state/route.ts": ["duplicates"] }
+}

@@ -157,4 +157,3 @@ export const shortcuts = createDispatcher();
 export const registerAction = shortcuts.registerAction;
 export const pushScope = shortcuts.pushScope;
 export const installShortcuts = shortcuts.install;
-export { detectMac as isMac };
