@@ -38,7 +38,7 @@ A report is `{reason, sha256?, media_id?, details}` with `reason` one of `copyri
 |---|---|
 | HTTP | `POST /api/v1/reports`, and `GET /api/v1/reports` for your own reports (write scope to file, read to list) |
 | MCP | `report_content` |
-| CLI (on the server) | `split-video report create --account ID ...` |
+| CLI (on the server) | `split-video abuse-report create --account ID ...` |
 
 All three return the same JSON (`id`, `status`, `reason`, `details`, `sha256`, `media_id`, `created_at`). Filing is rate limited per account, separately from the general request limits: five at once and then one a minute (`reports_rpm`, `reports_burst` in [limits](limits.md)); invalid reports count, so a script cannot probe the validation for free.
 

@@ -1,4 +1,4 @@
-"""`split-video report create`: file an abuse report for an account (SPL-233), the same JSON as `POST /api/v1/reports`.
+"""`split-video abuse-report create`: file an abuse report for an account (SPL-233), the same JSON as `POST /api/v1/reports`.
 
 Run on the server like `account export` (the connection strings come only from `SPLIT_VIDEO_DATABASE_URL` and
 `SPLIT_VIDEO_S3_*`); `--account` is the account that is reporting. The operator's own side is `split-video admin report`.
@@ -57,4 +57,4 @@ def create_cmd(
 
 
 def register(app: typer.Typer) -> None:
-    app.add_typer(report_app, name="report")
+    app.add_typer(report_app, name="abuse-report")

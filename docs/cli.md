@@ -107,7 +107,7 @@ split-video upload abort UPLOAD_ID
 
 ## Abuse reports and held uploads (hosted, run on the server)
 
-`split-video report create --account ID --reason copyright|illegal|abuse|other [--sha256 H | --media-id M] [--details T]` files a report as that account (the JSON of `POST /api/v1/reports`). The operator's side: `split-video admin report list|add|resolve` and `admin quarantine list|delete`. Details in [safety](hosted/safety.md).
+`split-video abuse-report create --account ID --reason copyright|illegal|abuse|other [--sha256 H | --media-id M] [--details T]` files a report as that account (the JSON of `POST /api/v1/reports`). The operator's side: `split-video admin report list|add|resolve` and `admin quarantine list|delete`. Details in [safety](hosted/safety.md).
 
 ## Worker (hosted deployments)
 

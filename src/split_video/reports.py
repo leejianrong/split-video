@@ -2,7 +2,7 @@
 
 A report names content by its SHA-256 and/or by a `media_id` in the reporter's own area (the hash is looked up from the
 upload records). Signed-in users and agents create reports (`POST /api/v1/reports`, MCP `report_content`, CLI
-`report create`), rate limited per account; the operator also adds one from an emailed complaint (`admin report add`).
+`abuse-report create`), rate limited per account; the operator also adds one from an emailed complaint (`admin report add`).
 There is no public report form: nothing in the service is public (no share links yet), so a stranger can only reach the
 operator's report address. The operator lists and resolves reports with `admin report list|resolve`; resolving with
 `takedown` reuses the SPL-242 takedown by hash (dry run unless confirmed), and every admin step is audit logged.
