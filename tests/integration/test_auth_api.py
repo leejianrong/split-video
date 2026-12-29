@@ -366,21 +366,23 @@ def test_the_event_stream_answers_401_instead_of_hanging(live):
 
 def test_sse_job_events_are_filtered_by_owner(live):
     results = {}
+    subscribed = {"a": threading.Event(), "b": threading.Event()}
 
     def listen(name, token):
-        results[name] = _frames(
-            live,
-            token,
-            lambda f: (
-                any(x["event"] == "job" and x["data"]["job"]["owner"] == "bob" for x in f) if name == "b" else False
-            ),
-            timeout=3.0,
-        )
+        def until(frames):
+            subscribed[name].set()  # the first complete frame is the hello: the subscription is live
+            return (
+                any(x["event"] == "job" and x["data"]["job"]["owner"] == "bob" for x in frames)
+                if name == "b"
+                else False
+            )
+
+        results[name] = _frames(live, token, until, timeout=3.0)
 
     a = threading.Thread(target=listen, args=("a", "tok-a"))
     b = threading.Thread(target=listen, args=("b", "tok-b"))
     a.start(), b.start()
-    time.sleep(0.5)
+    assert all(e.wait(5) for e in subscribed.values())
     live.jobs.submit("export", lambda ctx: None, owner=A.id, label="alice-job")
     live.jobs.submit("export", lambda ctx: None, owner=B.id, label="bob-job")
     a.join(15), b.join(15)
