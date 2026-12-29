@@ -43,6 +43,7 @@ from split_video import (
     project_cli,
     publish_metadata_cli,
     reframe_cli,
+    remote_cli,
     report_cli,
     scenes_cli,
     search_cli,
@@ -74,7 +75,12 @@ from split_video.timefmt import format_timestamp
 
 
 class _ReportedGroup(TyperGroup):
-    """The root group: a write into a read-only folder from any command is reported like every other failure."""
+    """The root group: a write into a read-only folder from any command is reported like every other failure. With a
+    server (`--server`, `SPLIT_VIDEO_SERVER`) a command goes to its remote form (`remote_cli.py`)."""
+
+    def resolve_command(self, ctx, args):  # type: ignore[no-untyped-def]
+        chosen = remote_cli.resolve(ctx, list(args), self)
+        return chosen if chosen is not None else super().resolve_command(ctx, args)
 
     def invoke(self, ctx):  # type: ignore[no-untyped-def]
         try:
@@ -90,6 +96,13 @@ error_console = Console(stderr=True)
 
 @app.callback()
 def _root(
+    server: str | None = typer.Option(
+        None,
+        "--server",
+        envvar=login_cli.SERVER_ENV,
+        help="Run the command against this hosted server (for example https://edit.example.com) with the API key that "
+        "`split-video login` stored. Only the commands that have a remote form run; see docs/cli.md.",
+    ),
     json_errors: bool = typer.Option(
         False,
         "--json-errors",

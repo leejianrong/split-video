@@ -5,8 +5,9 @@ in the browser, and receives an API key (scoped, expiring, revocable) that it ke
 (`$SPLIT_VIDEO_CONFIG_DIR`, else `$XDG_CONFIG_HOME/split-video`, else `~/.config/split-video`), file mode 0600. The key is
 never printed. `logout` revokes the key on the server and forgets it. Local mode needs neither command.
 
-An operator-side and account-side command: it has no MCP twin, and the other commands do not use the stored key yet
-(the remote CLI is SPL-225).
+An operator-side and account-side command: it has no MCP twin. The stored key is what `split-video --server URL ...`
+uses (`remote_cli.py`); the last server logged in to is the profile's default, which the commands that only exist
+remotely (`whoami`, `usage`, `job`, ...) use when no `--server` is given.
 """
 
 from __future__ import annotations
@@ -67,6 +68,12 @@ def stored_token(server: str) -> str | None:
     return entry.get("token") if isinstance(entry, dict) else None
 
 
+def default_server() -> str | None:
+    """The server `login` last signed in to and `logout` has not forgotten (the profile's default), if any."""
+    server = _load().get("default")
+    return server if isinstance(server, str) and server in _load()["servers"] else None
+
+
 def _normal(server: str) -> str:
     return server.strip().rstrip("/")
 
@@ -117,6 +124,7 @@ def login_cmd(
         if status == 200 and "access_token" in answer:
             data = _load()
             data["servers"][base] = {"token": answer["access_token"], "scope": answer.get("scope", "")}
+            data["default"] = base
             _save(data)
             typer.echo(
                 json.dumps(
@@ -143,6 +151,8 @@ def logout_cmd(server: str = SERVER_OPT) -> None:
     base = _normal(server)
     data = _load()
     entry = data["servers"].pop(base, None)
+    if data.get("default") == base:
+        data.pop("default")
     if not isinstance(entry, dict) or not entry.get("token"):
         typer.echo(json.dumps({"server": base, "signed_out": False, "reason": "no key stored"}))
         return

@@ -39,6 +39,25 @@ Renders and exports run on workers, so a hosted agent queues them (`queue_render
 
 Upload is the mirror image: `start_upload` / `get_upload_part_urls` give presigned `PUT` URLs, the agent sends the bytes to the object store, `complete_upload` verifies them.
 
+## The same flow from the command line (SPL-225)
+
+An agent that runs shell commands instead of MCP uses `split-video --server URL ...` ([cli](../cli.md#against-a-hosted-server---server)): the same API, the same JSON, a key from `split-video login` (or `SPLIT_VIDEO_API_KEY`).
+
+```bash
+export SPLIT_VIDEO_SERVER=https://edit.example.com
+split-video login                                   # device flow: approve the code in a browser, key stored 0600
+split-video upload put gig.mp4                      # progress on stderr, JSON on stdout; run again to resume
+split-video library scan --wait
+split-video transcribe gig.mp4 --wait               # on a worker
+split-video compose new reel
+split-video apply-ops reel-ops.json --base-revision 1
+split-video compose render reel --output reel.mp4 --wait
+split-video download reel.mp4 -o reel.mp4
+split-video usage
+```
+
+Exit codes and `--json-errors` are the local CLI's, so a script handles 409 (exit 3), 429 (retried after `Retry-After`, then `rate.limited`) and 503 (`queue.full`, `capacity.full`, `details.retry_after`) without parsing prose. `tests/integration/test_remote_cli.py` runs this flow end to end against the real hosted app (Postgres, moto S3, a real worker and ffmpeg) with the device flow for login; it is in the `hosted-contract` CI job.
+
 ### Example: upload, cut, render, download
 
 Captured from `tests/integration/test_hosted_mcp_backends.py::test_render_on_a_worker_then_download_by_presigned_url` (Postgres, moto S3, a real worker and a real ffmpeg render; results trimmed, URL signatures elided):

@@ -122,6 +122,8 @@ GUARDED = [
     "queue_depth.py",
     "editor/queue_depth.py",
     "transcription_worker.py",
+    "remote_client.py",  # the remote CLI is an HTTP client: it names no project file or store path
+    "remote_cli.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
 ]
 FORBIDDEN = re.compile(
