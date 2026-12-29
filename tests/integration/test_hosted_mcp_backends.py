@@ -63,12 +63,16 @@ def hosted_app(pg_pool, s3_area, idp):
         "SPLIT_VIDEO_SIGNUP": "open",
     }
     app = create_hosted_app(env, oidc=idp.client())
+    # Every account this test signs in ends with its own tag, so the cleanup cannot delete a concurrent test's accounts
+    # (other files share the fake issuer).
+    app.state.test_tag = uuid.uuid4().hex[:8]
     yield app
+    like = f"%-{app.state.test_tag}"
     with pg_pool.connection() as conn:
-        tenants = [r[0] for r in conn.execute("SELECT id FROM sv_accounts WHERE issuer = 'https://idp.test'")]
+        tenants = [r[0] for r in conn.execute("SELECT id FROM sv_accounts WHERE subject LIKE %s", (like,))]
         conn.execute("DELETE FROM sv_projects WHERE tenant = ANY(%s)", (tenants,))
         conn.execute("DELETE FROM sv_jobs WHERE tenant = ANY(%s)", (tenants,))
-        conn.execute("DELETE FROM sv_accounts WHERE issuer = 'https://idp.test'")
+        conn.execute("DELETE FROM sv_accounts WHERE subject LIKE %s", (like,))
 
 
 class Assembled(McpWorld):
@@ -81,7 +85,7 @@ class Assembled(McpWorld):
     def browser(self, who):
         if who not in self.accounts:
             http = TestClient(self.app, base_url=HOSTED_ORIGIN, follow_redirects=False)
-            assert sign_in(http, self.idp, f"{who}-{uuid.uuid4().hex[:8]}").status_code == 302
+            assert sign_in(http, self.idp, f"{who}-{self.app.state.test_tag}").status_code == 302
             info = http.get(f"{API}/auth/session").json()
             http.headers.update({"X-CSRF-Token": info["csrf_token"]})
             self.accounts[who] = http

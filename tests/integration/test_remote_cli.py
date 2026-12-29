@@ -96,7 +96,8 @@ def server(pg_pool, s3_area, idp, monkeypatch, tmp_path):
     )
     worker.start()
     browser = TestClient(hosted_app, base_url=HOSTED_ORIGIN, follow_redirects=False)
-    sign_in(browser, idp, f"ann-{uuid.uuid4().hex[:8]}")
+    tag = uuid.uuid4().hex[:8]  # the cleanup deletes only this test's account: other files share the fake issuer
+    sign_in(browser, idp, f"ann-{tag}")
     info = browser.get(f"{API}/auth/session").json()
     browser.headers.update({"X-CSRF-Token": info["csrf_token"]})
     yield f"http://127.0.0.1:{port}", browser
@@ -106,10 +107,10 @@ def server(pg_pool, s3_area, idp, monkeypatch, tmp_path):
     thread.join(15)
     sock.close()
     with pg_pool.connection() as conn:
-        tenants = [r[0] for r in conn.execute("SELECT id FROM sv_accounts WHERE issuer = 'https://idp.test'")]
+        tenants = [r[0] for r in conn.execute("SELECT id FROM sv_accounts WHERE subject = %s", (f"ann-{tag}",))]
         conn.execute("DELETE FROM sv_projects WHERE tenant = ANY(%s)", (tenants,))
         conn.execute("DELETE FROM sv_jobs WHERE tenant = ANY(%s)", (tenants,))
-        conn.execute("DELETE FROM sv_accounts WHERE issuer = 'https://idp.test'")
+        conn.execute("DELETE FROM sv_accounts WHERE subject = %s", (f"ann-{tag}",))
 
 
 def cli(base, *args, input=None, ok=True):
