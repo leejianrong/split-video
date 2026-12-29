@@ -138,8 +138,6 @@ split-video upload abort UPLOAD_ID
 
 `split-video queue-depth` prints the job queue depth per kind as JSON (the same as `GET /api/v1/queue`; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`). `split-video worker --pool transcription|analysis|render [--device cpu|cuda]` runs a worker pool ([workers](hosted/workers.md)).
 
-`split-video queue-depth` prints the job queue depth per kind as JSON (the same as `GET /api/v1/queue`; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`). `split-video worker --pool transcription|analysis|render [--device cpu|cuda]` runs a worker pool ([workers](hosted/workers.md)).
-
 `split-video keys usage --account ID [--key KEY_ID] [--days N]` prints an account's usage per API key (requests, bytes uploaded, render minutes) as JSON, the same as `GET /api/v1/usage` and the MCP `get_usage` tool; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`. See [limits](hosted/limits.md).
 
 `split-video admin ...` (hosted only, run on the server, reads `SPLIT_VIDEO_DATABASE_URL`, prints JSON, writes an audit entry per command): `invite create|list|revoke`, `user list|suspend|unsuspend|make-admin|remove-admin`, `user reopen`, `keys revoke --user ID`, `audit`, and the data commands `purge ID`, `takedown SHA256` and `sweep`, which are dry runs unless `--confirm ID` / `--confirm HASH` / `--execute` is given. `split-video account export --account ID` prints an account's projects and download links. `keys usage` also reports stored bytes against the quota. See [invites and admin](hosted/invites.md) and [quota, retention and deletion](hosted/lifecycle.md).
