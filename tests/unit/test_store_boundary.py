@@ -58,6 +58,7 @@ GUARDED = [
     "presets_cli.py",
     "captions_cli.py",
     "mcp_server.py",
+    "mcp_hosted.py",
     "editor/app.py",
     "editor/compose.py",
     "editor/library.py",
@@ -188,6 +189,7 @@ ENGINE = [
 # must not do filesystem work or root-relative arithmetic on media themselves.
 ADAPTERS = [
     "mcp_server.py",
+    "mcp_hosted.py",
     "cli_errors.py",
     "editor/errors.py",
     "editor/app.py",

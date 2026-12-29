@@ -78,11 +78,15 @@ class UploadPartsOut(BaseModel):
     parts: list[UploadPartUrlOut]
 
 
+class UploadRefused(Exception):
+    error_code = "upload.use_resumable"
+
+
 def _upload_error(exc: media_import.ImportError_) -> ApiError:
     return api_error(REGISTRY[exc.error_code].status if exc.error_code in REGISTRY else 400, exc)
 
 
-def make_router(provider: StoreProvider) -> APIRouter:
+def make_router(provider: StoreProvider, *, hosted: bool = False) -> APIRouter:
     router = APIRouter()
     ctx_dep = Depends(make_context_dependency(provider))
 
@@ -94,7 +98,10 @@ def make_router(provider: StoreProvider) -> APIRouter:
         ctx: RequestContext = ctx_dep,
     ) -> AssetOut:
         """Receive the raw body as a media file named `name` in `folder` and register it as an asset. Send the body
-        as is (`Content-Type: application/octet-stream`), not as a multipart form."""
+        as is (`Content-Type: application/octet-stream`), not as a multipart form. Hosted servers refuse it (403
+        `upload.use_resumable`): files go straight to the object store with `POST /uploads`."""
+        if hosted:
+            raise api_error(403, UploadRefused("the raw-body upload is not available on a hosted server"))
         try:
             incoming = await run_in_threadpool(media_import.IncomingFile, ctx.media, folder, name)
         except media_import.ImportError_ as exc:

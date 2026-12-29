@@ -29,6 +29,7 @@ class Principal:
     kind: PrincipalKind = "local"
     scopes: frozenset[str] = frozenset(SCOPES)
     credential: str = ""  # how the caller proved who they are, for hosted users: "session" or "key"
+    key_id: str = ""  # the API key's id when `credential` is "key" (what usage is counted against); else empty
 
 
 # The one user of a local, single-user install; also the owner of jobs nobody submitted on a request's behalf.

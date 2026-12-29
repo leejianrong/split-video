@@ -272,6 +272,14 @@ _register(
     status=501,
 )
 _register(
+    "upload.use_resumable",
+    "The raw-body upload `POST /api/v1/assets/upload` was used on a hosted server, which only takes resumable uploads "
+    "straight to the object store (the raw body would pass through the API and its tunnel).",
+    "Use `POST /api/v1/uploads` (MCP `start_upload`, CLI `upload start`): get part URLs, PUT the bytes to them, then "
+    "complete the upload.",
+    status=403,
+)
+_register(
     "upload.too_large",
     "An upload is over the 10 GB size limit.",
     "Send a file of at most {max_bytes} bytes: trim or re-encode it first (the limit is in `limits.max_bytes` of an "
@@ -349,6 +357,13 @@ _register(
     "provider refused it.",
     "Use `GET /api/v1/auth/login` again to start a new sign-in.",
     status=400,
+)
+_register(
+    "auth.insufficient_scope",
+    "The API key does not hold the scope the request needs: `read` for reading, `write` for changes, `render` for "
+    "starting a render or export.",
+    "Use a key that has the `{needs}` scope (create one in the browser, or `split-video login` with the scopes you need).",
+    status=403,
 )
 _register(
     "auth.session_required",

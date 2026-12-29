@@ -14,7 +14,7 @@ browser                          API (behind the tunnel)           object store
 
 ## What goes through the API and what does not
 
-Only small JSON. The file bytes go to the object store with a presigned URL, so the tunnel's body limit, the API's bandwidth and its request timeouts never see them. The browser enforces this in three ways: parts are sent by `xhrTransport` (not the API client), a storage request carries no `withCredentials`, cookie, `X-CSRF-Token` or `Authorization`, and `e2e/hosted-upload.spec.ts` fails if any API request carries more than 4 KB of body. The older `POST /assets/upload` (raw body through the API) stays for local mode only; the hosted browser never calls it.
+Only small JSON. The file bytes go to the object store with a presigned URL, so the tunnel's body limit, the API's bandwidth and its request timeouts never see them. The browser enforces this in three ways: parts are sent by `xhrTransport` (not the API client), a storage request carries no `withCredentials`, cookie, `X-CSRF-Token` or `Authorization`, and `e2e/hosted-upload.spec.ts` fails if any API request carries more than 4 KB of body. The older `POST /assets/upload` (raw body through the API) stays for local mode only; the hosted browser never calls it, and a hosted server refuses it (403 `upload.use_resumable`, SPL-247).
 
 Cookie-authenticated calls (start, parts, complete, register, logout) send `X-CSRF-Token`, the token from `GET /auth/session` ([identity](identity.md)). A storage host on the same origin as the app would receive the session cookie on every XHR; production keeps storage on its own origin (an S3 endpoint or a separate host name), and the bucket's presigned URL is the only credential it needs.
 

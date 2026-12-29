@@ -10719,7 +10719,7 @@
     },
     "/api/v1/assets/upload": {
       "post": {
-        "description": "Receive the raw body as a media file named `name` in `folder` and register it as an asset. Send the body\nas is (`Content-Type: application/octet-stream`), not as a multipart form.",
+        "description": "Receive the raw body as a media file named `name` in `folder` and register it as an asset. Send the body\nas is (`Content-Type: application/octet-stream`), not as a multipart form. Hosted servers refuse it (403\n`upload.use_resumable`): files go straight to the object store with `POST /uploads`.",
         "operationId": "upload_asset_api_v1_assets_upload_post",
         "parameters": [
           {

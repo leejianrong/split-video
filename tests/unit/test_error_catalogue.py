@@ -110,10 +110,10 @@ def test_every_code_used_in_the_source_is_registered():
 
 
 # One exception per code, to prove each is reachable and carries a fix with no unfilled placeholder.
-def _auth_error(code):
+def _auth_error(code, **details):
     from split_video.identity_service import IdentityError
 
-    return IdentityError("sample", code)
+    return IdentityError("sample", code, **details)
 
 
 def _samples() -> dict[str, BaseException]:
@@ -146,6 +146,7 @@ def _samples() -> dict[str, BaseException]:
         "upload.unsupported_type": raised(media_import.clean_name, "notes.txt"),
         "upload.empty": media_import.ImportError_("the upload is empty", "upload.empty"),
         "upload.unsupported_backend": _upload_error("upload.unsupported_backend"),
+        "upload.use_resumable": _upload_error("upload.use_resumable"),
         "upload.too_large": _upload_error("upload.too_large", max_bytes=10 * 1024**3),
         "upload.invalid_hash": _upload_error("upload.invalid_hash"),
         "upload.not_found": _upload_error("upload.not_found"),
@@ -158,6 +159,7 @@ def _samples() -> dict[str, BaseException]:
         "auth.signup_closed": _auth_error("auth.signup_closed"),
         "auth.account_disabled": _auth_error("auth.account_disabled"),
         "auth.login_failed": _auth_error("auth.login_failed"),
+        "auth.insufficient_scope": _auth_error("auth.insufficient_scope", needs="write"),
         "auth.session_required": _auth_error("auth.session_required"),
         "auth.invalid_key": _auth_error("auth.invalid_key"),
         "auth.key_not_found": _auth_error("auth.key_not_found"),
