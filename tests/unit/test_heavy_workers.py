@@ -8,8 +8,8 @@ import time
 import uuid
 
 import pytest
+import typer
 from fake_whisper import FakeModel, speech, write_wav
-from typer.testing import CliRunner
 
 from split_video import assets, job_work, queue_depth, transcribe, transcription_worker
 from split_video.cli import app
@@ -175,8 +175,8 @@ def test_the_worker_command_takes_pools_and_a_device_and_caps_transcription_at_o
     assert _kinds(None, None) is None
     assert set(_kinds(["render"], ["transcription", "analysis"])) >= {TRANSCRIPTION, ANALYSIS, SCENE_ANALYSIS, RENDER}
     assert queue_depth.DEFAULT_KIND_LIMITS == {TRANSCRIPTION: 1}
-    out = CliRunner().invoke(app, ["worker", "--help"]).output
-    assert "--pool" in out and "--device" in out
+    options = {o for p in typer.main.get_command(app).commands["worker"].params for o in p.opts}  # not the colored help
+    assert {"--pool", "--device", "--kind-limit"} <= options
 
 
 # --- queue depth and its limits -------------------------------------------------------------------
