@@ -322,6 +322,35 @@ _register(
     "Re-encode the file within the limits (`limits` of the upload shows them) and upload it again.",
 )
 
+# --- sign-in (hosted mode) ----------------------------------------------------------------------------------------
+
+_register(
+    "auth.not_configured",
+    "Sign-in, sessions or API keys were asked for on a server that runs in local mode (no identity provider is configured).",
+    "Use the local editor without signing in, or start the hosted server with the SPLIT_VIDEO_OIDC_* settings "
+    "(docs/hosted/identity.md).",
+    status=501,
+)
+_register(
+    "auth.signup_closed",
+    "The identity provider knows this person but the deployment has no account for them and is invite-only.",
+    "Ask the operator who runs this deployment to send you an invitation, then sign in again.",
+    status=403,
+)
+_register(
+    "auth.account_disabled",
+    "The account was disabled by the operator.",
+    "Contact the operator who invited you and ask them to make the account active again.",
+    status=403,
+)
+_register(
+    "auth.login_failed",
+    "The sign-in could not be completed: the login attempt expired, was started in another browser, or the identity "
+    "provider refused it.",
+    "Use `GET /api/v1/auth/login` again to start a new sign-in.",
+    status=400,
+)
+
 # --- storage ------------------------------------------------------------------------------------------------------
 
 _register(

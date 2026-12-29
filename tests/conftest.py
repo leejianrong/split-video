@@ -187,3 +187,23 @@ def make_project_store(request, tmp_path):
     for pool, tenant in cleanups:
         with pool.connection() as conn:
             conn.execute("DELETE FROM sv_projects WHERE tenant = %s", (tenant,))
+
+
+@pytest.fixture(params=["memory", "postgres"])
+def identity_store(request):
+    """An `IdentityStore` (memory, and Postgres when SPLIT_VIDEO_TEST_DATABASE_URL is set) and the unique issuer to give
+    its test's accounts; the Postgres rows of that issuer are deleted afterwards (sessions go with their account)."""
+    import uuid
+
+    issuer = f"https://test-{uuid.uuid4().hex}.example"
+    if request.param == "memory":
+        from split_video.accounts import InMemoryIdentityStore
+
+        yield InMemoryIdentityStore(), issuer
+        return
+    pool = request.getfixturevalue("pg_pool")
+    from split_video.postgres_identity import PostgresIdentityStore
+
+    yield PostgresIdentityStore(pool), issuer
+    with pool.connection() as conn:
+        conn.execute("DELETE FROM sv_accounts WHERE issuer = %s", (issuer,))

@@ -173,5 +173,5 @@ class WhoAmIOut(BaseModel):
 
     id: str
     name: str | None = None
-    kind: str  # local | token
+    kind: str  # local | token | user
     auth_required: bool  # whether the server was started with SPLIT_VIDEO_TOKEN

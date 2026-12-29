@@ -5,6 +5,24 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountOut
+ */
+export type AccountOut = {
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name?: string | null;
+};
+
+/**
  * ActivityOut
  */
 export type ActivityOut = {
@@ -364,6 +382,25 @@ export type AudioTrackOut = {
      * Title
      */
     title?: string | null;
+};
+
+/**
+ * AuthSessionOut
+ */
+export type AuthSessionOut = {
+    account: AccountOut;
+    /**
+     * Credential
+     */
+    credential: string;
+    /**
+     * Csrf Token
+     */
+    csrf_token?: string | null;
+    /**
+     * Scopes
+     */
+    scopes: Array<string>;
 };
 
 /**
@@ -2113,6 +2150,16 @@ export type LibraryScanStartResponse = {
      * Job Id
      */
     job_id: string;
+};
+
+/**
+ * LogoutOut
+ */
+export type LogoutOut = {
+    /**
+     * Signed Out
+     */
+    signed_out?: boolean;
 };
 
 /**
@@ -8909,6 +8956,140 @@ export type StartWaveformApiV1AssetsAssetIdWaveformPostResponses = {
 };
 
 export type StartWaveformApiV1AssetsAssetIdWaveformPostResponse = StartWaveformApiV1AssetsAssetIdWaveformPostResponses[keyof StartWaveformApiV1AssetsAssetIdWaveformPostResponses];
+
+export type CallbackApiV1AuthCallbackGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Code
+         */
+        code?: string | null;
+        /**
+         * State
+         */
+        state?: string | null;
+        /**
+         * Error
+         */
+        error?: string | null;
+    };
+    url: '/api/v1/auth/callback';
+};
+
+export type CallbackApiV1AuthCallbackGetErrors = {
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CallbackApiV1AuthCallbackGetError = CallbackApiV1AuthCallbackGetErrors[keyof CallbackApiV1AuthCallbackGetErrors];
+
+export type LoginApiV1AuthLoginGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Return To
+         *
+         * A path on this server to open after signing in.
+         */
+        return_to?: string | null;
+    };
+    url: '/api/v1/auth/login';
+};
+
+export type LoginApiV1AuthLoginGetErrors = {
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type LoginApiV1AuthLoginGetError = LoginApiV1AuthLoginGetErrors[keyof LoginApiV1AuthLoginGetErrors];
+
+export type LogoutApiV1AuthLogoutPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/logout';
+};
+
+export type LogoutApiV1AuthLogoutPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type LogoutApiV1AuthLogoutPostError = LogoutApiV1AuthLogoutPostErrors[keyof LogoutApiV1AuthLogoutPostErrors];
+
+export type LogoutApiV1AuthLogoutPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LogoutOut;
+};
+
+export type LogoutApiV1AuthLogoutPostResponse = LogoutApiV1AuthLogoutPostResponses[keyof LogoutApiV1AuthLogoutPostResponses];
+
+export type GetSessionApiV1AuthSessionGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/session';
+};
+
+export type GetSessionApiV1AuthSessionGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetSessionApiV1AuthSessionGetError = GetSessionApiV1AuthSessionGetErrors[keyof GetSessionApiV1AuthSessionGetErrors];
+
+export type GetSessionApiV1AuthSessionGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuthSessionOut;
+};
+
+export type GetSessionApiV1AuthSessionGetResponse = GetSessionApiV1AuthSessionGetResponses[keyof GetSessionApiV1AuthSessionGetResponses];
 
 export type BrowseApiV1BrowseGetData = {
     body?: never;

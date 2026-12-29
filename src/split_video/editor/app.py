@@ -16,6 +16,7 @@ from starlette.responses import RedirectResponse, Response
 
 from split_video import project as split_project
 from split_video.editor.auth import (
+    PUBLIC_PATHS,
     SECURITY_DESCRIPTION,
     SECURITY_SCHEME,
     UNAUTHORIZED_RESPONSES,
@@ -27,6 +28,8 @@ from split_video.editor.auth import (
     principal_dependency,
     unauthorized_response,
 )
+from split_video.editor.auth_routes import make_public_router as make_public_auth_router
+from split_video.editor.auth_routes import make_router as make_auth_router
 from split_video.editor.cache import ClassificationCache, SilenceCache, WaveformCache
 from split_video.editor.camera_link import make_router as make_camera_link_router
 from split_video.editor.caption_styles import make_router as make_caption_styles_router
@@ -52,6 +55,7 @@ from split_video.editor.events import make_router as make_events_router
 from split_video.editor.frames import make_router as make_frames_router
 from split_video.editor.highlights import make_router as make_highlights_router
 from split_video.editor.highlights_video import make_router as make_highlights_video_router
+from split_video.editor.identity_auth import HostedAuth, IdentityAuth
 from split_video.editor.job_routes import cancel_job, job_of_kind
 from split_video.editor.job_routes import make_router as make_jobs_router
 from split_video.editor.library import make_router as make_library_router
@@ -187,6 +191,7 @@ def create_app(
     provider: StoreProvider | None = None,
     authenticator: Authenticator | None = None,
     render_concurrency: int | None = None,
+    identity: HostedAuth | None = None,
 ) -> FastAPI:
     """`root` is either a video file to open immediately (the historical
     `split-video edit <file>` behavior, unchanged) or a directory to pick a
@@ -200,7 +205,9 @@ def create_app(
     `editor/auth.py`: local single-user mode with no checks unless `SPLIT_VIDEO_TOKEN` is set). Routes get
     their stores from `provider` for that principal; `store`/`media` are the shorthand for a provider that
     returns the same two stores to everyone (give one or the other, not both). `render_concurrency` caps the renders
-    that run at once on the default queue (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2; ignored with `jobs`)."""
+    that run at once on the default queue (default: `SPLIT_VIDEO_RENDER_CONCURRENCY`, else 2; ignored with `jobs`).
+    `identity` turns on hosted sign-in (`editor/identity_auth.py`): requests are then made by signed-in users and the
+    default authenticator is `IdentityAuth`; without it the `/auth/*` routes answer 501."""
     # `version` is the API version, not the package version, so the committed
     # openapi.json only changes when the API does.
     own_jobs = jobs is None
@@ -240,7 +247,8 @@ def create_app(
             501: {"model": ApiErrorOut, "description": ERROR_RESPONSE},
         },
     )
-    authenticator = authenticator_from_env() if authenticator is None else authenticator
+    if authenticator is None:
+        authenticator = IdentityAuth(identity) if identity is not None else authenticator_from_env()
     app.state.authenticator = authenticator
 
     @app.exception_handler(Unauthorized)
@@ -542,6 +550,8 @@ def create_app(
     guard: dict = {"dependencies": [Depends(current_principal)], "responses": UNAUTHORIZED_RESPONSES}
     app.include_router(api, prefix=API_PREFIX, **guard)
     app.include_router(media_routes, prefix=API_PREFIX, **guard)
+    app.include_router(make_public_auth_router(identity), prefix=API_PREFIX)  # sign-in itself: no credentials yet
+    app.include_router(make_auth_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider), prefix=API_PREFIX, **guard)
@@ -587,6 +597,9 @@ def create_app(
                 "description": SECURITY_DESCRIPTION,
             }
             schema["security"] = [{SECURITY_SCHEME: []}]
+            for public in PUBLIC_PATHS:
+                for operation in schema["paths"].get(public, {}).values():
+                    operation["security"] = []  # sign-in is reachable without credentials
         return app.openapi_schema
 
     app.openapi = openapi  # type: ignore[method-assign]

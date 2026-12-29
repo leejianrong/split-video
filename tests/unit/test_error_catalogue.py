@@ -110,6 +110,12 @@ def test_every_code_used_in_the_source_is_registered():
 
 
 # One exception per code, to prove each is reachable and carries a fix with no unfilled placeholder.
+def _auth_error(code):
+    from split_video.identity_service import IdentityError
+
+    return IdentityError("sample", code)
+
+
 def _samples() -> dict[str, BaseException]:
     segments = [SavedSegment(0.0, 10.0), SavedSegment(10.0, 20.0)]
     return {
@@ -148,6 +154,10 @@ def _samples() -> dict[str, BaseException]:
         "upload.incomplete": _upload_error("upload.incomplete", missing=[2], wrong_size=[]),
         "upload.checksum_mismatch": _upload_error("upload.checksum_mismatch"),
         "upload.limit_exceeded": _upload_error("upload.limit_exceeded", limit="max_fps"),
+        "auth.not_configured": _auth_error("auth.not_configured"),
+        "auth.signup_closed": _auth_error("auth.signup_closed"),
+        "auth.account_disabled": _auth_error("auth.account_disabled"),
+        "auth.login_failed": _auth_error("auth.login_failed"),
         "folder.not_writable": PermissionError(13, "Permission denied", "/data/ws/show.split-video-timeline.json"),
         "revision.conflict": RevisionConflictError("reel", 3, 1, "timeline project"),
         "history.empty": HistoryEmptyError("undo"),

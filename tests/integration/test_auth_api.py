@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from split_video.editor.app import create_app
-from split_video.editor.auth import TOKEN_ENV, TokenAuth, bearer_token
+from split_video.editor.auth import PUBLIC_PATHS, TOKEN_ENV, TokenAuth, bearer_token
 from split_video.editor.events import EventsConfig
 from split_video.editor.schemas import StateParams
 from split_video.editor.serve import make_server
@@ -70,9 +70,11 @@ def _filled(path):
 
 
 def _all_protected_requests(app):
-    """(method, path) of every operation in the schema."""
+    """(method, path) of every operation in the schema that needs credentials (not the public sign-in routes)."""
     seen = set()
     for path, methods in app.openapi()["paths"].items():
+        if path in PUBLIC_PATHS:
+            continue
         for method in methods:
             seen.add((method.upper(), _filled(path)))
     return sorted(seen)
@@ -151,6 +153,9 @@ def test_the_schema_declares_bearer_auth_and_a_401_on_every_operation():
     assert "SPLIT_VIDEO_TOKEN" in schema["components"]["securitySchemes"]["bearerAuth"]["description"]
     for path, methods in schema["paths"].items():
         for method, operation in methods.items():
+            if path in PUBLIC_PATHS:  # sign-in needs no credential, so it declares none
+                assert operation["security"] == [] and "401" not in operation["responses"], (method, path)
+                continue
             assert operation["responses"]["401"]["content"]["application/json"]["schema"] == {
                 "$ref": "#/components/schemas/UnauthorizedOut"
             }, (method, path)

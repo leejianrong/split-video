@@ -86,6 +86,30 @@ CREATE INDEX sv_jobs_tenant ON sv_jobs (tenant, created_at DESC);
 CREATE INDEX sv_jobs_updated ON sv_jobs (updated_at);
 """
 
+# Accounts and browser sessions (postgres_identity.py). `id` is the tenant everywhere else; a session holds the SHA-256
+# of its cookie token, never the token.
+IDENTITY_MIGRATION = """
+CREATE TABLE sv_accounts (
+    id          text PRIMARY KEY,
+    issuer      text NOT NULL,
+    subject     text NOT NULL,
+    email       text,
+    name        text,
+    disabled    boolean NOT NULL DEFAULT false,
+    created_at  double precision NOT NULL,
+    UNIQUE (issuer, subject)
+);
+CREATE TABLE sv_sessions (
+    token_hash  text PRIMARY KEY,
+    account_id  text NOT NULL REFERENCES sv_accounts (id) ON DELETE CASCADE,
+    csrf_token  text NOT NULL,
+    created_at  double precision NOT NULL,
+    expires_at  double precision NOT NULL
+);
+CREATE INDEX sv_sessions_account ON sv_sessions (account_id);
+CREATE INDEX sv_sessions_expiry ON sv_sessions (expires_at);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -101,6 +125,7 @@ MIGRATIONS = [
     )
     """,
     JOBS_MIGRATION,
+    IDENTITY_MIGRATION,
 ]
 
 

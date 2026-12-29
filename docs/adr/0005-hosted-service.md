@@ -32,7 +32,7 @@ What does not: remote storage, a durable queue and workers, accounts, per-user i
 
 6. **Reaching the cluster: a Cloudflare Tunnel**, with sign-in, invite-only accounts and per-key rate limits (no open ports at home). Tunnel providers often cap request body size, so uploads go direct to the object store on its own address, not through the API route; confirm the limit before building the upload path (SPL-228).
 
-Still open: which identity provider (a self-hosted one on the cluster fits). Backups and a single node mean no availability promise; invitees are told so.
+Identity provider (decided 2026-12-29): the engine speaks standard OIDC and is provider-agnostic; a self-hosted one on the cluster (Zitadel or Keycloak) is recommended. See [identity](../hosted/identity.md). Backups and a single node mean no availability promise; invitees are told so.
 
 Planning documents from SPL-209 to SPL-211: [capacity model](../hosted/capacity-model.md), [threat model and abuse policy](../hosted/threat-model.md), [MVP scope and milestones](../hosted/mvp-scope.md). Job queue and workers: [workers](../hosted/workers.md).
 

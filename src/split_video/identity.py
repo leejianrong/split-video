@@ -2,9 +2,8 @@
 
 Local mode (the default) has exactly one principal, `LOCAL_PRINCIPAL`, and nothing is checked.
 With an API token configured (see `editor/auth.py`) a request that presents it is the `token`
-principal. `kind` is deliberately a closed `Literal` for now and will grow when hosted
-deployments add real users (for example `"user"`); code that cares about the difference should
-branch on `kind` rather than on `id`.
+principal. In hosted mode every caller is a `user` whose `id` is the account id (`accounts.py`); code that cares
+about the difference should branch on `kind` rather than on `id`.
 
 The principal's `id` is what jobs record as their `owner`, and what a `StoreProvider` (see
 `store_provider.py`) keys the stores it hands out on. This module imports nothing else from the
@@ -16,7 +15,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-PrincipalKind = Literal["local", "token"]
+PrincipalKind = Literal["local", "token", "user"]
+
+# What a credential may do: `read` (GET), `write` (any other method) and `render` (starting an export or render job).
+# A browser session and the local principal hold all three; an API key holds the ones it was issued with.
+SCOPES = ("read", "write", "render")
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,8 @@ class Principal:
     id: str
     name: str | None = None
     kind: PrincipalKind = "local"
+    scopes: frozenset[str] = frozenset(SCOPES)
+    credential: str = ""  # how the caller proved who they are, for hosted users: "session" or "key"
 
 
 # The one user of a local, single-user install; also the owner of jobs nobody submitted on a request's behalf.
