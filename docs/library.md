@@ -37,7 +37,8 @@ proxies unless you ask (`--proxies`, `"proxies": true` on `POST
 /api/v1/library/scan`, `proxies` on the MCP `scan_library`): it is minutes of
 ffmpeg per hour of video. The editor queues one with `POST
 /api/v1/assets/{id}/proxy` (a `proxy` job with progress and cancel), serves it
-at `GET /api/v1/assets/{id}/proxy` (Range requests), and the strip at
+at `GET /api/v1/assets/{id}/proxy` (Range requests; `GET /api/v1/assets/{id}/proxy/url` says where a browser should
+play it: on an object store a 15 minute presigned URL for that one file, otherwise the same API path), and the strip at
 `GET /api/v1/assets/{id}/thumbnails` with its layout at `.../thumbnails/info`.
 MCP has `prepare_asset`, and `list_assets` says which assets have a proxy.
 

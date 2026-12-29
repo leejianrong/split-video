@@ -57,6 +57,7 @@ TENANT = {
     "/assets/{asset_id}/ocr/search",
     "/assets/{asset_id}/overlay-region",
     "/assets/{asset_id}/proxy",
+    "/assets/{asset_id}/proxy/url",
     "/assets/{asset_id}/publish-metadata",
     "/assets/{asset_id}/reframe",
     "/assets/{asset_id}/report",

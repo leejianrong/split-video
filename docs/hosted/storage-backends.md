@@ -28,7 +28,7 @@ How it maps to the interface:
 - Derived caches and the asset table are ordinary objects beside the media, named as in local mode. A cache is valid for one size and ETag, so overwriting the media invalidates it.
 - `open_read` is a seekable stream of ranged GETs (1 MB buffer): the editor serves a video without downloading it.
 - `local_path`, `write_local` and `probe` go through scratch space where ffmpeg needs a real file. Probing by URL instead belongs to the upload validation gate (SPL-238).
-- `presign_get` and `presign_put` return a short-lived URL for one object and one verb: 15 minutes by default, 1 hour at most. Reads honour `Range`. A browser or agent moves bytes straight to and from the object store, never through the API.
+- `presign_get` and `presign_put` return a short-lived URL for one object and one verb: 15 minutes by default, 1 hour at most. Reads honour `Range`; `presign_get` can sign the response `Content-Type` (a derived file is stored without one, and the preview needs `video/mp4`). A browser or agent moves bytes straight to and from the object store, never through the API.
 
 ## Contract tests
 
@@ -65,3 +65,4 @@ A file goes to the object store in parts of 64 MiB (under a tunnel's request-bod
 The job queue lives in the same database (`sv_jobs`, same `split-video db migrate`): see [workers](workers.md).
 
 The browser side of this (hashing in a worker, parallel parts, resume after a reload) and the Cloudflare Tunnel size limits are in [upload path](upload-path.md).
+The preview side (the proxy played from a presigned GET, thumbnails and waveform from the store) is in [preview path](preview-path.md).

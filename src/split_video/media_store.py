@@ -89,8 +89,9 @@ class PresigningMediaStore(Protocol):
     """What an object-store `MediaStore` adds: bytes move straight between the client and the store (the local
     store has no such thing; the editor serves its files itself)."""
 
-    def presign_get(self, media_id: str, expires_in: int = 900) -> PresignedRequest:
-        """Read one object (HTTP `Range` honoured) until the URL expires. `MediaNotFoundError` if it isn't there."""
+    def presign_get(self, media_id: str, expires_in: int = 900, content_type: str | None = None) -> PresignedRequest:
+        """Read one object (HTTP `Range` honoured) until the URL expires. `MediaNotFoundError` if it isn't there.
+        `content_type` is signed into the URL as the response's `Content-Type` (a stored derived file may have none)."""
         ...
 
     def presign_put(self, media_id: str, expires_in: int = 900, content_type: str | None = None) -> PresignedRequest:

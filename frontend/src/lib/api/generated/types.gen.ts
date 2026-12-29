@@ -3328,6 +3328,34 @@ export type PlanTrackOut = {
 };
 
 /**
+ * PlaybackUrlOut
+ */
+export type PlaybackUrlOut = {
+    /**
+     * Content Type
+     */
+    content_type?: string;
+    /**
+     * Direct
+     *
+     * True: a short-lived presigned URL on the object store, scoped to this one file. Request it with no cookie and no API header. False: a path on this API, requested as any other call.
+     */
+    direct: boolean;
+    /**
+     * Expires In
+     *
+     * Seconds the URL stays valid (null for an API path): ask again before.
+     */
+    expires_in: number | null;
+    /**
+     * Url
+     *
+     * Play this in a `<video>`: it answers `Range` requests, so seeking works.
+     */
+    url: string;
+};
+
+/**
  * PointOut
  */
 export type PointOut = {
@@ -7765,6 +7793,48 @@ export type MakeProxyApiV1AssetsAssetIdProxyPostResponses = {
 };
 
 export type MakeProxyApiV1AssetsAssetIdProxyPostResponse = MakeProxyApiV1AssetsAssetIdProxyPostResponses[keyof MakeProxyApiV1AssetsAssetIdProxyPostResponses];
+
+export type GetProxyUrlApiV1AssetsAssetIdProxyUrlGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/assets/{asset_id}/proxy/url';
+};
+
+export type GetProxyUrlApiV1AssetsAssetIdProxyUrlGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type GetProxyUrlApiV1AssetsAssetIdProxyUrlGetError = GetProxyUrlApiV1AssetsAssetIdProxyUrlGetErrors[keyof GetProxyUrlApiV1AssetsAssetIdProxyUrlGetErrors];
+
+export type GetProxyUrlApiV1AssetsAssetIdProxyUrlGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaybackUrlOut;
+};
+
+export type GetProxyUrlApiV1AssetsAssetIdProxyUrlGetResponse = GetProxyUrlApiV1AssetsAssetIdProxyUrlGetResponses[keyof GetProxyUrlApiV1AssetsAssetIdProxyUrlGetResponses];
 
 export type GetPublishMetadataApiV1AssetsAssetIdPublishMetadataGetData = {
     body?: never;

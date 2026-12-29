@@ -117,7 +117,11 @@ elements, `state/videoSlot.ts` wraps one, `state/playbackApi.ts` talks to `POST 
   `GET /api/v1/media/asset/{id}` in a third `<video>` (no overlays, only the main track's sound) under a small "Draft
   preview, overlays loading" label, and hands over to the composite at the playhead's time when the chunk is ready; the
   draft is paused before the composite plays, so sounds never double up. If the file cannot be played in the browser (mkv,
-  HEVC, an API token, which a `<video src>` cannot send) the still stays with "Preparing preview" instead.
+  HEVC, an API token, which a `<video src>` cannot send) the still stays with "Preparing preview" instead. In a **hosted**
+  deployment the draft plays the asset's 640 px proxy straight from object storage: `state/playbackUrls.ts` asks
+  `GET /api/v1/assets/{id}/proxy/url` for a presigned URL (cached, asked again with 5 minutes left) and the `<video>` reads
+  it with `Range` requests, so seeking costs the API nothing ([preview path](hosted/preview-path.md)). Until the proxy exists
+  it falls back to `/media/asset/{id}` through the API. Local mode never asks for the URL and is unchanged.
 - **Edits during playback**: a new project revision or canvas change (an edit, or an agent's, via live refresh) drops every chunk, stops the
   old sound at once, and rebuffers from the same time; playback carries on as a draft or the still and resumes on the
   edited composite when its chunk is ready. A paused preview just drops the video and shows the new still.
