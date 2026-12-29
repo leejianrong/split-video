@@ -387,10 +387,10 @@ def test_the_admin_commands(aw, tmp_path, monkeypatch, moto_s3_endpoint):
     ann = aw.account("ann")
     data = clip(tmp_path, "gig.mp4", source="smptebars")
     upload(aw.media(ann.id), "gig.mp4", data)[1]()
-    made = run("report", "create", "--account", ann.id, "--reason", "copyright", "--media-id", "gig.mp4")
+    made = run("abuse-report", "create", "--account", ann.id, "--reason", "copyright", "--media-id", "gig.mp4")
     assert made["sha256"] == sha(data) and made["status"] == "open"
     assert (
-        run("report", "create", "--account", ann.id, "--reason", "nope", "--sha256", "a" * 64, ok=False)["code"]
+        run("abuse-report", "create", "--account", ann.id, "--reason", "nope", "--sha256", "a" * 64, ok=False)["code"]
         == "report.invalid"
     )
     listed = run("admin", "report", "list", "--actor", "tester")["reports"]
