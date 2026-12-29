@@ -34,6 +34,8 @@ transcribe = [
 hosted = [
     "boto3>=1.36",
     "psycopg[binary,pool]>=3.2",
+    # OIDC id-token validation (signature against the provider's JWKS); the `crypto` extra brings `cryptography`.
+    "PyJWT[crypto]>=2.9",
 ]
 
 [project.scripts]
@@ -50,6 +52,7 @@ dev = [
     "boto3>=1.36",
     "moto[s3,server]>=5.0",
     "psycopg[binary,pool]>=3.2",
+    "PyJWT[crypto]>=2.9",
     "pytest>=8.0",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.6",

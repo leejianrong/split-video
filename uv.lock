@@ -2440,6 +2440,7 @@ dependencies = [
 hosted = [
     { name = "boto3" },
     { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pyjwt", extra = ["crypto"] },
 ]
 transcribe = [
     { name = "av" },
@@ -2452,6 +2453,7 @@ dev = [
     { name = "httpx" },
     { name = "moto", extra = ["s3", "server"] },
     { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "pytest" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
@@ -2468,6 +2470,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'hosted'", specifier = ">=3.2" },
+    { name = "pyjwt", extras = ["crypto"], marker = "extra == 'hosted'", specifier = ">=2.9" },
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", specifier = ">=0.52.4" },
 ]
@@ -2479,6 +2482,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "moto", extras = ["s3", "server"], specifier = ">=5.0" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.9" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "pytest-xdist", specifier = ">=3.6" },

@@ -6,6 +6,13 @@ must carry `Authorization: Bearer <token>`, or it gets a 401. The check is an AS
 those two prefixes (`AuthMiddleware`), so a route added later cannot forget it. The built
 frontend, `/openapi.json` and the docs UI stay public.
 
+In hosted mode (`identity_auth.py`) each request is a signed-in user: a browser session cookie or, for agents, an API
+key. Four more rules are enforced here, before routing, so a route added later cannot forget them: the few
+`PUBLIC_PATHS` (sign-in) skip authentication; a credential's `scopes` must cover the method and path
+(`required_scope`); a request authenticated by cookie that changes something must carry the session's CSRF token in
+`X-CSRF-Token` (bearer-authenticated requests are not exposed to CSRF and are exempt); and an `Origin` header, when
+present on such a request, must be the deployment's own.
+
 Known limitation: browsers cannot attach an Authorization header to `<video src>` or
 `EventSource`, and the bundled UI sends no token, so with a token set the bundled UI cannot use
 the API. Token mode is for agents, API clients and hosted deployments.
@@ -19,11 +26,13 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 from fastapi import Depends, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -32,6 +41,17 @@ from split_video.identity import LOCAL_PRINCIPAL, Principal
 TOKEN_ENV = "SPLIT_VIDEO_TOKEN"
 PROTECTED_PREFIXES = ("/api/",)
 UNAUTHORIZED_ERROR = "unauthorized"
+FORBIDDEN_ERROR = "forbidden"
+CSRF_HEADER = "x-csrf-token"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# Reachable without credentials: starting and finishing a sign-in. Everything else under /api/ authenticates first.
+PUBLIC_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/auth/callback"})
+
+# Starting one of these needs the `render` scope (they run ffmpeg to produce output files); any other change needs `write`.
+RENDER_PATHS = re.compile(
+    r"^/api/v1/(compose/export|compose/render-queue|compose/projects/[^/]+/render|assets/[^/]+/(split|highlights-video))$"
+)
 
 SECURITY_SCHEME = "bearerAuth"
 SECURITY_DESCRIPTION = (
@@ -47,6 +67,16 @@ class UnauthorizedOut(BaseModel):
 
 class Unauthorized(Exception):
     """The request is not authenticated; the app answers 401."""
+
+
+def required_scope(method: str, path: str) -> str:
+    if method.upper() in SAFE_METHODS:
+        return "read"
+    return "render" if RENDER_PATHS.match(path) else "write"
+
+
+def forbidden_response(detail: str, error: str = FORBIDDEN_ERROR) -> JSONResponse:
+    return JSONResponse(status_code=403, content={"detail": detail, "error": error})
 
 
 def unauthorized_response() -> JSONResponse:
@@ -129,8 +159,13 @@ def is_protected(path: str) -> bool:
     return path.startswith(PROTECTED_PREFIXES) or path == "/api"
 
 
+def is_public(path: str) -> bool:
+    return path in PUBLIC_PATHS
+
+
 class AuthMiddleware:
-    """Authenticates every request under `/api/` before routing; 401 if it fails.
+    """Authenticates every request under `/api/` before routing (401 if it fails), then checks the credential's scope
+    and, for a cookie session that changes something, the CSRF token and `Origin` (403).
 
     On success the principal is on `request.state.principal`."""
 
@@ -139,13 +174,36 @@ class AuthMiddleware:
         self.authenticator = authenticator
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and is_protected(scope["path"]):
-            principal = self.authenticator.authenticate(Request(scope))
+        if scope["type"] == "http" and is_protected(scope["path"]) and not is_public(scope["path"]):
+            request = Request(scope)
+            if self.authenticator.required:  # hosted: may query the database, so not on the event loop
+                principal = await run_in_threadpool(self.authenticator.authenticate, request)
+            else:
+                principal = self.authenticator.authenticate(request)
             if principal is None:
                 await unauthorized_response()(scope, receive, send)
                 return
+            refusal = self._refusal(request, principal)
+            if refusal is not None:
+                await refusal(scope, receive, send)
+                return
             scope.setdefault("state", {})["principal"] = principal
         await self.app(scope, receive, send)
+
+    def _refusal(self, request: Request, principal: Principal) -> JSONResponse | None:
+        need = required_scope(request.method, request.url.path)
+        if need not in principal.scopes:
+            return forbidden_response(f"This credential does not have the `{need}` scope.", "insufficient_scope")
+        if principal.credential == "session" and request.method.upper() not in SAFE_METHODS:
+            origin = request.headers.get("origin")
+            trusted = getattr(self.authenticator, "trusted_origins", None)
+            if origin is not None and trusted is not None and origin not in trusted:
+                return forbidden_response("This request comes from another origin.", "csrf")
+            expected = getattr(request.state, "csrf_token", None)
+            presented = request.headers.get(CSRF_HEADER, "")
+            if not expected or not hmac.compare_digest(presented.encode(), str(expected).encode()):
+                return forbidden_response("Send the session's CSRF token in `X-CSRF-Token`.", "csrf")
+        return None
 
 
 def current_principal(request: Request) -> Principal:
