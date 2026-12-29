@@ -12,6 +12,7 @@ Hosted mode only. Nothing here is deployed; it is built and tested. The defaults
 | Renders running per user | 1 | workers will not claim a second render of a user who has one running (the user's others wait) | none, the job waits |
 | Renders queued per user | 5 | queueing a sixth render while five wait | 429 `queue.user_limit` |
 | Jobs queued overall | 20 | any new job while 20 wait, from all users | 503 `queue.full` |
+| Storage per user | 50 GB | starting an upload, asking for part URLs, joining the parts ([lifecycle](lifecycle.md)) | 413 `quota.storage_exceeded` |
 
 The limiter is a token bucket: a key may burst up to its burst size and then gets its rate. A request that is refused is not counted in usage. The sign-in routes are limited by address, tighter than everything else, because anyone can call them. Behind a proxy, set `SPLIT_VIDEO_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`) so the address is the client's, not the proxy's; only do that when a proxy you control always sets the header, otherwise a caller could choose their own address.
 

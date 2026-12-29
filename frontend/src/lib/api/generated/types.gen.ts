@@ -1100,6 +1100,32 @@ export type ClipsOut = {
 };
 
 /**
+ * CloseIn
+ */
+export type CloseIn = {
+    /**
+     * Confirm
+     *
+     * Your account id (`GET /auth/session`): closing cannot be done by accident.
+     */
+    confirm: string;
+};
+
+/**
+ * CloseOut
+ */
+export type CloseOut = {
+    /**
+     * Closed
+     */
+    closed?: boolean;
+    /**
+     * Delete After Days
+     */
+    delete_after_days?: number;
+};
+
+/**
  * CondensedPlanIn
  */
 export type CondensedPlanIn = {
@@ -1745,50 +1771,63 @@ export type ExportClip = {
 };
 
 /**
- * ExportOut
- *
- * `POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).
+ * ExportMediaOut
  */
-export type ExportOut = {
+export type ExportMediaOut = {
     /**
-     * Batch Id
+     * Media Id
      */
-    batch_id: string | null;
+    media_id: string;
     /**
-     * Camera
+     * Modified
      */
-    camera?: {
-        [key: string]: number;
+    modified: number;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Url
+     *
+     * A presigned download link (it expires; ask again).
+     */
+    url?: string | null;
+};
+
+/**
+ * ExportProjectOut
+ */
+export type ExportProjectOut = {
+    /**
+     * Document
+     *
+     * The sidecar file's JSON, unchanged.
+     */
+    document: {
+        [key: string]: unknown;
+    };
+    /**
+     * Filename
+     *
+     * The sidecar file name this project is stored under in the public format.
+     */
+    filename: string;
+    /**
+     * History
+     *
+     * The undo log, if there is one.
+     */
+    history?: {
+        [key: string]: unknown;
     } | null;
     /**
-     * Concurrency
+     * Kind
      */
-    concurrency: number;
-    counts: RenderQueueCounts;
+    kind: string;
     /**
-     * Finished
+     * Project Id
      */
-    finished: boolean;
-    /**
-     * Jobs
-     */
-    jobs: Array<RenderQueueJobOut>;
-    /**
-     * Layout
-     */
-    layout?: string | null;
-    /**
-     * Mode
-     */
-    mode?: string | null;
-    /**
-     * Total
-     */
-    total: number;
-    /**
-     * Warnings
-     */
-    warnings?: Array<ExportWarning>;
+    project_id: string;
 };
 
 /**
@@ -5620,6 +5659,38 @@ export type StateResponse = {
 };
 
 /**
+ * StorageOut
+ */
+export type StorageOut = {
+    /**
+     * Limit Bytes
+     *
+     * The storage quota; null when there is none.
+     */
+    limit_bytes: number | null;
+    /**
+     * Percent
+     */
+    percent: number | null;
+    /**
+     * Remaining Bytes
+     */
+    remaining_bytes: number | null;
+    /**
+     * Uploading Bytes
+     *
+     * Of `used_bytes`, what unfinished uploads have reserved.
+     */
+    uploading_bytes: number;
+    /**
+     * Used Bytes
+     *
+     * Everything stored for the account, plus the declared size of unfinished uploads.
+     */
+    used_bytes: number;
+};
+
+/**
  * TextRequest
  */
 export type TextRequest = {
@@ -6272,6 +6343,10 @@ export type UsageOut = {
      * The first UTC day counted (YYYY-MM-DD); today is the last.
      */
     since: string;
+    /**
+     * Stored bytes against the storage quota (hosted object store).
+     */
+    storage?: StorageOut | null;
     totals: UsageTotalsOut;
 };
 
@@ -6470,6 +6545,40 @@ export type WordOut = {
      * Word
      */
     word: string;
+};
+
+/**
+ * ExportOut
+ */
+export type SplitVideoEditorAccountRoutesExportOut = {
+    /**
+     * Account
+     */
+    account: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+    /**
+     * Generated At
+     */
+    generated_at: number;
+    /**
+     * Media
+     */
+    media: Array<ExportMediaOut>;
+    /**
+     * Media Bytes
+     */
+    media_bytes: number;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Projects
+     */
+    projects: Array<ExportProjectOut>;
 };
 
 /**
@@ -6684,6 +6793,53 @@ export type SplitVideoEditorComposeClipOut = {
 };
 
 /**
+ * ExportOut
+ *
+ * `POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).
+ */
+export type SplitVideoEditorComposeExportOut = {
+    /**
+     * Batch Id
+     */
+    batch_id: string | null;
+    /**
+     * Camera
+     */
+    camera?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Concurrency
+     */
+    concurrency: number;
+    counts: RenderQueueCounts;
+    /**
+     * Finished
+     */
+    finished: boolean;
+    /**
+     * Jobs
+     */
+    jobs: Array<RenderQueueJobOut>;
+    /**
+     * Layout
+     */
+    layout?: string | null;
+    /**
+     * Mode
+     */
+    mode?: string | null;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Warnings
+     */
+    warnings?: Array<ExportWarning>;
+};
+
+/**
  * ReviewIn
  */
 export type SplitVideoEditorHighlightsReviewIn = {
@@ -6722,6 +6878,87 @@ export type SplitVideoEditorSecretsReviewIn = {
      */
     status: string;
 };
+
+export type CloseAccountApiV1AccountClosePostData = {
+    body: CloseIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/close';
+};
+
+export type CloseAccountApiV1AccountClosePostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CloseAccountApiV1AccountClosePostError = CloseAccountApiV1AccountClosePostErrors[keyof CloseAccountApiV1AccountClosePostErrors];
+
+export type CloseAccountApiV1AccountClosePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: CloseOut;
+};
+
+export type CloseAccountApiV1AccountClosePostResponse = CloseAccountApiV1AccountClosePostResponses[keyof CloseAccountApiV1AccountClosePostResponses];
+
+export type ExportAccountApiV1AccountExportGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Expires In
+         *
+         * Seconds the links work.
+         */
+        expires_in?: number;
+    };
+    url: '/api/v1/account/export';
+};
+
+export type ExportAccountApiV1AccountExportGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ExportAccountApiV1AccountExportGetError = ExportAccountApiV1AccountExportGetErrors[keyof ExportAccountApiV1AccountExportGetErrors];
+
+export type ExportAccountApiV1AccountExportGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SplitVideoEditorAccountRoutesExportOut;
+};
+
+export type ExportAccountApiV1AccountExportGetResponse = ExportAccountApiV1AccountExportGetResponses[keyof ExportAccountApiV1AccountExportGetResponses];
 
 export type ListInvitesApiV1AdminInvitesGetData = {
     body?: never;
@@ -10270,7 +10507,7 @@ export type ExportModesRouteApiV1ComposeExportPostResponses = {
     /**
      * Successful Response
      */
-    200: ExportOut;
+    200: SplitVideoEditorComposeExportOut;
 };
 
 export type ExportModesRouteApiV1ComposeExportPostResponse = ExportModesRouteApiV1ComposeExportPostResponses[keyof ExportModesRouteApiV1ComposeExportPostResponses];

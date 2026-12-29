@@ -1734,6 +1734,36 @@
         "title": "ClipsOut",
         "type": "object"
       },
+      "CloseIn": {
+        "properties": {
+          "confirm": {
+            "description": "Your account id (`GET /auth/session`): closing cannot be done by accident.",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "CloseIn",
+        "type": "object"
+      },
+      "CloseOut": {
+        "properties": {
+          "closed": {
+            "default": true,
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "delete_after_days": {
+            "default": 30,
+            "title": "Delete After Days",
+            "type": "integer"
+          }
+        },
+        "title": "CloseOut",
+        "type": "object"
+      },
       "CondensedPlanIn": {
         "additionalProperties": false,
         "properties": {
@@ -2715,10 +2745,21 @@
         "title": "ExportClip",
         "type": "object"
       },
-      "ExportOut": {
-        "description": "`POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).",
+      "ExportMediaOut": {
         "properties": {
-          "batch_id": {
+          "media_id": {
+            "title": "Media Id",
+            "type": "string"
+          },
+          "modified": {
+            "title": "Modified",
+            "type": "number"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "url": {
             "anyOf": [
               {
                 "type": "string"
@@ -2727,84 +2768,60 @@
                 "type": "null"
               }
             ],
-            "title": "Batch Id"
+            "description": "A presigned download link (it expires; ask again).",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "media_id",
+          "size",
+          "modified"
+        ],
+        "title": "ExportMediaOut",
+        "type": "object"
+      },
+      "ExportProjectOut": {
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "description": "The sidecar file's JSON, unchanged.",
+            "title": "Document",
+            "type": "object"
           },
-          "camera": {
+          "filename": {
+            "description": "The sidecar file name this project is stored under in the public format.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "history": {
             "anyOf": [
               {
-                "additionalProperties": {
-                  "type": "number"
-                },
+                "additionalProperties": true,
                 "type": "object"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Camera"
+            "description": "The undo log, if there is one.",
+            "title": "History"
           },
-          "concurrency": {
-            "title": "Concurrency",
-            "type": "integer"
+          "kind": {
+            "title": "Kind",
+            "type": "string"
           },
-          "counts": {
-            "$ref": "#/components/schemas/RenderQueueCounts"
-          },
-          "finished": {
-            "title": "Finished",
-            "type": "boolean"
-          },
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/RenderQueueJobOut"
-            },
-            "title": "Jobs",
-            "type": "array"
-          },
-          "layout": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Layout"
-          },
-          "mode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mode"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "warnings": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ExportWarning"
-            },
-            "title": "Warnings",
-            "type": "array"
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
           }
         },
         "required": [
-          "batch_id",
-          "concurrency",
-          "total",
-          "counts",
-          "finished",
-          "jobs"
+          "kind",
+          "project_id",
+          "filename",
+          "document"
         ],
-        "title": "ExportOut",
+        "title": "ExportProjectOut",
         "type": "object"
       },
       "ExportRequest": {
@@ -9166,6 +9183,63 @@
         "title": "StateResponse",
         "type": "object"
       },
+      "StorageOut": {
+        "properties": {
+          "limit_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The storage quota; null when there is none.",
+            "title": "Limit Bytes"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "remaining_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Bytes"
+          },
+          "uploading_bytes": {
+            "description": "Of `used_bytes`, what unfinished uploads have reserved.",
+            "title": "Uploading Bytes",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "description": "Everything stored for the account, plus the declared size of unfinished uploads.",
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used_bytes",
+          "uploading_bytes",
+          "limit_bytes",
+          "remaining_bytes",
+          "percent"
+        ],
+        "title": "StorageOut",
+        "type": "object"
+      },
       "TextRequest": {
         "properties": {
           "color": {
@@ -10093,6 +10167,17 @@
             "title": "Since",
             "type": "string"
           },
+          "storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stored bytes against the storage quota (hosted object store)."
+          },
           "totals": {
             "$ref": "#/components/schemas/UsageTotalsOut"
           }
@@ -10447,6 +10532,55 @@
         "title": "WordOut",
         "type": "object"
       },
+      "split_video__editor__account_routes__ExportOut": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "number"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/ExportMediaOut"
+            },
+            "title": "Media",
+            "type": "array"
+          },
+          "media_bytes": {
+            "title": "Media Bytes",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ExportProjectOut"
+            },
+            "title": "Projects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "generated_at",
+          "expires_in",
+          "projects",
+          "media",
+          "media_bytes",
+          "note"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "split_video__editor__clips__ClipOut": {
         "properties": {
           "duration": {
@@ -10746,6 +10880,98 @@
         "title": "ClipOut",
         "type": "object"
       },
+      "split_video__editor__compose__ExportOut": {
+        "description": "`POST /compose/export`: the batch plus what the export decided (mode clips: stacked or centre-crop layout).",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera"
+          },
+          "concurrency": {
+            "title": "Concurrency",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RenderQueueCounts"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderQueueJobOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExportWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "concurrency",
+          "total",
+          "counts",
+          "finished",
+          "jobs"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "split_video__editor__highlights__ReviewIn": {
         "properties": {
           "adjusted_end": {
@@ -10840,6 +11066,156 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account/close": {
+      "post": {
+        "description": "Close your account: sessions and keys end now, and your data is deleted 30 days later unless an operator\nreopens it. Export first. Needs a browser session.",
+        "operationId": "close_account_api_v1_account_close_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Close Account",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/account/export": {
+      "get": {
+        "description": "Everything you have here: your projects in the sidecar format (unchanged) and a download link for each\noriginal and render. Derived files (proxies, thumbnails) are left out: they are rebuilt from the originals.",
+        "operationId": "export_account_api_v1_account_export_get",
+        "parameters": [
+          {
+            "description": "Seconds the links work.",
+            "in": "query",
+            "name": "expires_in",
+            "required": false,
+            "schema": {
+              "default": 3600,
+              "description": "Seconds the links work.",
+              "maximum": 3600,
+              "minimum": 1,
+              "title": "Expires In",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/split_video__editor__account_routes__ExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Export Account",
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/api/v1/admin/invites": {
       "get": {
         "description": "Every invite, newest first, with its status. Never the codes. Admin only.",
@@ -17830,7 +18206,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExportOut"
+                  "$ref": "#/components/schemas/split_video__editor__compose__ExportOut"
                 }
               }
             },

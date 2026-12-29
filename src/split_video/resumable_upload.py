@@ -66,6 +66,11 @@ def _fail(message: str, code: str, **details: object) -> UploadError:
     return UploadError(message, code, **details)
 
 
+def _guard(media: MediaStore) -> Any:
+    """The store's `UploadGuard` (blocklist, quota; `upload_guard.py`), or None for a store without one."""
+    return getattr(media, "upload_guard", None)
+
+
 def _multipart(media: MediaStore) -> MultipartMediaStore:
     if not isinstance(media, MultipartMediaStore):
         raise _fail(
@@ -163,9 +168,14 @@ def start(media: MediaStore, name: str, size: int, sha256: str, folder: str = ""
     if not _SHA256.fullmatch(sha256):
         raise _fail("sha256 must be 64 hexadecimal characters", "upload.invalid_hash")
 
+    guard = _guard(media)
+    if guard is not None:
+        guard.check_hash(sha256)
     known = _read(media, f"{STATE_DIR}/by-hash/{sha256}.json")
     if known and media.is_file(known.get("media_id", "")) and media.stat(known["media_id"]).size == size:
         return _out({**known, "status": "complete"}, deduplicated=True)
+    if guard is not None:  # a deduplicated file stores nothing, so only a new one needs room
+        guard.check_room(media, size)
 
     media_id = media_import.free_id(media, folder, clean)
     upload_id = secrets.token_urlsafe(18)
@@ -208,6 +218,9 @@ def part_urls(media: MediaStore, upload_id: str, part_numbers: list[int]) -> dic
     session = _load(media, upload_id)
     if session["status"] != "uploading":
         raise _fail(f"upload {upload_id!r} is {session['status']}", "upload.not_active", status=session["status"])
+    guard = _guard(media)
+    if guard is not None:
+        guard.check_room(media, int(session["size"]), upload_id)
     if not part_numbers:
         raise _fail("ask for at least one part", "upload.invalid_part", part_count=session["part_count"])
     bad = [n for n in part_numbers if not 1 <= n <= session["part_count"]]
@@ -274,6 +287,9 @@ def complete(media: MediaStore, upload_id: str) -> dict[str, Any]:
             part_count=session["part_count"],
         )
 
+    guard = _guard(media)
+    if guard is not None:
+        guard.check_room(media, int(session["size"]), upload_id)
     media_id = session["media_id"]
     store.multipart_complete(media_id, session["token"], [stored[n] for n in sorted(stored)])
     try:
@@ -286,6 +302,8 @@ def complete(media: MediaStore, upload_id: str) -> dict[str, Any]:
                 actual=digest,
             )
         check_caps(info)
+        if guard is not None:
+            guard.check_hash(digest)
     except ProbeError as exc:
         _discard(media, session)
         raise _fail(str(exc), "media.unreadable") from None

@@ -13,6 +13,7 @@ from mcp_http import McpWorld, call
 
 from split_video.jobs import InProcessJobQueue
 from split_video.limits import Governor, InMemoryRateLimiter, LimitedJobs, Limits
+from split_video.quota import StorageQuota
 from split_video.usage import InMemoryUsageStore, UsageMeter
 
 pytestmark = pytest.mark.anyio
@@ -32,11 +33,11 @@ class Clock:
         return self.now
 
 
-def build(tmp_path, hosted, idp, queue=None, **limits):
+def build(tmp_path, hosted, idp, queue=None, quota=None, **limits):
     clock = Clock()
     meter = UsageMeter(InMemoryUsageStore(), clock)
     limits = Limits(**{"key_rpm": 6000, "key_burst": 1000, "user_rpm": 6000, "user_burst": 1000, **limits})
-    governor = Governor(limits, InMemoryRateLimiter(clock), meter)
+    governor = Governor(limits, InMemoryRateLimiter(clock), meter, quota=quota)
     jobs = LimitedJobs(queue or InProcessJobQueue(), limits, meter)
     world = McpWorld(tmp_path, hosted, idp, governor=governor, jobs=jobs)
     world.clock, world.governor = clock, governor
@@ -127,7 +128,7 @@ async def test_usage_is_per_key_and_the_three_doors_give_the_same_shape(tmp_path
     async with world.serving(), world.client(busy) as agent:
         over_mcp = await call(agent, "get_usage", days=30)
         single = await call(agent, "get_usage", key_id=over_http["keys"][0]["key_id"])
-    assert set(over_http) == set(over_mcp) == {"account", "days", "since", "keys", "totals"}
+    assert set(over_http) == set(over_mcp) == {"account", "days", "since", "keys", "totals", "storage"}
     assert [set(k) for k in over_http["keys"]] == [set(k) for k in over_mcp["keys"]]
     by_name = {k["name"]: k for k in over_mcp["keys"]}
     assert by_name["busy"]["requests"] >= 9 and by_name["idle"]["requests"] == 0  # 7 browses + usage + the mcp calls
@@ -139,6 +140,26 @@ async def test_usage_is_per_key_and_the_three_doors_give_the_same_shape(tmp_path
     assert [k["name"] for k in bob["keys"]] == ["bobs"]
     assert http.get(f"{API}/usage", params={"key_id": "nope"}, headers=bearer(busy)).status_code == 404
     assert http.get(f"{API}/usage", params={"days": 0}, headers=bearer(busy)).status_code == 422
+
+
+async def test_usage_shows_stored_bytes_against_the_quota_on_http_and_mcp(tmp_path, hosted, idp):
+    world = build(tmp_path, hosted, idp, quota=StorageQuota(10_000))
+    key = world.key("ann")
+    world.add_media("ann", "gig.mp4", size=2500)
+    http = TestClient(world.app, base_url=HOSTED_ORIGIN)
+    over_http = http.get(f"{API}/usage", headers=bearer(key)).json()["storage"]
+    async with world.serving(), world.client(key) as agent:
+        over_mcp = (await call(agent, "get_usage"))["storage"]
+    expected = {
+        "used_bytes": 2500,
+        "uploading_bytes": 0,
+        "limit_bytes": 10_000,
+        "remaining_bytes": 7500,
+        "percent": 25.0,
+    }
+    assert over_http == over_mcp == expected
+    bob = http.get(f"{API}/usage", headers=bearer(world.key("bob"))).json()["storage"]
+    assert bob["used_bytes"] == 0  # the caller's own store only
 
 
 def held_queue():

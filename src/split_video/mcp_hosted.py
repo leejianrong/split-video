@@ -262,10 +262,17 @@ def mount_mcp(
 ) -> HostedMcp:
     """Serve MCP at `/mcp` on `app` (the hosted FastAPI app), running the SDK's session manager with its lifespan.
     Not part of the OpenAPI schema or of `/api/v1`: it is the one documented path outside the versioned API."""
-    usage = None
+    usage: Callable[[int, str | None], dict[str, Any]] | None = None
     if governor is not None:
         meter = governor.meter
-        usage = lambda days, key_id: usage_report(service, meter, current_principal().id, days, key_id)
+        quota = governor.quota
+
+        def report(days: int, key_id: str | None) -> dict[str, Any]:
+            who = current_principal()
+            storage = quota.report(provider.media_store(who)) if quota is not None else None
+            return usage_report(service, meter, who.id, days, key_id, storage=storage)
+
+        usage = report
 
     mcp = HostedMcp(build_server(provider, jobs, usage), service, governor=governor)
     inner = app.router.lifespan_context

@@ -206,6 +206,17 @@ CREATE TRIGGER sv_audit_log_append_only BEFORE UPDATE OR DELETE ON sv_audit_log
     FOR EACH ROW EXECUTE FUNCTION sv_audit_log_append_only();
 """
 
+# Data lifecycle (SPL-215, SPL-242): account closure (data is deleted 30 days later) and the takedown blocklist.
+LIFECYCLE_MIGRATION = """
+ALTER TABLE sv_accounts ADD COLUMN closed_at double precision;
+CREATE TABLE sv_blocked_hashes (
+    sha256      text PRIMARY KEY,
+    blocked_by  text NOT NULL,
+    blocked_at  double precision NOT NULL,
+    reason      text NOT NULL DEFAULT ''
+);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -225,6 +236,7 @@ MIGRATIONS = [
     KEYS_MIGRATION,
     LIMITS_MIGRATION,
     GATE_MIGRATION,
+    LIFECYCLE_MIGRATION,
 ]
 
 

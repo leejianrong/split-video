@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse, Response
 
 from split_video import project as split_project
+from split_video.editor.account_routes import make_router as make_account_router
 from split_video.editor.admin_routes import make_router as make_admin_router
 from split_video.editor.auth import (
     PUBLIC_PATHS,
@@ -561,12 +562,19 @@ def create_app(
     app.include_router(make_public_auth_router(identity), prefix=API_PREFIX)  # sign-in itself: no credentials yet
     app.include_router(make_auth_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_admin_router(identity), prefix=API_PREFIX, **guard)
+    app.include_router(make_account_router(provider, identity), prefix=API_PREFIX, **guard)
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider, hosted=identity is not None), prefix=API_PREFIX, **guard)
     app.include_router(make_downloads_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(
-        make_usage_router(identity.service if identity else None, governor.meter if governor else None),
+        make_usage_router(
+            identity.service if identity else None,
+            governor.meter if governor else None,
+            (lambda principal: governor.quota.report(provider.media_store(principal)))
+            if governor is not None and governor.quota is not None
+            else None,
+        ),
         prefix=API_PREFIX,
         **guard,
     )

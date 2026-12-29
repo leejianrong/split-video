@@ -13,7 +13,7 @@ The smallest slice that is useful to an invited user: **sign in, upload, edit, r
 | Browser edit with proxy preview over range reads | SPL-229 (range reads only) |
 | Render in a worker container with limits, progress over SSE | SPL-216, SPL-217, SPL-219 |
 | MCP over HTTP with a scoped, revocable API key; URL upload and download | SPL-222, SPL-224, SPL-226 |
-| Quota, per-key rate limit, queue depth cap | SPL-215 (quota and retention only), built, see [limits](limits.md) (rate limit only) |
+| Quota, per-key rate limit, queue depth cap | SPL-215 (quota, retention, export and deletion: built, see [lifecycle](lifecycle.md)), rate limit: [limits](limits.md) |
 | Staging and production deployment, logs, disk alert | SPL-231, SPL-232 (minimum) |
 | Abuse policy, admin takedown and delete | SPL-233 (minimum), threat model |
 

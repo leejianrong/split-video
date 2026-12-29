@@ -35,6 +35,9 @@ class Account:
     name: str | None
     created_at: float
     disabled: bool = False  # suspended by an operator (`admin user suspend`): every request and key is refused (403)
+    closed_at: float | None = (
+        None  # closed by its owner: refused (403 `account.closed`), its data is deleted after 30 days
+    )
     admin: bool = False  # may use the admin routes; set only by `split-video admin user make-admin` on the server
 
 
@@ -143,6 +146,16 @@ class IdentityStore(Protocol):
 
     def set_admin(self, account_id: str, admin: bool) -> None: ...
 
+    def set_closed(self, account_id: str, closed_at: float | None) -> None: ...
+
+    def list_closed(self, before: float) -> list[Account]:
+        """Accounts closed at or before `before` (their data is due for deletion)."""
+        ...
+
+    def delete_account(self, account_id: str) -> None:
+        """Remove the account row; its sessions, keys, device grants and usage rows go with it."""
+        ...
+
     def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
         """Accounts, newest first."""
         ...
@@ -238,6 +251,22 @@ class InMemoryIdentityStore:
         with self._lock:
             if account_id in self._accounts:
                 self._accounts[account_id] = replace(self._accounts[account_id], admin=admin)
+
+    def set_closed(self, account_id: str, closed_at: float | None) -> None:
+        with self._lock:
+            if account_id in self._accounts:
+                self._accounts[account_id] = replace(self._accounts[account_id], closed_at=closed_at)
+
+    def list_closed(self, before: float) -> list[Account]:
+        with self._lock:
+            return [a for a in self._accounts.values() if a.closed_at is not None and a.closed_at <= before]
+
+    def delete_account(self, account_id: str) -> None:
+        with self._lock:
+            self._accounts.pop(account_id, None)
+            for table in (self._sessions, self._keys):
+                for k in [k for k, v in table.items() if v.account_id == account_id]:
+                    del table[k]
 
     def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
         with self._lock:

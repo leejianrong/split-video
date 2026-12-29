@@ -33,7 +33,10 @@ All of `split-video admin` run on the server, read `SPLIT_VIDEO_DATABASE_URL`, p
 | `user suspend ID [--reason T]` / `user unsuspend ID` | See below. |
 | `user make-admin ID` / `user remove-admin ID` | The admin flag. |
 | `keys revoke --user ID` | Revokes every API key of the account; returns how many. |
+| `user reopen ID` | Undoes an account closure. |
 | `audit [--limit N] [--action A] [--target T]` | The audit log, newest first. |
+
+The data commands, `purge`, `takedown` and `sweep`, are dry runs by default: see [quota, retention and deletion](lifecycle.md).
 
 ## Suspension
 

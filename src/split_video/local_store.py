@@ -75,6 +75,12 @@ LOCK_SUFFIX = ".lock"  # appended to a project file's name: the file `flock`ed a
 LOCK_DIR = ".split-video-locks"  # hidden directory next to the project file that holds its lock file
 HISTORY_DIR = ".split-video-history"  # hidden directory next to the project file that holds its undo log
 
+
+def sidecar_filename(doc: ProjectDocument) -> str:
+    """The sidecar file name a document is stored under (relative to the workspace), as `split-video db export` writes it."""
+    return f"{doc.project_id}{SPLIT_SUFFIX if doc.kind == 'split' else TIMELINE_SUFFIX}"
+
+
 _process_locks: dict[str, threading.Lock] = {}
 _process_locks_guard = threading.Lock()
 _warned_no_flock = False
