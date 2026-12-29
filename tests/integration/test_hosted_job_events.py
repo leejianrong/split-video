@@ -96,7 +96,9 @@ def test_a_job_run_by_another_process_streams_the_same_events(hosted):
     events = [f["data"] for f in frames if f["event"] == "job" and f["data"]["job"]["id"] == job_id]
     assert events[0]["type"] == "submitted" and events[0]["job"]["state"] == "queued"
     assert [e["previous"] for e in events if e["type"] == "state"] == ["queued", "running"]
-    assert any(e["job"]["message"] == "step 2" for e in events)  # progress made in the other process arrived
+    # Progress made in the other process arrived. Changes between two reads fold into one event, so which step shows
+    # up depends on timing.
+    assert any((e["job"]["message"] or "").startswith("step ") for e in events)
     ids = [int(f["id"]) for f in frames]
     assert ids == sorted(ids) and len(set(ids)) == len(ids)
     assert events[-1]["job"] == server.http.get(f"/api/v1/jobs/{job_id}").json()
