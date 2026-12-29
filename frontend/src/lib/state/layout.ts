@@ -33,7 +33,7 @@ const LIMITS = {
   timeline: { min: 200 },
 } as const;
 /** Windows narrower than this use the compact limits below (the full layout is for 1280 and wider). */
-export const COMPACT_BELOW = 1280;
+const COMPACT_BELOW = 1280;
 /** Compact limits: 72 + 200 + 280 + 220 = 772 px, so the editor holds together down to 800. */
 const COMPACT = {
   panel: { min: 200, max: 480 },
