@@ -6,7 +6,7 @@ bucket), jobs go to the durable queue that workers drain (`postgres_jobs.py`), a
 user (session cookie or API key). Nothing here is reachable in local mode, which keeps `create_app`'s defaults.
 
 Configuration is environment only: `SPLIT_VIDEO_DATABASE_URL`, `SPLIT_VIDEO_S3_*`, `SPLIT_VIDEO_OIDC_*`,
-`SPLIT_VIDEO_SESSION_SECRET`, `SPLIT_VIDEO_QUOTA_STORAGE_BYTES` and the sign-up settings. Run the schema migration first (`split-video db migrate`).
+`SPLIT_VIDEO_SESSION_SECRET`, `SPLIT_VIDEO_QUOTA_STORAGE_BYTES`, `SPLIT_VIDEO_ADMISSION_*` and the sign-up settings. Run the schema migration first (`split-video db migrate`).
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from split_video import postgres_store
+from split_video.admission import UploadAdmission
 from split_video.editor.app import create_app
 from split_video.editor.identity_auth import HostedAuth
 from split_video.editor.schemas import StateParams
@@ -52,7 +53,8 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     limits = Limits.from_env(env)
     meter = UsageMeter(PostgresUsageStore(pool))
     quota = StorageQuota.from_env(env)
-    guard = UploadGuard(quota, PostgresBlocklist(pool))
+    admission = UploadAdmission.from_env(env, client, config.bucket, config.prefix)
+    guard = UploadGuard(quota, PostgresBlocklist(pool), admission)
     governor = Governor(limits, PostgresRateLimiter(pool), meter, env.get(CLIENT_IP_HEADER_ENV), quota)
     provider = TenantStoreProvider(
         lambda tenant: postgres_store.PostgresProjectStore(pool, tenant),

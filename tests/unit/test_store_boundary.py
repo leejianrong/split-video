@@ -205,6 +205,7 @@ ENGINE = [
     "quota.py",
     "blocklist.py",
     "upload_guard.py",
+    "admission.py",
     "postgres_lifecycle.py",
     "store_provider.py",
     "editor/compose.py",

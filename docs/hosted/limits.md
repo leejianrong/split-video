@@ -12,15 +12,28 @@ Hosted mode only. Nothing here is deployed; it is built and tested. The defaults
 | Renders running per user | 1 | workers will not claim a second render of a user who has one running (the user's others wait) | none, the job waits |
 | Renders queued per user | 5 | queueing a sixth render while five wait | 429 `queue.user_limit` |
 | Jobs queued overall | 20 | any new job while 20 wait, from all users | 503 `queue.full` |
+| New uploads, whole service | 85% full | starting a new upload (a deduplicated file stores nothing and is not asked) | 503 `capacity.full`, `Retry-After: 300` |
 | Storage per user | 50 GB | starting an upload, asking for part URLs, joining the parts ([lifecycle](lifecycle.md)) | 413 `quota.storage_exceeded` |
 
 The limiter is a token bucket: a key may burst up to its burst size and then gets its rate. A request that is refused is not counted in usage. The sign-in routes are limited by address, tighter than everything else, because anyone can call them. Behind a proxy, set `SPLIT_VIDEO_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`) so the address is the client's, not the proxy's; only do that when a proxy you control always sets the header, otherwise a caller could choose their own address.
 
 A batch of renders (`queue_renders`, `POST /compose/render-queue`) that goes over the per-user cap does not fail as a whole: the renders that fit are queued and the rest come back as failed jobs with code `queue.user_limit`, like any other per-render error.
 
+## Global admission (SPL-243)
+
+Jobs: nothing more is queued above 20 queued overall (`queue.full`, above). Uploads: `admission.py` refuses a **new** upload while the service's storage is at or above 85% (503 `capacity.full`, `Retry-After: 300`, `details.used_percent` and `threshold_percent`), after the per-user quota check; uploads already started can finish. What "full" means depends on the backend, so the measure is pluggable (`CapacityMetric.used_fraction()`), and there are two, chosen by environment:
+
+| Setting | Measure |
+| --- | --- |
+| `SPLIT_VIDEO_ADMISSION_DISK_PATH` | the filesystem that holds this path (an object store on the same node), used / (used + available), as `df` shows it |
+| `SPLIT_VIDEO_ADMISSION_CAPACITY_BYTES` | the bytes under the deployment's bucket prefix against this budget (a store that does not report its disk); the bucket listing is cached for 60 s |
+| `SPLIT_VIDEO_ADMISSION_UPLOAD_THRESHOLD` | the percentage, default `85`, `0` turns it off |
+
+With neither measure set nothing is refused on capacity (the default of a dev setup). The disk path wins if both are set. The refusal comes over HTTP, the MCP `start_upload` tool and the CLI with the same catalogue payload.
+
 ## The refusal
 
-HTTP status 429 (503 for `queue.full`), header `Retry-After: <seconds>` (whole seconds, at least 1) and the usual error body:
+HTTP status 429 (503 for `queue.full` and `capacity.full`), header `Retry-After: <seconds>` (whole seconds, at least 1) and the usual error body:
 
 ```json
 {"detail": "too many requests for this API key: at most 120 a minute", "code": "rate.limited",
