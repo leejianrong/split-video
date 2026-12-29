@@ -43,6 +43,7 @@ from split_video import (
     project_cli,
     publish_metadata_cli,
     reframe_cli,
+    report_cli,
     scenes_cli,
     search_cli,
     secret_scan_cli,
@@ -361,6 +362,7 @@ hosted_cli.register(app)
 keys_cli.register(app)
 admin_cli.register(app)
 account_cli.register(app)
+report_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

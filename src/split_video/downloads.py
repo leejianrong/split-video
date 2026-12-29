@@ -19,6 +19,7 @@ from typing import Any
 
 from split_video.jobs import JobInfo
 from split_video.media_store import MediaError, MediaNotFoundError, MediaStore, PresigningMediaStore
+from split_video.service_areas import is_service_area
 
 DEFAULT_SECONDS = 900  # 15 minutes: long enough to start a large download, short enough that a leaked URL dies
 MAX_SECONDS = 3600
@@ -75,7 +76,7 @@ def link(
     if not 1 <= expires_in <= MAX_SECONDS:
         raise ValueError(f"expires_in must be between 1 and {MAX_SECONDS} seconds")
     media_id = media.resolve(media_id)
-    if not media.is_file(media_id):
+    if is_service_area(media_id) or not media.is_file(media_id):
         raise DownloadError(f"no file at {media_id!r}", "download.not_found", media_id=media_id)
     if not isinstance(media, PresigningMediaStore):
         raise DownloadError(

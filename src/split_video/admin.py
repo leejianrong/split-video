@@ -24,6 +24,8 @@ from split_video.audit import AuditEntry, AuditLog
 from split_video.identity_service import IdentityError, IdentityService
 from split_video.invites import InviteRecord, InviteStore, new_invite
 from split_video.lifecycle import Lifecycle
+from split_video.quarantine import InMemoryQuarantine, Quarantine, entry_json
+from split_video.reports import STATUSES, InMemoryReportStore, ReportError, ReportStore, new_report, report_json
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -79,7 +81,11 @@ class AdminService:
         actor: str,
         clock: Callable[[], float] = time.time,
         lifecycle: Lifecycle | None = None,
+        reports: ReportStore | None = None,
+        quarantine: Quarantine | None = None,
     ) -> None:
+        self.reports = reports if reports is not None else InMemoryReportStore()
+        self.quarantine = quarantine if quarantine is not None else InMemoryQuarantine()
         self.lifecycle = lifecycle
         self.identity = identity
         self.invites = invites
@@ -224,6 +230,66 @@ class AdminService:
                 accounts=len(result.get("purged_accounts", [])),
             )
         return result
+
+    # --- reports and held uploads (SPL-233) ------------------------------------------------------
+
+    def list_reports(self, status: str | None = "open", limit: int = 100) -> list[dict[str, Any]]:
+        if status is not None and status not in STATUSES:
+            raise AdminError(f"status must be one of {', '.join(STATUSES)} or all", "request.invalid")
+        return [report_json(r, admin=True) for r in self.reports.list(status, None, limit)]
+
+    def add_report(
+        self, reason: str, details: str = "", sha256: str | None = None, media_id: str | None = None
+    ) -> dict[str, Any]:
+        """Record a complaint that reached the operator some other way (an email to the report address)."""
+        try:
+            report = new_report(self.actor, reason, details, sha256, media_id, self.clock())
+        except ReportError as exc:
+            raise AdminError(str(exc), exc.error_code) from None
+        self.reports.add(report)
+        self.record("report.add", report.id, reason=reason, sha256=report.sha256)
+        return report_json(report, admin=True)
+
+    def resolve_report(self, report_id: str, action: str, confirm: str | None = None, note: str = "") -> dict[str, Any]:
+        """`action` `dismiss` closes the report. `takedown` is the SPL-242 takedown of the reported hash (blocks it and
+        removes the media for every user): a dry run that shows the plan unless `confirm` repeats the hash. Either way
+        the report is resolved only when something was done, and each step is in the audit log."""
+        report = self.reports.get(report_id)
+        if report is None:
+            raise AdminError(f"no report {report_id!r}", "report.not_found")
+        if report.status != "open":
+            raise AdminError(f"report {report_id} is already {report.status}", "report.already_resolved")
+        if action == "dismiss":
+            done = self.reports.resolve(report_id, "dismissed", "dismissed", self.actor, self.clock(), note)
+            self.record("report.resolve", report_id, resolution="dismissed", note=note)
+            return {"dry_run": False, "report": report_json(done, admin=True)}  # type: ignore[arg-type]
+        if action != "takedown":
+            raise AdminError("action must be `dismiss` or `takedown`", "request.invalid")
+        if not report.sha256:
+            raise AdminError(f"report {report_id} names no content hash", "report.no_content_hash")
+        outcome = self.takedown(report.sha256, confirm, f"report {report_id} ({report.reason}) {note}".strip())
+        if outcome["dry_run"]:
+            return {"dry_run": True, "report": report_json(report, admin=True), "takedown": outcome}
+        done = self.reports.resolve(report_id, "resolved", "takedown", self.actor, self.clock(), note)
+        self.record("report.resolve", report_id, resolution="takedown", sha256=report.sha256, note=note)
+        return {"dry_run": False, "report": report_json(done, admin=True), "takedown": outcome}  # type: ignore[arg-type]
+
+    def list_quarantine(self, status: str | None = "held") -> list[dict[str, Any]]:
+        return [entry_json(e) for e in self.quarantine.list(status)]
+
+    def delete_quarantined(self, entry_id: str, confirm: str | None = None) -> dict[str, Any]:
+        """Remove a held upload's bytes for good. A dry run unless `confirm` repeats the upload id."""
+        entry = self.quarantine.get(entry_id)
+        if entry is None:
+            raise AdminError(f"no held upload {entry_id!r}", "quarantine.not_found")
+        if not self._confirmed(confirm, entry.id):
+            return {"dry_run": True, **entry_json(entry)}
+        if entry.status == "held":
+            self._lifecycle().media_for(entry.tenant).delete(entry.held_id)
+            self.quarantine.set_status(entry.id, "deleted")
+            self.record("quarantine.delete", entry.id, account=entry.tenant, sha256=entry.sha256, bytes=entry.size)
+        done = self.quarantine.get(entry.id)
+        return {"dry_run": False, **entry_json(done)}  # type: ignore[arg-type]
 
     def audit_log(self, limit: int = 100, action: str | None = None, target: str | None = None) -> list[dict[str, Any]]:
         return [audit_json(e) for e in self.audit.list(limit, action, target)]

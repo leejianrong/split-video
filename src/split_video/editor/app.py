@@ -75,6 +75,7 @@ from split_video.editor.preview_range import make_router as make_preview_range_r
 from split_video.editor.proxies import make_router as make_proxies_router
 from split_video.editor.publish_metadata import make_router as make_publish_metadata_router
 from split_video.editor.reframe import make_router as make_reframe_router
+from split_video.editor.report_routes import make_router as make_report_router
 from split_video.editor.revisions import WRITE_RESPONSES, base_revision, conflict_response
 from split_video.editor.scenes import make_router as make_scenes_router
 from split_video.editor.schemas import (
@@ -129,6 +130,7 @@ from split_video.limits import Governor, LimitError
 from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaNotFoundError, MediaOutsideRootError, MediaStore
+from split_video.reports import ReportService
 from split_video.segments import Segment, compute_segments
 from split_video.silence import SilenceInterval
 from split_video.store import ProjectStore, SavedSegment
@@ -199,6 +201,7 @@ def create_app(
     render_concurrency: int | None = None,
     identity: HostedAuth | None = None,
     governor: Governor | None = None,
+    reports: ReportService | None = None,
 ) -> FastAPI:
     """`root` is either a video file to open immediately (the historical
     `split-video edit <file>` behavior, unchanged) or a directory to pick a
@@ -563,6 +566,7 @@ def create_app(
     app.include_router(make_auth_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_admin_router(identity), prefix=API_PREFIX, **guard)
     app.include_router(make_account_router(provider, identity), prefix=API_PREFIX, **guard)
+    app.include_router(make_report_router(provider, reports), prefix=API_PREFIX, **guard)
     app.include_router(make_events_router(bus), prefix=API_PREFIX, **guard)
     app.include_router(make_library_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_uploads_router(provider, hosted=identity is not None), prefix=API_PREFIX, **guard)

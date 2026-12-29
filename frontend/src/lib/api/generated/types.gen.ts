@@ -4704,82 +4704,43 @@ export type RenderStatusOut = {
 };
 
 /**
- * ReportOut
- *
- * The media report (`media_report.media_report`, version 1). The nested parts are documented in
- * docs/media-report.md; they are plain JSON so that the shape is identical on every surface.
+ * ReportIn
  */
-export type ReportOut = {
+export type ReportIn = {
     /**
-     * Asset
+     * Details
+     *
+     * What is wrong and where you saw it (at most 2000 characters).
      */
-    asset: {
-        [key: string]: unknown;
-    };
+    details?: string;
     /**
-     * Buckets
+     * Media Id
+     *
+     * A file in your own library; its hash is looked up for you.
      */
-    buckets: {
-        [key: string]: unknown;
-    } | null;
+    media_id?: string | null;
     /**
-     * Limits
+     * Reason
+     *
+     * `copyright`, `illegal`, `abuse` or `other`.
      */
-    limits: {
-        [key: string]: unknown;
-    };
+    reason: string;
     /**
-     * Loudness
+     * Sha256
+     *
+     * The content's SHA-256 (64 hex digits), if you know it.
      */
-    loudness: {
-        [key: string]: unknown;
-    } | null;
+    sha256?: string | null;
+};
+
+/**
+ * ReportListOut
+ */
+export type ReportListOut = {
     /**
-     * Notices
+     * Reports
      */
-    notices: {
-        [key: string]: unknown;
-    };
-    /**
-     * Prepared
-     */
-    prepared: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Regions
-     */
-    regions: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Scene Changes
-     */
-    scene_changes: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Signals
-     */
-    signals: {
-        [key: string]: unknown;
-    };
-    /**
-     * Silence Gaps
-     */
-    silence_gaps: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Transcript
-     */
-    transcript: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Version
-     */
-    version: number;
+    reports: Array<SplitVideoEditorReportRoutesReportOut>;
 };
 
 /**
@@ -6870,6 +6831,121 @@ export type SplitVideoEditorHighlightsReviewIn = {
 };
 
 /**
+ * ReportOut
+ *
+ * The media report (`media_report.media_report`, version 1). The nested parts are documented in
+ * docs/media-report.md; they are plain JSON so that the shape is identical on every surface.
+ */
+export type SplitVideoEditorMediaReportReportOut = {
+    /**
+     * Asset
+     */
+    asset: {
+        [key: string]: unknown;
+    };
+    /**
+     * Buckets
+     */
+    buckets: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Limits
+     */
+    limits: {
+        [key: string]: unknown;
+    };
+    /**
+     * Loudness
+     */
+    loudness: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Notices
+     */
+    notices: {
+        [key: string]: unknown;
+    };
+    /**
+     * Prepared
+     */
+    prepared: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Regions
+     */
+    regions: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Scene Changes
+     */
+    scene_changes: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Signals
+     */
+    signals: {
+        [key: string]: unknown;
+    };
+    /**
+     * Silence Gaps
+     */
+    silence_gaps: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Transcript
+     */
+    transcript: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ReportOut
+ */
+export type SplitVideoEditorReportRoutesReportOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Details
+     */
+    details: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Media Id
+     */
+    media_id: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Sha256
+     */
+    sha256: string | null;
+    /**
+     * Status
+     *
+     * `open`, `resolved` or `dismissed`.
+     */
+    status: string;
+};
+
+/**
  * ReviewIn
  */
 export type SplitVideoEditorSecretsReviewIn = {
@@ -8713,7 +8789,7 @@ export type GetReportApiV1AssetsAssetIdReportGetResponses = {
     /**
      * Successful Response
      */
-    200: ReportOut;
+    200: SplitVideoEditorMediaReportReportOut;
 };
 
 export type GetReportApiV1AssetsAssetIdReportGetResponse = GetReportApiV1AssetsAssetIdReportGetResponses[keyof GetReportApiV1AssetsAssetIdReportGetResponses];
@@ -13745,6 +13821,76 @@ export type UndoVideoApiV1ProjectUndoPostResponses = {
 };
 
 export type UndoVideoApiV1ProjectUndoPostResponse = UndoVideoApiV1ProjectUndoPostResponses[keyof UndoVideoApiV1ProjectUndoPostResponses];
+
+export type MyReportsApiV1ReportsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports';
+};
+
+export type MyReportsApiV1ReportsGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type MyReportsApiV1ReportsGetError = MyReportsApiV1ReportsGetErrors[keyof MyReportsApiV1ReportsGetErrors];
+
+export type MyReportsApiV1ReportsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReportListOut;
+};
+
+export type MyReportsApiV1ReportsGetResponse = MyReportsApiV1ReportsGetResponses[keyof MyReportsApiV1ReportsGetResponses];
+
+export type CreateReportApiV1ReportsPostData = {
+    body: ReportIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports';
+};
+
+export type CreateReportApiV1ReportsPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CreateReportApiV1ReportsPostError = CreateReportApiV1ReportsPostErrors[keyof CreateReportApiV1ReportsPostErrors];
+
+export type CreateReportApiV1ReportsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: SplitVideoEditorReportRoutesReportOut;
+};
+
+export type CreateReportApiV1ReportsPostResponse = CreateReportApiV1ReportsPostResponses[keyof CreateReportApiV1ReportsPostResponses];
 
 export type EditOpsSchemaApiV1SchemasEditOpsGetData = {
     body?: never;

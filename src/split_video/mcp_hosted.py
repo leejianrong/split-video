@@ -37,6 +37,7 @@ from split_video.jobs import JobInfo, JobQueue, UnknownJobError
 from split_video.limits import Governor
 from split_video.mcp_server import INSTRUCTIONS, create_server, error_text
 from split_video.media_store import MediaStore, MultipartMediaStore, PresigningMediaStore
+from split_video.reports import ReportService
 from split_video.store import ProjectStore
 from split_video.store_provider import StoreProvider
 from split_video.usage import usage_report
@@ -176,7 +177,10 @@ class ScopePolicy:
 
 
 def build_server(
-    provider: StoreProvider, jobs: JobQueue, usage: Callable[[int, str | None], dict[str, Any]] | None = None
+    provider: StoreProvider,
+    jobs: JobQueue,
+    usage: Callable[[int, str | None], dict[str, Any]] | None = None,
+    reports: ReportService | None = None,
 ) -> MCPServer:
     """The one tool server for every user of a hosted process (see the module docstring)."""
     store, media = tenant_stores(provider)
@@ -191,6 +195,7 @@ def build_server(
         inline_render=False,
         caller=current_principal,
         usage=usage,
+        reports=reports,
     )
     policy.read_only = server.read_only  # type: ignore[attr-defined]  # known only once the tools are registered
     return server
@@ -259,6 +264,7 @@ def mount_mcp(
     service: IdentityService,
     *,
     governor: Governor | None = None,
+    reports: ReportService | None = None,
 ) -> HostedMcp:
     """Serve MCP at `/mcp` on `app` (the hosted FastAPI app), running the SDK's session manager with its lifespan.
     Not part of the OpenAPI schema or of `/api/v1`: it is the one documented path outside the versioned API."""
@@ -274,7 +280,7 @@ def mount_mcp(
 
         usage = report
 
-    mcp = HostedMcp(build_server(provider, jobs, usage), service, governor=governor)
+    mcp = HostedMcp(build_server(provider, jobs, usage, reports), service, governor=governor)
     inner = app.router.lifespan_context
 
     @contextlib.asynccontextmanager

@@ -257,6 +257,7 @@ def test_no_code_starts_ffmpeg_around_the_hardened_helpers():
         ("ffmpeg.py", "run_command", "subprocess.run"),
         ("ffmpeg.py", "spawn", "subprocess.Popen"),
         ("ocr.py", "_tesseract_version", "subprocess.run"),
+        ("content_scanner.py", "scan", "subprocess.run"),  # the operator-configured scanner, not ffmpeg
     }
     sites = {s for s in _spawn_sites() if s[1] != "<module>"}
     assert sites <= allowed, sorted(sites - allowed)
