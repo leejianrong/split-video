@@ -68,29 +68,24 @@ test('a link holder sees the project with no sign-in, and an edit link removes a
   page,
   app,
 }) => {
-  const project = {
-    name: 'reel',
-    revision: 4,
-    tracks: [
-      {
-        index: 1,
-        kind: 'video',
-        id: 't1',
-        clips: [{ id: 'c1', asset: 'a1', source: 'gig.mp4', start: 0, end: 12.5 }],
-      },
-    ],
+  const track = {
+    index: 1,
+    kind: 'video',
+    id: 't1',
+    clips: [{ id: 'c1', asset: 'a1', source: 'gig.mp4', start: 0, end: 12.5 }],
   };
+  const project = { name: 'reel', revision: 4, tracks: [track] };
   const writes: { ifMatch: string | null; auth: string | null; body: unknown }[] = [];
   await page.route('**/api/v1/share/**', (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path.endsWith('/share/ops')) {
       writes.push({
-        ifMatch: request.headers()['if-match'],
-        auth: request.headers()['authorization'],
+        ifMatch: request.headers()['if-match'] ?? null,
+        auth: request.headers()['authorization'] ?? null,
         body: request.postDataJSON(),
       });
-      project.tracks[0].clips = [];
+      track.clips = [];
       return json(route, { ok: true });
     }
     if (path.endsWith('/proxy/url')) return json(route, {}, 404);
