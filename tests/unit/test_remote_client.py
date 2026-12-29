@@ -153,5 +153,5 @@ def test_a_local_only_command_says_so_and_help_still_works(monkeypatch):
     assert refused.exit_code == 1 and json.loads(refused.stdout)["code"] == "remote.local_only"
     nested = runner.invoke(app, ["--json-errors", "compose", "trim", "x"])  # a compose command with no remote form
     assert nested.exit_code == 1 and json.loads(nested.stdout)["code"] == "remote.local_only"
-    assert "whoami" in runner.invoke(app, ["whoami", "--help"]).output.lower() or True
+    assert runner.invoke(app, ["whoami", "--help"]).exit_code == 0  # help of a remote command still works
     assert "Usage" in runner.invoke(app, ["upload", "put", "--help"]).output
