@@ -8,7 +8,7 @@
  */
 
 /** Where a shortcut is live: `editor` only with no dialog open, `any` also inside dialogs. */
-export type When = 'editor' | 'any';
+type When = 'editor' | 'any';
 
 type ShortcutGroup =
   'Playback' | 'Editing' | 'Navigation' | 'Timeline view' | 'Project' | 'General';

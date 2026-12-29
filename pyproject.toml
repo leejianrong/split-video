@@ -57,6 +57,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.6",
     "ruff>=0.16.5",
+    "vulture>=2.14",
 ]
 
 [tool.pytest.ini_options]
@@ -70,6 +71,12 @@ markers = [
     "slow: a unit file of 10 s or more, left out of `make test-quick` (listed in tests/conftest.py)",
     "real_model: runs the real faster-whisper model; skipped without the `transcribe` extra and a downloaded model",
 ]
+
+[tool.vulture]
+# Only the certain findings (unused imports, variables, unreachable code). At 60% it reports ~430 routes, tool
+# handlers and pydantic fields that are used by reflection, so the gate stays at 80 instead of a long whitelist.
+paths = ["src"]
+min_confidence = 80
 
 [tool.ruff]
 line-length = 120

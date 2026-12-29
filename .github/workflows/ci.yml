@@ -35,6 +35,9 @@ jobs:
       - name: ruff format --check
         run: uv run ruff format --check .
 
+      - name: vulture (dead code)
+        run: uv run vulture
+
       - name: openapi.json is up to date
         run: |
           uv run python scripts/export_openapi.py
@@ -74,6 +77,9 @@ jobs:
 
       - name: Type-check (svelte-check)
         run: npm run check
+
+      - name: Dead code (knip)
+        run: npm run knip
 
       - name: Unit tests (vitest)
         run: npm run test
