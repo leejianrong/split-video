@@ -125,12 +125,16 @@ def _notify(conn: Any, job_id: str) -> None:
 
 
 class PostgresJobQueue:
-    """The `JobQueue` of one tenant, over `sv_jobs`. `submit` takes `SpecWork` (see `job_specs.py`), not a closure."""
+    """The `JobQueue` of one tenant, over `sv_jobs`. `submit` takes `SpecWork` (see `job_specs.py`), not a closure.
+
+    `tenant=None` is the hosted API process's view: it sees every tenant's rows (the routes and the event bus show a
+    caller only the jobs whose `owner` they are, `identity.can_see_job`), and a job it submits is filed under its
+    `owner` as the tenant, so the worker builds that owner's stores. A job with no owner is refused in that mode."""
 
     def __init__(
         self,
         pool: Any,
-        tenant: str = "",
+        tenant: str | None = "",
         *,
         kind_limits: dict[str, int] | None = None,
         max_attempts: int = DEFAULT_MAX_ATTEMPTS,
@@ -141,6 +145,9 @@ class PostgresJobQueue:
             raise ValueError("max_attempts must be at least 1")
         self._pool = pool
         self._tenant = tenant
+        # "this tenant's rows", or every row for the all-tenants view: `WHERE {scope_sql}` with `scope_param`.
+        self._scope_sql = "tenant = %s" if tenant is not None else "%s"
+        self._scope_param: Any = tenant if tenant is not None else True
         self._kind_limits = dict(kind_limits or {})
         self._max_attempts = max_attempts
         self._poll_interval = poll_interval
@@ -165,9 +172,12 @@ class PostgresJobQueue:
         **extra: Any,
     ) -> str:
         job_id = uuid.uuid4().hex
+        tenant = self._tenant if self._tenant is not None else owner
+        if tenant is None:
+            raise JobError("a job needs an owner when the queue serves every tenant")
         columns = {
             "id": job_id,
-            "tenant": self._tenant,
+            "tenant": tenant,
             "kind": kind,
             "handler": handler,
             "payload": _json(payload),
@@ -260,7 +270,11 @@ class PostgresJobQueue:
     # --- asking ---------------------------------------------------------------------
 
     def _fetch(self, conn: Any, job_id: str) -> JobInfo:
-        rows = _rows(conn, "SELECT * FROM sv_jobs WHERE id = %s AND tenant = %s", (job_id, self._tenant))
+        rows = _rows(
+            conn,
+            f"SELECT * FROM sv_jobs WHERE id = %s AND {self._scope_sql}",  # type: ignore[arg-type]
+            (job_id, self._scope_param),
+        )
         if not rows:
             raise UnknownJobError(f"unknown job id {job_id!r}")
         return info_of(rows[0])
@@ -270,7 +284,7 @@ class PostgresJobQueue:
             return self._fetch(conn, job_id)
 
     def list(self, *, kind: str | None = None, state: str | None = None, group: str | None = None) -> list[JobInfo]:
-        where, params = ["tenant = %s"], [self._tenant]
+        where, params = [self._scope_sql], [self._scope_param]
         for column, value in (("kind", kind), ("state", state), ("group_id", group)):
             if value is not None:
                 where.append(f"{column} = %s")
@@ -310,14 +324,14 @@ class PostgresJobQueue:
             changed = _rows(
                 conn,
                 f"UPDATE sv_jobs SET state = 'cancelled', cancel_requested = true, finished_at = {_NOW}, "
-                f"updated_at = {_NOW}, lease_until = NULL WHERE id = %s AND tenant = %s AND state = 'queued' "
+                f"updated_at = {_NOW}, lease_until = NULL WHERE id = %s AND {self._scope_sql} AND state = 'queued' "
                 "RETURNING id",
-                (job_id, self._tenant),
+                (job_id, self._scope_param),
             ) or _rows(
                 conn,
-                f"UPDATE sv_jobs SET cancel_requested = true, updated_at = {_NOW} WHERE id = %s AND tenant = %s "
+                f"UPDATE sv_jobs SET cancel_requested = true, updated_at = {_NOW} WHERE id = %s AND {self._scope_sql} "
                 "AND state = 'running' AND NOT cancel_requested RETURNING id",
-                (job_id, self._tenant),
+                (job_id, self._scope_param),
             )
             if changed:
                 _notify(conn, job_id)
@@ -369,8 +383,8 @@ class PostgresJobQueue:
                 if not primed:  # after LISTEN, so a job changed meanwhile is a notification, not a gap
                     for row in _rows(
                         conn,
-                        "SELECT * FROM sv_jobs WHERE tenant = %s AND state IN ('queued', 'running')",
-                        (self._tenant,),
+                        f"SELECT * FROM sv_jobs WHERE {self._scope_sql} AND state IN ('queued', 'running')",  # type: ignore[arg-type]
+                        (self._scope_param,),
                     ):
                         known[row["id"]] = info_of(row)
                     since = time.time()
@@ -382,14 +396,16 @@ class PostgresJobQueue:
                         last_poll = time.monotonic()
                         recent = _rows(
                             conn,
-                            "SELECT id FROM sv_jobs WHERE tenant = %s AND updated_at >= %s",
-                            (self._tenant, since - 2.0),
+                            f"SELECT id FROM sv_jobs WHERE {self._scope_sql} AND updated_at >= %s",  # type: ignore[arg-type]
+                            (self._scope_param, since - 2.0),
                         )
                         ids |= {r["id"] for r in recent}
                         since = time.time()
                     for job_id in ids:
                         rows = _rows(
-                            conn, "SELECT * FROM sv_jobs WHERE id = %s AND tenant = %s", (job_id, self._tenant)
+                            conn,
+                            f"SELECT * FROM sv_jobs WHERE id = %s AND {self._scope_sql}",  # type: ignore[arg-type]
+                            (job_id, self._scope_param),
                         )
                         if rows:
                             self._dispatch(known, info_of(rows[0]))

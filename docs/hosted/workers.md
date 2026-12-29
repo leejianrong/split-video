@@ -17,7 +17,7 @@ A closure cannot leave the process, so durable jobs carry a **handler name and a
 
 | Behaviour | How |
 | --- | --- |
-| Tenant scoping | A `PostgresJobQueue` is built for one tenant, like `PostgresProjectStore`; another tenant's id is "unknown job" for `status`, `cancel` and `list`. Workers claim across tenants and build each job's stores from its tenant. |
+| Tenant scoping | A `PostgresJobQueue` is built for one tenant, like `PostgresProjectStore`; another tenant's id is "unknown job" for `status`, `cancel` and `list`. Workers claim across tenants and build each job's stores from its tenant. The API process uses `PostgresJobQueue(pool, None)`, which sees every tenant and files each job under its `owner` as the tenant ([identity](identity.md)). |
 | Claiming | `SELECT ... FOR UPDATE SKIP LOCKED` under a short advisory lock, oldest first. Two workers never take one job. |
 | Per-kind caps | `--kind-limit render=2` counts running jobs of the kind across all workers (the capacity model's "2 renders overall"). |
 | Lease and heartbeat | A running job has a 30 s lease its worker renews every second. A worker that dies stops renewing; the job goes back to `queued`. |

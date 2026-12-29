@@ -58,6 +58,11 @@ def _require_boto3() -> Any:
     return boto3
 
 
+def tenant_prefix(base: str, tenant: str) -> str:
+    """The part of the bucket one tenant owns: the deployment's `SPLIT_VIDEO_S3_PREFIX`, then the tenant id."""
+    return "/".join(part for part in (base.strip("/"), tenant) if part) + ("/" if tenant else "")
+
+
 @dataclass(frozen=True)
 class S3Config:
     """Where the bucket is. Credentials are never fields here: boto3 finds them itself.

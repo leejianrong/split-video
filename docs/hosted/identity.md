@@ -83,10 +83,28 @@ split-video logout --server https://edit.example.com           # revokes the key
 
 Device codes are secrets only the CLI holds; the user code is short because a person reads it, so it is only useful to someone who is signed in, and approving the wrong one is the phishing case RFC 8628 describes: the page shows the account and says to approve only a code your own terminal displays. Rate limits on the public device routes are a Cloudflare WAF rule and SPL-227.
 
+## Per-user isolation (SPL-221)
+
+The signed-in account's id is the **tenant**. Nothing downstream is handed an owner to check; each user simply gets their own stores:
+
+| What | Scoped by |
+| --- | --- |
+| Projects | `PostgresProjectStore(pool, tenant)`: every query carries `tenant = <account id>`, so another user's project name is "not found" |
+| Media, uploads, proxies, caches | `S3MediaStore` under the prefix `<SPLIT_VIDEO_S3_PREFIX>/<account id>/`; upload state, the content-hash dedup index and presigned URLs all live under it, so identical bytes from two users are two objects and dedup never reveals or reuses another user's file |
+| Jobs | The API process's `PostgresJobQueue(pool, None)` files each job under its `owner` (the caller) as the tenant, which is what the worker builds that job's stores from, and the routes and the SSE bus show a caller only jobs they own (`identity.can_see_job`). This is the one boundary that is a check at the route layer plus the tenant column, not a physically separate store |
+| API keys | Every key query names the owning account; another account's key id is unknown (404) |
+| Sessions | The cookie names a session row, which names one account |
+
+`TenantStoreProvider` (`store_provider.py`) builds and caches the pair per principal id, and `create_hosted_app` (`hosted_app.py`, `split-video hosted`) is the one place that assembles Postgres, the object store, the durable queue and the identity. Other users' resources are **404, never 403**, so ids cannot be probed for existence. In-memory per-process state in the app (open-project caches, idempotency keys, preview chunks) is keyed by principal id as well.
+
+`tests/integration/test_tenant_isolation.py` is the gate for every route: it lists every path under `/api/v1` as public, account, static, stream or tenant data, and fails when a route is in none of them, so a new route cannot ship unclassified. Every tenant route is then called as a second user with the first user's ids (asset, project, job, upload, media path, key) and must answer 404 (or 400/422 for an invalid request, or a normal answer about the caller's own data for the few routes that name nothing); nothing may carry the owner's data. The same file proves that no route answers without credentials, that a read-only key cannot change anything on any route, and that each render route needs `render`. `test_tenant_isolation_backends.py` repeats the boundary on moto S3, Postgres and the assembled app: another user's upload id is 404 on all four upload routes, identical bytes are not deduplicated across users, and job rows carry their owner as tenant.
+
+Known limits: the app's per-process caches are keyed by principal but are in memory (a restart drops them); the event bus watches one project store, so project events (not job events) are not delivered per user yet; most job kinds other than render and proxy still hold closures and are not accepted by the durable queue (SPL-218, M6), so those routes answer 500 in hosted mode until their handlers exist; an admin who reads the database sees everything (operator trust, threat model).
+
 ## Data (migrations 3 and 4)
 
 `split-video db migrate` adds `sv_accounts` (`id`, `issuer`, `subject`, unique together, `email`, `name`, `disabled`) and `sv_sessions` (`token_hash`, `account_id`, `csrf_token`, `expires_at`) in migration 3, then `sv_api_keys` and `sv_device_grants` in migration 4. Expired sessions and old device grants are deleted whenever a new one is written. No public file format changed.
 
 ## Not built here
 
-MCP bearer wiring (SPL-224), the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.
+`split-video hosted` is the entry point but nothing is deployed from here; MCP bearer wiring (SPL-224), the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.

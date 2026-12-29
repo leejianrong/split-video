@@ -109,6 +109,8 @@ split-video upload abort UPLOAD_ID
 
 `split-video login --server URL [--scope "read write render"]` signs the command line in to a hosted server with the OAuth device flow and keeps the API key it gets in `~/.config/split-video/credentials.json` (mode 0600; never printed). `split-video logout --server URL` revokes it. Account commands with no MCP twin; the other commands do not use the key yet. See [identity](hosted/identity.md).
 
+`split-video hosted [--host H] [--port P]` runs the hosted API process (Postgres projects, object-store media, OIDC sign-in, API keys); environment only, an operator command with no API or MCP twin. See [identity](hosted/identity.md).
+
 `split-video worker [--kind K] [--concurrency N] [--kind-limit K=N] [--kind-timeout K=SECONDS]` claims jobs from the hosted Postgres queue and runs them until SIGTERM. It is an operator command with no API or MCP twin; configuration is environment only. See [workers](hosted/workers.md).
 
 ## Run without Docker (uv)

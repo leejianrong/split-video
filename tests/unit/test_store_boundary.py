@@ -251,6 +251,8 @@ ADAPTERS = [
     "cleanup_cli.py",
     "hosted_db_cli.py",
     "worker_cli.py",
+    "hosted_app.py",
+    "hosted_cli.py",
 ]
 MEDIA_FORBIDDEN = re.compile(
     r"\.split-video-cache|CACHE_DIR_NAME|cache_store|resolve_within_root|resolve_source|relative_source"
