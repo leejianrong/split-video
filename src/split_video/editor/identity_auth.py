@@ -1,4 +1,4 @@
-"""Hosted-mode authentication: a request is a signed-in user, by browser session cookie.
+"""Hosted-mode authentication: a request is a signed-in user, by browser session cookie or API key.
 
 `HostedAuth` bundles what the identity routes and the authenticator share (the `IdentityService`, the OIDC client, the
 secret that signs the login-flow cookie, cookie settings). `IdentityAuth` is the `Authenticator` for it. Local mode never
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from split_video.accounts import ClosedSignup, EmailAllowList, IdentityStore, OpenSignup, SignupGate
+from split_video.editor.auth import bearer_token
 from split_video.identity import Principal
 from split_video.identity_service import IdentityService, principal_of
 from split_video.oidc import OidcClient, OidcConfig
@@ -72,7 +73,8 @@ class HostedAuth:
 
 
 class IdentityAuth:
-    """Who is calling: a user by their session cookie."""
+    """Who is calling: a user by an `Authorization: Bearer svk_...` API key, or by their session cookie. A bearer header
+    that does not name a valid key is a failure, never a fallback to the cookie."""
 
     required = True
 
@@ -82,6 +84,17 @@ class IdentityAuth:
 
     def authenticate(self, request: Request) -> Principal | None:
         service = self.hosted.service
+        secret = bearer_token(request)
+        if secret is not None:
+            key = service.resolve_key(secret)
+            if key is None:
+                return None
+            account, record = key
+            request.state.account = account
+            request.state.key_id = record.id
+            return principal_of(account, credential="key", scopes=frozenset(record.scopes))
+        if request.headers.get("authorization"):
+            return None  # some other scheme: not a session either
         token = request.cookies.get(self.hosted.session_cookie)
         if not token:
             return None

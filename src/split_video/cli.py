@@ -28,6 +28,7 @@ from split_video import (
     highlights_video_cli,
     hosted_db_cli,
     library_cli,
+    login_cli,
     media_report_cli,
     not_speaker_cli,
     ocr_cli,
@@ -349,6 +350,7 @@ cleanup_cli.register(app)
 hosted_db_cli.register(app)
 worker_cli.register(app)
 upload_cli.register(app)
+login_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

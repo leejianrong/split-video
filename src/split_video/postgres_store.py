@@ -110,6 +110,36 @@ CREATE INDEX sv_sessions_account ON sv_sessions (account_id);
 CREATE INDEX sv_sessions_expiry ON sv_sessions (expires_at);
 """
 
+# API keys and device authorizations (postgres_identity.py). Only hashes of secrets are stored.
+KEYS_MIGRATION = """
+CREATE TABLE sv_api_keys (
+    id            text PRIMARY KEY,
+    account_id    text NOT NULL REFERENCES sv_accounts (id) ON DELETE CASCADE,
+    name          text NOT NULL,
+    prefix        text NOT NULL,
+    key_hash      text NOT NULL UNIQUE,
+    scopes        text[] NOT NULL,
+    created_at    double precision NOT NULL,
+    expires_at    double precision NOT NULL,
+    last_used_at  double precision,
+    revoked_at    double precision
+);
+CREATE INDEX sv_api_keys_account ON sv_api_keys (account_id, created_at DESC);
+CREATE TABLE sv_device_grants (
+    device_hash   text PRIMARY KEY,
+    user_code     text NOT NULL,
+    name          text NOT NULL,
+    scopes        text[] NOT NULL,
+    status        text NOT NULL CHECK (status IN ('pending', 'approved', 'denied', 'consumed')),
+    account_id    text REFERENCES sv_accounts (id) ON DELETE CASCADE,
+    created_at    double precision NOT NULL,
+    expires_at    double precision NOT NULL,
+    interval      integer NOT NULL,
+    last_poll_at  double precision
+);
+CREATE INDEX sv_device_grants_code ON sv_device_grants (user_code, expires_at);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -126,6 +156,7 @@ MIGRATIONS = [
     """,
     JOBS_MIGRATION,
     IDENTITY_MIGRATION,
+    KEYS_MIGRATION,
 ]
 
 

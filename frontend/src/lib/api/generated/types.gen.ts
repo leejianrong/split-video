@@ -1417,6 +1417,96 @@ export type DetectResponse = {
 };
 
 /**
+ * DeviceApproveIn
+ */
+export type DeviceApproveIn = {
+    /**
+     * Approve
+     */
+    approve?: boolean;
+    /**
+     * User Code
+     */
+    user_code: string;
+};
+
+/**
+ * DeviceApproveOut
+ */
+export type DeviceApproveOut = {
+    /**
+     * Approved
+     */
+    approved: boolean;
+    /**
+     * Decided
+     *
+     * False when the code is unknown, expired or already decided.
+     */
+    decided: boolean;
+};
+
+/**
+ * DeviceCodeOut
+ */
+export type DeviceCodeOut = {
+    /**
+     * Device Code
+     *
+     * Secret the CLI polls with. Not for the person.
+     */
+    device_code: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+    /**
+     * Interval
+     *
+     * Seconds to wait between polls.
+     */
+    interval: number;
+    /**
+     * User Code
+     *
+     * What the person confirms in the browser, like `BCDF-GHJK`.
+     */
+    user_code: string;
+    /**
+     * Verification Uri
+     */
+    verification_uri: string;
+    /**
+     * Verification Uri Complete
+     */
+    verification_uri_complete: string;
+};
+
+/**
+ * DeviceTokenOut
+ */
+export type DeviceTokenOut = {
+    /**
+     * Access Token
+     *
+     * An API key. Shown once.
+     */
+    access_token: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Token Type
+     */
+    token_type?: string;
+};
+
+/**
  * DigestChunkOut
  */
 export type DigestChunkOut = {
@@ -2112,6 +2202,126 @@ export type JoinIn = {
      * Transition
      */
     transition: string;
+};
+
+/**
+ * KeyCreateIn
+ */
+export type KeyCreateIn = {
+    /**
+     * Expires In Days
+     *
+     * 1 to 365; keys always expire.
+     */
+    expires_in_days?: number;
+    /**
+     * Name
+     *
+     * A label for you, for example `my agent`.
+     */
+    name: string;
+    /**
+     * Scopes
+     *
+     * `read`, `write` and/or `render`.
+     */
+    scopes?: Array<string>;
+};
+
+/**
+ * KeyCreatedOut
+ */
+export type KeyCreatedOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the key, to tell keys apart. The rest is never shown again.
+     */
+    prefix: string;
+    /**
+     * Revoked At
+     */
+    revoked_at?: number | null;
+    /**
+     * Scopes
+     */
+    scopes: Array<string>;
+    /**
+     * Secret
+     *
+     * The key. Shown once, here; only its hash is stored. Send it as `Authorization: Bearer <key>`.
+     */
+    secret: string;
+};
+
+/**
+ * KeyListOut
+ */
+export type KeyListOut = {
+    /**
+     * Keys
+     */
+    keys: Array<KeyOut>;
+};
+
+/**
+ * KeyOut
+ */
+export type KeyOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the key, to tell keys apart. The rest is never shown again.
+     */
+    prefix: string;
+    /**
+     * Revoked At
+     */
+    revoked_at?: number | null;
+    /**
+     * Scopes
+     */
+    scopes: Array<string>;
 };
 
 /**
@@ -8993,6 +9203,217 @@ export type CallbackApiV1AuthCallbackGetErrors = {
 };
 
 export type CallbackApiV1AuthCallbackGetError = CallbackApiV1AuthCallbackGetErrors[keyof CallbackApiV1AuthCallbackGetErrors];
+
+export type ApproveDeviceApiV1AuthDeviceApprovePostData = {
+    body: DeviceApproveIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/device/approve';
+};
+
+export type ApproveDeviceApiV1AuthDeviceApprovePostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ApproveDeviceApiV1AuthDeviceApprovePostError = ApproveDeviceApiV1AuthDeviceApprovePostErrors[keyof ApproveDeviceApiV1AuthDeviceApprovePostErrors];
+
+export type ApproveDeviceApiV1AuthDeviceApprovePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeviceApproveOut;
+};
+
+export type ApproveDeviceApiV1AuthDeviceApprovePostResponse = ApproveDeviceApiV1AuthDeviceApprovePostResponses[keyof ApproveDeviceApiV1AuthDeviceApprovePostResponses];
+
+export type DeviceCodeApiV1AuthDeviceCodePostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/device/code';
+};
+
+export type DeviceCodeApiV1AuthDeviceCodePostErrors = {
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DeviceCodeApiV1AuthDeviceCodePostError = DeviceCodeApiV1AuthDeviceCodePostErrors[keyof DeviceCodeApiV1AuthDeviceCodePostErrors];
+
+export type DeviceCodeApiV1AuthDeviceCodePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeviceCodeOut;
+};
+
+export type DeviceCodeApiV1AuthDeviceCodePostResponse = DeviceCodeApiV1AuthDeviceCodePostResponses[keyof DeviceCodeApiV1AuthDeviceCodePostResponses];
+
+export type DeviceTokenApiV1AuthDeviceTokenPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/device/token';
+};
+
+export type DeviceTokenApiV1AuthDeviceTokenPostErrors = {
+    /**
+     * RFC 8628 error: `{"error": "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant" | "unsupported_grant_type"}`.
+     */
+    400: unknown;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type DeviceTokenApiV1AuthDeviceTokenPostError = DeviceTokenApiV1AuthDeviceTokenPostErrors[keyof DeviceTokenApiV1AuthDeviceTokenPostErrors];
+
+export type DeviceTokenApiV1AuthDeviceTokenPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeviceTokenOut;
+};
+
+export type DeviceTokenApiV1AuthDeviceTokenPostResponse = DeviceTokenApiV1AuthDeviceTokenPostResponses[keyof DeviceTokenApiV1AuthDeviceTokenPostResponses];
+
+export type ListKeysApiV1AuthKeysGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/keys';
+};
+
+export type ListKeysApiV1AuthKeysGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ListKeysApiV1AuthKeysGetError = ListKeysApiV1AuthKeysGetErrors[keyof ListKeysApiV1AuthKeysGetErrors];
+
+export type ListKeysApiV1AuthKeysGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyListOut;
+};
+
+export type ListKeysApiV1AuthKeysGetResponse = ListKeysApiV1AuthKeysGetResponses[keyof ListKeysApiV1AuthKeysGetResponses];
+
+export type CreateKeyApiV1AuthKeysPostData = {
+    body: KeyCreateIn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/keys';
+};
+
+export type CreateKeyApiV1AuthKeysPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CreateKeyApiV1AuthKeysPostError = CreateKeyApiV1AuthKeysPostErrors[keyof CreateKeyApiV1AuthKeysPostErrors];
+
+export type CreateKeyApiV1AuthKeysPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: KeyCreatedOut;
+};
+
+export type CreateKeyApiV1AuthKeysPostResponse = CreateKeyApiV1AuthKeysPostResponses[keyof CreateKeyApiV1AuthKeysPostResponses];
+
+export type RevokeKeyApiV1AuthKeysKeyIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Key Id
+         */
+        key_id: string;
+    };
+    query?: never;
+    url: '/api/v1/auth/keys/{key_id}';
+};
+
+export type RevokeKeyApiV1AuthKeysKeyIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type RevokeKeyApiV1AuthKeysKeyIdDeleteError = RevokeKeyApiV1AuthKeysKeyIdDeleteErrors[keyof RevokeKeyApiV1AuthKeysKeyIdDeleteErrors];
+
+export type RevokeKeyApiV1AuthKeysKeyIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyOut;
+};
+
+export type RevokeKeyApiV1AuthKeysKeyIdDeleteResponse = RevokeKeyApiV1AuthKeysKeyIdDeleteResponses[keyof RevokeKeyApiV1AuthKeysKeyIdDeleteResponses];
 
 export type LoginApiV1AuthLoginGetData = {
     body?: never;

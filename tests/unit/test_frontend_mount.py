@@ -76,4 +76,4 @@ def test_missing_build_returns_404_with_hint_and_writes_nothing(
 def test_api_is_not_shadowed(built_app: Path, tmp_path: Path) -> None:
     client = _client(tmp_path)
     assert client.get("/api/v1/whoami").status_code != 404
-    assert "/app" not in str(client.get("/openapi.json").json().get("paths", {}).keys())
+    assert not [p for p in client.get("/openapi.json").json().get("paths", {}) if p.startswith("/app")]
