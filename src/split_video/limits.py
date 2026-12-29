@@ -27,6 +27,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from split_video.identity import Principal, acting_principal
 from split_video.jobs import RENDER, TRANSCRIPTION, JobInfo, JobQueue
+from split_video.observability import RATE_LIMITED
 from split_video.queue_depth import WORKER_POOLS
 from split_video.quota import StorageQuota
 from split_video.usage import UsageMeter
@@ -153,6 +154,7 @@ class LimitError(Exception):
 
 
 def rate_limited(scope: str, decision: Decision) -> LimitError:
+    RATE_LIMITED.labels(scope).inc()
     return LimitError(
         f"too many requests for this {scope}: at most {decision.limit} a minute",
         "rate.limited",
