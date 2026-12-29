@@ -17,7 +17,7 @@ import {
 export type SessionState =
   | { kind: 'checking' }
   | { kind: 'local' }
-  | { kind: 'signed-out' }
+  | { kind: 'signed-out'; suspended?: boolean }
   | { kind: 'signed-in'; account: AuthSessionOut['account'] };
 
 export class SessionStore {
@@ -41,6 +41,9 @@ export class SessionStore {
     } catch (cause) {
       setCsrfToken(null);
       if (cause instanceof ApiError && cause.status === 401) this.state = { kind: 'signed-out' };
+      // A genuine session of a suspended account: show why, not a bare sign-in.
+      else if (cause instanceof ApiError && cause.code === 'account.suspended')
+        this.state = { kind: 'signed-out', suspended: true };
       // Any other failure (server down, a deployment that has a token but no sign-in) leaves the app to show its own errors.
       else this.state = { kind: 'local' };
     }

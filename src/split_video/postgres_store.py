@@ -170,6 +170,41 @@ CREATE TABLE sv_job_keys (
 );
 """
 
+# The invite gate (SPL-241, SPL-242): the admin flag, single-use invites (only the token's hash is stored) and the
+# append-only audit log of admin actions. The trigger makes the log append-only for every database client.
+GATE_MIGRATION = """
+ALTER TABLE sv_accounts ADD COLUMN admin boolean NOT NULL DEFAULT false;
+CREATE TABLE sv_invites (
+    id          text PRIMARY KEY,
+    token_hash  text NOT NULL UNIQUE,
+    prefix      text NOT NULL,
+    email       text,
+    note        text NOT NULL DEFAULT '',
+    created_by  text NOT NULL,
+    created_at  double precision NOT NULL,
+    expires_at  double precision NOT NULL,
+    used_at     double precision,
+    used_by     text,
+    revoked_at  double precision
+);
+CREATE INDEX sv_invites_created ON sv_invites (created_at DESC);
+CREATE TABLE sv_audit_log (
+    id        bigserial PRIMARY KEY,
+    at        double precision NOT NULL,
+    actor     text NOT NULL,
+    action    text NOT NULL,
+    target    text NOT NULL,
+    details   jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX sv_audit_log_at ON sv_audit_log (at DESC);
+CREATE FUNCTION sv_audit_log_append_only() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'sv_audit_log is append-only';
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER sv_audit_log_append_only BEFORE UPDATE OR DELETE ON sv_audit_log
+    FOR EACH ROW EXECUTE FUNCTION sv_audit_log_append_only();
+"""
 
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
@@ -189,6 +224,7 @@ MIGRATIONS = [
     IDENTITY_MIGRATION,
     KEYS_MIGRATION,
     LIMITS_MIGRATION,
+    GATE_MIGRATION,
 ]
 
 

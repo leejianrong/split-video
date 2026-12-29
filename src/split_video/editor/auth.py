@@ -37,6 +37,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from split_video.identity import LOCAL_PRINCIPAL, Principal, acting_as
+from split_video.identity_service import IdentityError
 from split_video.limits import Governor, LimitError
 
 TOKEN_ENV = "SPLIT_VIDEO_TOKEN"
@@ -51,6 +52,8 @@ PUBLIC_PATHS = frozenset(
     {
         "/api/v1/auth/login",
         "/api/v1/auth/callback",
+        # What the sign-in screen needs to know before anyone is signed in: whether an invite code is asked for.
+        "/api/v1/auth/config",
         # The device flow (RFC 8628): the CLI has no credential yet; the approval page signs the person in itself.
         "/api/v1/auth/device",
         "/api/v1/auth/device/code",
@@ -95,6 +98,15 @@ def limit_response(exc: LimitError) -> JSONResponse:
         content=body_of(describe(exc)),
         headers={"Retry-After": exc.retry_after_header},
     )
+
+
+def identity_refusal(exc: IdentityError) -> JSONResponse:
+    """403 (or the catalogue's status) with the catalogue's `code`, `message` and `fix` for an identity refusal."""
+    from split_video.editor.errors import body_of
+    from split_video.error_catalogue import REGISTRY, describe
+
+    info = describe(exc)
+    return JSONResponse(status_code=REGISTRY[info.code].status, content=body_of(info))
 
 
 def client_address(scope: Scope, governor: Governor) -> str:
@@ -222,7 +234,11 @@ class AuthMiddleware:
         if scope["type"] == "http" and is_protected(scope["path"]) and not is_public(scope["path"]):
             request = Request(scope)
             if self.authenticator.required:  # hosted: may query the database, so not on the event loop
-                principal = await run_in_threadpool(self.authenticator.authenticate, request)
+                try:
+                    principal = await run_in_threadpool(self.authenticator.authenticate, request)
+                except IdentityError as exc:  # a genuine credential of a suspended account: 403, not 401
+                    await identity_refusal(exc)(scope, receive, send)
+                    return
             else:
                 principal = self.authenticator.authenticate(request)
             if principal is None:

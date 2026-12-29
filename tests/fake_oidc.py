@@ -113,10 +113,16 @@ class FakeProvider:
         return OidcClient(self.config, fetch=self.fetch, post=self.post)
 
 
-def sign_in(client, idp, subject="ann", return_to=None):
-    """Drive the browser's whole sign-in through `idp`: login, the provider, the callback. Returns the callback response."""
-    idp.approve(subject)
-    params = {"return_to": return_to} if return_to else {}
-    login = client.get("/api/v1/auth/login", params=params)
-    assert login.status_code == 302
+def sign_in(client, idp, subject="ann", return_to=None, invite=None, **claims):
+    """Drive the browser's whole sign-in through `idp`: login, the provider, the callback. Returns the callback response.
+    With `invite` the login is the form POST (the code is never in a URL); `claims` override the id token's."""
+    idp.approve(subject, **claims)
+    if invite is not None:
+        form = {"invite": invite, **({"return_to": return_to} if return_to else {})}
+        login = client.post("/api/v1/auth/login", data=form)
+        assert login.status_code == 303
+    else:
+        params = {"return_to": return_to} if return_to else {}
+        login = client.get("/api/v1/auth/login", params=params)
+        assert login.status_code == 302
     return client.get(idp.authorize(login.headers["location"]).replace(REDIRECT, "/api/v1/auth/callback"))

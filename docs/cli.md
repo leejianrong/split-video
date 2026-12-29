@@ -111,6 +111,8 @@ split-video upload abort UPLOAD_ID
 
 `split-video keys usage --account ID [--key KEY_ID] [--days N]` prints an account's usage per API key (requests, bytes uploaded, render minutes) as JSON, the same as `GET /api/v1/usage` and the MCP `get_usage` tool; hosted only, reads `SPLIT_VIDEO_DATABASE_URL`. See [limits](hosted/limits.md).
 
+`split-video admin ...` (hosted only, run on the server, reads `SPLIT_VIDEO_DATABASE_URL`, prints JSON, writes an audit entry per command): `invite create|list|revoke`, `user list|suspend|unsuspend|make-admin|remove-admin`, `keys revoke --user ID`, `audit`. See [invites and admin](hosted/invites.md).
+
 `split-video download-url MEDIA_ID [--filename NAME] [--expires-in SECONDS]` prints a short-lived presigned download URL for a finished file as JSON, the same as `GET /api/v1/downloads` and the MCP `get_download_url` tool (object store from `SPLIT_VIDEO_S3_*`; `download.unsupported_backend` on local files). See [agent access](hosted/agents.md).
 
 `split-video hosted [--host H] [--port P]` runs the hosted API process (Postgres projects, object-store media, OIDC sign-in, API keys); environment only, an operator command with no API or MCP twin. See [identity](hosted/identity.md).

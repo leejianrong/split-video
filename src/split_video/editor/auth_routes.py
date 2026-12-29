@@ -43,8 +43,16 @@ class AccountOut(BaseModel):
     email: str | None = None
 
 
+class AuthConfigOut(BaseModel):
+    signup: str = Field(
+        description="`invite`: a new person needs an invite code (the sign-in screen asks for it); `open`: the "
+        "identity provider is the only gate; `closed`: nobody new can sign up (an allow-list may still apply)."
+    )
+
+
 class AuthSessionOut(BaseModel):
     account: AccountOut
+    admin: bool = Field(False, description="True when the account may use the `/admin` routes.")
     credential: str  # session | key
     scopes: list[str]
     csrf_token: str | None = None  # for a session: send it as `X-CSRF-Token` on every change
@@ -120,6 +128,18 @@ def safe_return_path(value: str | None, default: str) -> str:
     return value
 
 
+async def read_params(request: Request) -> dict[str, str]:
+    """A form-encoded (RFC 8628, HTML forms) or JSON request body as a dict of strings."""
+    body = await request.body()
+    if request.headers.get("content-type", "").startswith("application/json"):
+        try:
+            data = json.loads(body or b"{}")
+        except ValueError:
+            return {}
+        return {k: str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    return {k: v[0] for k, v in urllib.parse.parse_qs(body.decode("utf-8", "replace")).items()}
+
+
 def make_public_router(hosted: HostedAuth | None) -> APIRouter:
     router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -128,14 +148,7 @@ def make_public_router(hosted: HostedAuth | None) -> APIRouter:
             raise api_error(501, _NotConfigured("sign-in is not configured on this server"))
         return hosted
 
-    @router.get(
-        "/login",
-        status_code=302,
-        response_class=RedirectResponse,
-        responses={302: {"description": "Redirect to the identity provider."}},
-    )
-    def login(return_to: str | None = Query(None, description="A path on this server to open after signing in.")):
-        """Start the sign-in: redirect to the identity provider (authorization code with PKCE)."""
+    def start_login(return_to: str | None, invite: str | None, status: int) -> RedirectResponse:
         h = configured()
         assert h.oidc is not None
         state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
@@ -144,27 +157,71 @@ def make_public_router(hosted: HostedAuth | None) -> APIRouter:
             url = h.oidc.authorization_url(state, nonce, challenge)
         except OidcError as exc:
             raise api_error(502, _LoginFailed(str(exc))) from None
-        flow = seal(
-            h.flow_secret,
-            {
-                "state": state,
-                "nonce": nonce,
-                "verifier": verifier,
-                "return_to": safe_return_path(return_to, h.default_return),
-            },
-            LOGIN_TTL,
-        )
-        response = RedirectResponse(url, status_code=302)
+        flow = {
+            "state": state,
+            "nonce": nonce,
+            "verifier": verifier,
+            "return_to": safe_return_path(return_to, h.default_return),
+        }
+        if invite and invite.strip():
+            flow["invite"] = invite.strip()[:200]  # sealed in the login cookie only: never in a URL, a log or the state
+        response = RedirectResponse(url, status_code=status)
         response.set_cookie(
             LOGIN_COOKIE,
-            flow,
+            seal(h.flow_secret, flow, LOGIN_TTL),
             max_age=int(LOGIN_TTL),
             path=AUTH_PATH,
             secure=h.secure_cookies,
             httponly=True,
             samesite="lax",
         )
+        response.headers["Cache-Control"] = "no-store"
         return response
+
+    @router.get(
+        "/login",
+        status_code=302,
+        response_class=RedirectResponse,
+        responses={302: {"description": "Redirect to the identity provider."}},
+    )
+    def login(return_to: str | None = Query(None, description="A path on this server to open after signing in.")):
+        """Start the sign-in: redirect to the identity provider (authorization code with PKCE). A person with an
+        invite code signs in with `POST /auth/login` instead, so the code is never in a URL."""
+        return start_login(return_to, None, 302)
+
+    @router.post(
+        "/login",
+        status_code=303,
+        response_class=RedirectResponse,
+        responses={303: {"description": "Redirect to the identity provider."}},
+        openapi_extra={
+            "requestBody": {
+                "required": False,
+                "content": {
+                    "application/x-www-form-urlencoded": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "invite": {"type": "string", "description": "An invite code (new accounts only)."},
+                                "return_to": {"type": "string", "description": "A path on this server."},
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
+    async def login_with_invite(request: Request):
+        """Start the sign-in with an invite code, sent as a form field (`invite`, and `return_to`) so it is not in a
+        URL or a log line. The code is sealed into the login cookie and spent only if the person is new and the
+        provider vouches for them; an existing account signs in as always and the code stays unspent."""
+        form = await read_params(request)
+        return start_login(form.get("return_to"), form.get("invite"), 303)
+
+    @router.get("/config", response_model=AuthConfigOut)
+    def auth_config() -> AuthConfigOut:
+        """What the sign-in screen needs before anyone is signed in: whether to ask for an invite code."""
+        return AuthConfigOut(signup=configured().service.signup_mode())
 
     @router.get(
         "/callback",
@@ -188,7 +245,7 @@ def make_public_router(hosted: HostedAuth | None) -> APIRouter:
 
         def finish() -> tuple[str, str]:
             claims = oidc.verify_id_token(oidc.exchange_code(code, str(flow["verifier"])), str(flow["nonce"]))
-            account = h.service.sign_in(claims)
+            account = h.service.sign_in(claims, str(flow["invite"]) if flow.get("invite") else None)
             token, _ = h.service.start_session(account)
             return token, str(flow["return_to"])
 
@@ -211,23 +268,12 @@ def make_public_router(hosted: HostedAuth | None) -> APIRouter:
         response.delete_cookie(LOGIN_COOKIE, path=AUTH_PATH)
         return response
 
-    async def params(request: Request) -> dict[str, str]:
-        """A form-encoded (RFC 8628) or JSON request body as a dict of strings."""
-        body = await request.body()
-        if request.headers.get("content-type", "").startswith("application/json"):
-            try:
-                data = json.loads(body or b"{}")
-            except ValueError:
-                return {}
-            return {k: str(v) for k, v in data.items()} if isinstance(data, dict) else {}
-        return {k: v[0] for k, v in urllib.parse.parse_qs(body.decode("utf-8", "replace")).items()}
-
     @router.post("/device/code", response_model=DeviceCodeOut)
     async def device_code(request: Request) -> Any:
         """RFC 8628 device authorization request, for `split-video login`. Form fields (or JSON): `scope` (space
         separated, default all of `read write render`) and `client_name` (shown when the person approves)."""
         h = configured()
-        form = await params(request)
+        form = await read_params(request)
         try:
             code, record = h.service.start_device(form.get("client_name", ""), form.get("scope", "").split())
         except IdentityError as exc:
@@ -256,7 +302,7 @@ def make_public_router(hosted: HostedAuth | None) -> APIRouter:
         """RFC 8628 token request: poll with `grant_type=urn:ietf:params:oauth:grant-type:device_code` and the
         `device_code`. Answers 400 `authorization_pending` until the person approves, then returns an API key once."""
         h = configured()
-        form = await params(request)
+        form = await read_params(request)
         if form.get("grant_type") != DEVICE_GRANT:
             return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
         try:
@@ -336,6 +382,7 @@ def make_router(hosted: HostedAuth | None) -> APIRouter:
         account = request.state.account
         return AuthSessionOut(
             account=AccountOut(id=account.id, name=account.name, email=account.email),
+            admin=account.admin,
             credential=principal.credential,
             scopes=sorted(principal.scopes),
             csrf_token=getattr(request.state, "csrf_token", None) if principal.credential == "session" else None,

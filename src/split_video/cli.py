@@ -13,6 +13,7 @@ from rich.table import Table
 from typer.core import TyperGroup
 
 from split_video import (
+    admin_cli,
     camera_link_cli,
     captions_cli,
     cleanup_cli,
@@ -357,6 +358,7 @@ download_cli.register(app)
 login_cli.register(app)
 hosted_cli.register(app)
 keys_cli.register(app)
+admin_cli.register(app)
 app.command("frame")(frames_cli.frame_cmd)
 app.command("overlay-region")(reframe_cli.overlay_region_cmd)
 app.command("contact-sheet")(contact_sheet_cli.contact_sheet_cmd)

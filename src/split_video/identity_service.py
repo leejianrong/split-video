@@ -18,11 +18,13 @@ from split_video.accounts import (
     IdentityClaims,
     IdentityStore,
     KeyRecord,
+    OpenSignup,
     SessionRecord,
     SignupGate,
     hash_secret,
 )
 from split_video.identity import SCOPES, Principal
+from split_video.invites import InviteGate
 
 SESSION_TTL_SECONDS = 14 * 24 * 3600
 KEY_PREFIX = "svk_"
@@ -49,9 +51,19 @@ class SignupClosed(IdentityError):
         super().__init__("this deployment is invite-only and the account has no invitation", "auth.signup_closed")
 
 
-class AccountDisabled(IdentityError):
+class AccountSuspended(IdentityError):
+    """The credential is genuine but its account was suspended by an operator: 403 on every route and MCP call."""
+
     def __init__(self) -> None:
-        super().__init__("this account is disabled", "auth.account_disabled")
+        super().__init__("this account is suspended", "account.suspended")
+
+
+class InviteInvalid(IdentityError):
+    """The invite code is unknown, already used, expired, revoked, or bound to another email (one answer for all of
+    them, so a wrong code teaches nothing)."""
+
+    def __init__(self) -> None:
+        super().__init__("that invite code is not valid", "invite.invalid")
 
 
 class DeviceError(Exception):
@@ -95,12 +107,19 @@ class IdentityService:
 
     # --- accounts -------------------------------------------------------------------
 
-    def sign_in(self, claims: IdentityClaims) -> Account:
-        """The account for a validated identity: an existing one (profile refreshed), or a new one if the gate admits."""
+    def signup_mode(self) -> str:
+        """`invite` (a code is accepted), `open` (the provider is the gate) or `closed` (allow-list or nobody)."""
+        if isinstance(self.gate, InviteGate):
+            return "invite"
+        return "open" if isinstance(self.gate, OpenSignup) else "closed"
+
+    def sign_in(self, claims: IdentityClaims, invite: str | None = None) -> Account:
+        """The account for a validated identity: an existing one (profile refreshed), or a new one if the gate admits
+        (`invite` is the code the person presented, spent only when a new account is made)."""
         account = self.store.find_account(claims.issuer, claims.subject)
         if account is None:
-            if not self.gate.admits(claims):
-                raise SignupClosed
+            if not self.gate.admits(claims, invite):
+                raise InviteInvalid if invite and invite.strip() and self.signup_mode() == "invite" else SignupClosed
             account = self.store.create_account(
                 Account(
                     id=uuid.uuid4().hex,
@@ -115,7 +134,7 @@ class IdentityService:
             self.store.update_profile(account.id, claims.email, claims.name)
             account = self.store.get_account(account.id) or account
         if account.disabled:
-            raise AccountDisabled
+            raise AccountSuspended
         return account
 
     def account(self, account_id: str) -> Account | None:
@@ -123,9 +142,12 @@ class IdentityService:
         return None if account is None or account.disabled else account
 
     def disable(self, account_id: str) -> None:
-        """Lock an account out at once: it stays, its sessions go (keys are refused while disabled)."""
+        """Suspend an account at once. Its sessions and keys are kept but refused with 403 `account.suspended` (so a
+        browser sees why, not a bare sign-in), and work again if the suspension is lifted."""
         self.store.set_disabled(account_id, True)
-        self.store.delete_sessions_of(account_id)
+
+    def enable(self, account_id: str) -> None:
+        self.store.set_disabled(account_id, False)
 
     # --- sessions -------------------------------------------------------------------
 
@@ -147,8 +169,15 @@ class IdentityService:
         record = self.store.get_session(hash_secret(token), self.clock())
         if record is None:
             return None
-        account = self.account(record.account_id)
+        account = self._active(record.account_id)
         return None if account is None else (account, record)
+
+    def _active(self, account_id: str) -> Account | None:
+        """The account behind a genuine credential; raises `AccountSuspended` if an operator suspended it."""
+        account = self.store.get_account(account_id)
+        if account is not None and account.disabled:
+            raise AccountSuspended
+        return account
 
     def end_session(self, token: str) -> None:
         self.store.delete_session(hash_secret(token))
@@ -201,7 +230,7 @@ class IdentityService:
         now = self.clock()
         if record is None or not record.usable(now):
             return None
-        account = self.account(record.account_id)
+        account = self._active(record.account_id)
         if account is None:
             return None
         if record.last_used_at is None or now - record.last_used_at >= KEY_TOUCH_SECONDS:

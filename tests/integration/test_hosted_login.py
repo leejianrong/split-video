@@ -54,7 +54,7 @@ def test_no_cookie_means_401_everywhere_but_the_sign_in_routes(hosted_client):
     assert hosted_client.get("/api/v1/browse").status_code == 401
     assert hosted_client.get("/api/v1/auth/session").status_code == 401
     assert hosted_client.get("/api/v1/auth/login").status_code == 302  # public
-    assert {p.rsplit("/", 1)[-1] for p in PUBLIC_PATHS} == {"login", "callback", "device", "code", "token"}
+    assert {p.rsplit("/", 1)[-1] for p in PUBLIC_PATHS} == {"login", "callback", "config", "device", "code", "token"}
 
 
 def test_changes_by_cookie_need_the_csrf_token(hosted_client, idp):

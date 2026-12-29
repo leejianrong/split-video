@@ -30,6 +30,7 @@ from split_video.mcp_hosted import mount_mcp
 from split_video.media_store import UploadedPart
 from split_video.oidc import OidcClient
 from split_video.postgres_identity import PostgresIdentityStore
+from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
 from split_video.postgres_jobs import PostgresJobQueue
 from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
@@ -54,7 +55,9 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     )
     queue = PostgresJobQueue(pool, None, kind_limits={RENDER: render_concurrency_from_env(), PREVIEW_RANGE: 1})
     jobs = LimitedJobs(queue, limits, meter)
-    identity = HostedAuth.from_env(env, PostgresIdentityStore(pool), oidc)
+    identity = HostedAuth.from_env(
+        env, PostgresIdentityStore(pool), oidc, invites=PostgresInviteStore(pool), audit=PostgresAuditLog(pool)
+    )
     app = create_app(Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor)
     mount_mcp(app, provider, jobs, identity.service, governor=governor)  # agents: MCP over HTTP at /mcp, bearer key
     _count_renders_and_flush(app, queue, meter)

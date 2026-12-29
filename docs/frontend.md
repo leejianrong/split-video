@@ -253,7 +253,7 @@ The top bar's server status line (`lib/shell/ServerStatus.svelte`) calls `GET /a
 `state/session.svelte.ts` (`SessionStore`) decides which app to show, once, with `GET /api/v1/whoami` (a request the app
 makes anyway): the `local` principal means local mode, and then **nothing changes**: no sign-in screen, no extra request, no
 CSRF header. Any other answer is a hosted deployment ([identity](hosted/identity.md)): a 401 shows `auth/SignInView`
-(one button to `GET /api/v1/auth/login?return_to=...`, the OIDC redirect), otherwise `GET /api/v1/auth/session` gives the
+(one button to `GET /api/v1/auth/login?return_to=...`, the OIDC redirect; when `GET /auth/config` says sign-up is `invite`-gated it also shows an **Invite code** field and the button posts a form to `POST /auth/login`, so the code is never in a URL; a suspended account sees a notice, [invites](hosted/invites.md)), otherwise `GET /api/v1/auth/session` gives the
 account and the CSRF token, and `ServerStatus` shows **Sign out** (`POST /auth/logout`). A 401 later (the session ended)
 goes back to the sign-in screen. A server that cannot be reached is treated as local, so the app shows its own error. A
 local server started with `SPLIT_VIDEO_TOKEN` also answers 401 and so shows the sign-in screen; token mode was never usable

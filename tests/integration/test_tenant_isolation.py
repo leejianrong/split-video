@@ -25,7 +25,16 @@ from split_video.store_provider import TenantStoreProvider
 API = "/api/v1"
 
 # Reachable without credentials: exactly the middleware's PUBLIC_PATHS (plus the HTML page, not in the schema).
-PUBLIC = {"/auth/login", "/auth/callback", "/auth/device", "/auth/device/code", "/auth/device/token"}
+PUBLIC = {
+    "/auth/config",
+    "/auth/login",
+    "/auth/callback",
+    "/auth/device",
+    "/auth/device/code",
+    "/auth/device/token",
+}
+# Admin only (SPL-241): a browser session of an account with the admin flag, never a key; probed below with a non-admin.
+ADMIN = {"/admin/invites", "/admin/invites/{invite_id}"}
 # About the caller's own account or credential (keys, the session, who am I); scoped by the credential itself.
 ACCOUNT = {
     "/auth/device/approve",
@@ -239,6 +248,7 @@ def fill(template, w):
         "clip_id": "c" * 8,
         "track_id": "t" * 8,
         "key_id": "f" * 32,
+        "invite_id": "i" * 32,
     }
     return API + re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)], template)
 
@@ -286,7 +296,7 @@ def send(client, method, url, params, body, **kwargs):
 
 
 def test_every_route_is_classified(world):
-    classified = [PUBLIC, ACCOUNT, META, STREAM, TENANT]
+    classified = [PUBLIC, ADMIN, ACCOUNT, META, STREAM, TENANT]
     assert sum(len(c) for c in classified) == len(set().union(*classified)), "a route is in two classes"
     actual = templates(world.app)
     known = set().union(*classified)
@@ -303,7 +313,7 @@ def test_every_route_is_classified(world):
 def test_nothing_but_the_public_routes_answers_without_credentials(world):
     stranger = TestClient(world.app, base_url=HOSTED_ORIGIN, follow_redirects=False)
     paths = world.app.openapi()["paths"]
-    for template in sorted(ACCOUNT | META | STREAM | TENANT):
+    for template in sorted(ADMIN | ACCOUNT | META | STREAM | TENANT):
         for method in paths[API + template]:
             url = API + re.sub(r"\{\w+\}", "x", template)
             params = {"kind": "bogus"} if template == "/events" else None
@@ -318,7 +328,7 @@ def test_a_read_key_cannot_change_anything_on_any_route(world):
     holder.headers.update({"Authorization": f"Bearer {key}"})
     paths = world.app.openapi()["paths"]
     seen = 0
-    for template in sorted(ACCOUNT | META | STREAM | TENANT):
+    for template in sorted(ADMIN | ACCOUNT | META | STREAM | TENANT):
         for method in paths[API + template]:
             if method.upper() in ("GET", "HEAD") or template == "/auth/logout":
                 continue
@@ -344,6 +354,15 @@ def test_render_needs_its_own_scope_on_every_render_route(world):
     for template in render_routes:
         response = holder.post(fill(template, world), json={})
         assert response.status_code == 403 and "render" in response.json()["detail"], template
+
+
+def test_every_admin_route_refuses_an_account_without_the_admin_flag(world):
+    paths = world.app.openapi()["paths"]
+    for template in sorted(ADMIN):
+        for method in paths[API + template]:
+            for client in (world.ann, world.bob):
+                response = client.request(method.upper(), fill(template, world), json={})
+                assert response.status_code == 403 and response.json()["code"] == "admin.required", (method, template)
 
 
 # --- one user cannot reach another's data ------------------------------------------------------------------------------

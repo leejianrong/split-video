@@ -11,12 +11,19 @@ from typing import Any
 from split_video.accounts import Account, DeviceRecord, KeyRecord, SessionRecord
 from split_video.postgres_store import _require_psycopg
 
-_ACCOUNT = "id, issuer, subject, email, name, created_at, disabled"
+_ACCOUNT = "id, issuer, subject, email, name, created_at, disabled, admin"
 
 
 def _account(row: Any) -> Account:
     return Account(
-        id=row[0], issuer=row[1], subject=row[2], email=row[3], name=row[4], created_at=row[5], disabled=row[6]
+        id=row[0],
+        issuer=row[1],
+        subject=row[2],
+        email=row[3],
+        name=row[4],
+        created_at=row[5],
+        disabled=row[6],
+        admin=row[7],
     )
 
 
@@ -52,8 +59,8 @@ class PostgresIdentityStore:
     def create_account(self, account: Account) -> Account:
         with self._pool.connection() as conn:
             conn.execute(
-                "INSERT INTO sv_accounts (id, issuer, subject, email, name, created_at, disabled) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (issuer, subject) DO NOTHING",
+                "INSERT INTO sv_accounts (id, issuer, subject, email, name, created_at, disabled, admin) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (issuer, subject) DO NOTHING",
                 (
                     account.id,
                     account.issuer,
@@ -62,6 +69,7 @@ class PostgresIdentityStore:
                     account.name,
                     account.created_at,
                     account.disabled,
+                    account.admin,
                 ),
             )
             row = conn.execute(
@@ -77,6 +85,18 @@ class PostgresIdentityStore:
     def set_disabled(self, account_id: str, disabled: bool) -> None:
         with self._pool.connection() as conn:
             conn.execute("UPDATE sv_accounts SET disabled = %s WHERE id = %s", (disabled, account_id))
+
+    def set_admin(self, account_id: str, admin: bool) -> None:
+        with self._pool.connection() as conn:
+            conn.execute("UPDATE sv_accounts SET admin = %s WHERE id = %s", (admin, account_id))
+
+    def list_accounts(self, limit: int = 100, offset: int = 0) -> list[Account]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {_ACCOUNT} FROM sv_accounts ORDER BY created_at DESC, id LIMIT %s OFFSET %s",  # type: ignore[arg-type]
+                (limit, offset),
+            ).fetchall()
+        return [_account(r) for r in rows]
 
     def put_session(self, record: SessionRecord) -> None:
         with self._pool.connection() as conn:
@@ -160,6 +180,13 @@ class PostgresIdentityStore:
     def touch_key(self, key_id: str, now: float) -> None:
         with self._pool.connection() as conn:
             conn.execute("UPDATE sv_api_keys SET last_used_at = %s WHERE id = %s", (now, key_id))
+
+    def revoke_keys_of(self, account_id: str, now: float) -> int:
+        with self._pool.connection() as conn:
+            return conn.execute(
+                "UPDATE sv_api_keys SET revoked_at = %s WHERE account_id = %s AND revoked_at IS NULL",
+                (now, account_id),
+            ).rowcount
 
     # --- device authorizations ------------------------------------------------------
 

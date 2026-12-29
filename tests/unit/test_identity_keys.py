@@ -8,6 +8,7 @@ from split_video.accounts import IdentityClaims, OpenSignup, hash_secret
 from split_video.identity_service import (
     KEY_TOUCH_SECONDS,
     MAX_ACTIVE_KEYS,
+    AccountSuspended,
     DeviceError,
     IdentityError,
     IdentityService,
@@ -103,11 +104,15 @@ def test_garbage_and_foreign_secrets_resolve_to_nothing(world):
         assert service.principal_for_key(bad) is None
 
 
-def test_a_disabled_account_loses_its_keys_at_once(world):
+def test_a_suspended_account_loses_its_keys_at_once_and_gets_them_back_when_lifted(world):
     service, ann, *_ = world
     _, secret = service.create_key(ann, "agent", ["read"])
     service.disable(ann.id)
-    assert service.principal_for_key(secret) is None
+    with pytest.raises(AccountSuspended) as caught:
+        service.principal_for_key(secret)
+    assert caught.value.error_code == "account.suspended"
+    service.enable(ann.id)
+    assert service.principal_for_key(secret) is not None
 
 
 def test_last_used_is_written_at_most_once_a_minute(world, clock):

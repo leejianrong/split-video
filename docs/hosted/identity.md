@@ -52,7 +52,7 @@ GET /api/v1/auth/callback?code&state <──────────────
 - An id token is accepted only when it is signed with an asymmetric algorithm (`none` and `HS*` are refused, which also closes the key-confusion attack), by a key the provider publishes (the JWKS is refetched at most every 30 s when a `kid` is unknown, so rotation works), and `iss`, `aud` (with `azp` when there are several), `exp`, `iat`, `sub` and this login's `nonce` all check out.
 - An account is the pair issuer + subject, never the email, which can change at the provider. Its random `id` is the principal id and the tenant everywhere else.
 - `return_to` is accepted only as a path on this server (`/...`, not `//`, no backslash, no scheme).
-- The session token is 256 random bits in the cookie; the database keeps only its SHA-256. Sessions last 14 days. A failed or stale attempt is `400 auth.login_failed`; a person without an account on a closed deployment is `403 auth.signup_closed`; a disabled account is `403 auth.account_disabled`.
+- The session token is 256 random bits in the cookie; the database keeps only its SHA-256. Sessions last 14 days. A failed or stale attempt is `400 auth.login_failed`; a person without an account on a closed deployment is `403 auth.signup_closed`; a suspended account is `403 account.suspended`, on every route and MCP call ([invites and admin](invites.md)).
 
 ## Using a session from a browser
 
@@ -107,4 +107,4 @@ Known limits: the app's per-process caches are keyed by principal but are in mem
 
 ## Not built here
 
-`split-video hosted` is the entry point but nothing is deployed from here; the remote CLI (SPL-225), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.
+`split-video hosted` is the entry point but nothing is deployed from here; the remote CLI (SPL-225). Invitations and the admin CLI are in [invites](invites.md).
