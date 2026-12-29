@@ -9,7 +9,7 @@ derived from the email.
 asking). The default admits nobody, so a fresh deployment is closed; `EmailAllowList` admits listed verified emails.
 The invite system (SPL-241) plugs in here by implementing `admits`.
 
-Secrets (session tokens, and later API keys) are never stored: the store keeps their SHA-256, which is enough
+Secrets (session tokens, API keys, device codes) are never stored: the store keeps their SHA-256, which is enough
 because they are random and long. This module imports nothing from the web layer and no database driver.
 """
 
@@ -55,6 +55,41 @@ class SessionRecord:
     csrf_token: str
     created_at: float
     expires_at: float
+
+
+@dataclass(frozen=True)
+class KeyRecord:
+    """An API key as stored: who owns it, what it may do and when it stops working. The secret itself is not kept."""
+
+    id: str
+    account_id: str
+    name: str
+    prefix: str  # the first characters of the secret, so a person can tell their keys apart
+    key_hash: str
+    scopes: tuple[str, ...]
+    created_at: float
+    expires_at: float
+    last_used_at: float | None = None
+    revoked_at: float | None = None
+
+    def usable(self, now: float) -> bool:
+        return self.revoked_at is None and now < self.expires_at
+
+
+@dataclass(frozen=True)
+class DeviceRecord:
+    """One RFC 8628 device authorization: pending until a signed-in person approves or denies it, then spent once."""
+
+    device_hash: str
+    user_code: str  # normalised: upper case, no dash
+    name: str
+    scopes: tuple[str, ...]
+    status: str  # pending | approved | denied | consumed
+    created_at: float
+    expires_at: float
+    interval: int
+    account_id: str | None = None
+    last_poll_at: float | None = None
 
 
 @runtime_checkable
@@ -114,12 +149,52 @@ class IdentityStore(Protocol):
 
     def delete_sessions_of(self, account_id: str) -> int: ...
 
+    # API keys: every lookup that names a key also names its owner, so another account's key id is simply unknown.
+
+    def put_key(self, record: KeyRecord) -> None: ...
+
+    def get_key_by_hash(self, key_hash: str) -> KeyRecord | None: ...
+
+    def list_keys(self, account_id: str) -> list[KeyRecord]:
+        """The account's keys, newest first, revoked and expired ones included."""
+        ...
+
+    def count_usable_keys(self, account_id: str, now: float) -> int: ...
+
+    def revoke_key(self, account_id: str, key_id: str, now: float) -> KeyRecord | None:
+        """Revoke (idempotent) and return the key, or None if this account has no such key."""
+        ...
+
+    def touch_key(self, key_id: str, now: float) -> None: ...
+
+    # Device authorizations.
+
+    def put_device(self, record: DeviceRecord) -> None: ...
+
+    def get_device(self, device_hash: str) -> DeviceRecord | None: ...
+
+    def find_device(self, user_code: str, now: float) -> DeviceRecord | None:
+        """The unexpired authorization with this user code, whatever its status."""
+        ...
+
+    def decide_device(self, user_code: str, account_id: str, approved: bool, now: float) -> bool:
+        """pending -> approved or denied, once. False if there is no such pending, unexpired authorization."""
+        ...
+
+    def consume_device(self, device_hash: str, now: float) -> DeviceRecord | None:
+        """approved -> consumed, atomically: exactly one caller gets the record, so one device gets the key."""
+        ...
+
+    def record_poll(self, device_hash: str, now: float, interval: int) -> None: ...
+
 
 class InMemoryIdentityStore:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._accounts: dict[str, Account] = {}
         self._sessions: dict[str, SessionRecord] = {}
+        self._keys: dict[str, KeyRecord] = {}
+        self._devices: dict[str, DeviceRecord] = {}
 
     def get_account(self, account_id: str) -> Account | None:
         with self._lock:
@@ -169,3 +244,67 @@ class InMemoryIdentityStore:
             for h in gone:
                 del self._sessions[h]
             return len(gone)
+
+    def put_key(self, record: KeyRecord) -> None:
+        with self._lock:
+            self._keys[record.id] = record
+
+    def get_key_by_hash(self, key_hash: str) -> KeyRecord | None:
+        with self._lock:
+            return next((k for k in self._keys.values() if k.key_hash == key_hash), None)
+
+    def list_keys(self, account_id: str) -> list[KeyRecord]:
+        with self._lock:
+            return sorted((k for k in self._keys.values() if k.account_id == account_id), key=lambda k: -k.created_at)
+
+    def count_usable_keys(self, account_id: str, now: float) -> int:
+        with self._lock:
+            return sum(1 for k in self._keys.values() if k.account_id == account_id and k.usable(now))
+
+    def revoke_key(self, account_id: str, key_id: str, now: float) -> KeyRecord | None:
+        with self._lock:
+            key = self._keys.get(key_id)
+            if key is None or key.account_id != account_id:
+                return None
+            if key.revoked_at is None:
+                key = self._keys[key_id] = replace(key, revoked_at=now)
+            return key
+
+    def touch_key(self, key_id: str, now: float) -> None:
+        with self._lock:
+            if key_id in self._keys:
+                self._keys[key_id] = replace(self._keys[key_id], last_used_at=now)
+
+    def put_device(self, record: DeviceRecord) -> None:
+        with self._lock:
+            self._devices[record.device_hash] = record
+
+    def get_device(self, device_hash: str) -> DeviceRecord | None:
+        with self._lock:
+            return self._devices.get(device_hash)
+
+    def find_device(self, user_code: str, now: float) -> DeviceRecord | None:
+        with self._lock:
+            return next((d for d in self._devices.values() if d.user_code == user_code and d.expires_at > now), None)
+
+    def decide_device(self, user_code: str, account_id: str, approved: bool, now: float) -> bool:
+        with self._lock:
+            for key, device in self._devices.items():
+                if device.user_code == user_code and device.status == "pending" and device.expires_at > now:
+                    status = "approved" if approved else "denied"
+                    self._devices[key] = replace(device, status=status, account_id=account_id)
+                    return True
+            return False
+
+    def consume_device(self, device_hash: str, now: float) -> DeviceRecord | None:
+        with self._lock:
+            device = self._devices.get(device_hash)
+            if device is None or device.status != "approved" or device.expires_at <= now:
+                return None
+            self._devices[device_hash] = spent = replace(device, status="consumed")
+            return spent
+
+    def record_poll(self, device_hash: str, now: float, interval: int) -> None:
+        with self._lock:
+            if device_hash in self._devices:
+                self._devices[device_hash] = replace(self._devices[device_hash], last_poll_at=now, interval=interval)

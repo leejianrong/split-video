@@ -1,6 +1,6 @@
 # Identity: accounts and sessions (hosted mode)
 
-Cards SPL-220 (this page), SPL-221 and SPL-222 ([ADR 0005](../adr/0005-hosted-service.md)). Local mode is unchanged: no sign-in, one `local` principal, and every `/api/v1/auth/*` route answers `501 auth.not_configured`. Install the libraries with `pip install 'split-video[hosted]'` (adds PyJWT with `cryptography`).
+Cards SPL-220 (sessions), SPL-222 (keys and device flow) and SPL-221 (isolation) ([ADR 0005](../adr/0005-hosted-service.md)). Local mode is unchanged: no sign-in, one `local` principal, and every `/api/v1/auth/*` route answers `501 auth.not_configured`. Install the libraries with `pip install 'split-video[hosted]'` (adds PyJWT with `cryptography`).
 
 ## What the engine does and what it leaves to a provider
 
@@ -56,14 +56,37 @@ GET /api/v1/auth/callback?code&state <──────────────
 
 ## Using a session from a browser
 
-`GET /api/v1/auth/session` returns the account, the credential kind and, for a session, a `csrf_token`. The app sends it as `X-CSRF-Token` on every request that is not `GET`/`HEAD`/`OPTIONS`; a missing or wrong token is `403` `{"error": "csrf"}`. If the request carries an `Origin` header it must be the deployment's own origin (from the redirect URI), or it is refused too. `SameSite=Lax` is the first line of defence and these two checks the second. Requests that authenticate with a bearer API key (SPL-222) carry no ambient credential and are exempt. `POST /api/v1/auth/logout` ends the session and clears the cookie.
+`GET /api/v1/auth/session` returns the account, the credential kind and, for a session, a `csrf_token`. The app sends it as `X-CSRF-Token` on every request that is not `GET`/`HEAD`/`OPTIONS`; a missing or wrong token is `403` `{"error": "csrf"}`. If the request carries an `Origin` header it must be the deployment's own origin (from the redirect URI), or it is refused too. `SameSite=Lax` is the first line of defence and these two checks the second. Requests that authenticate with a bearer API key carry no ambient credential and are exempt. `POST /api/v1/auth/logout` ends the session and clears the cookie.
 
-All of this is enforced in `AuthMiddleware` (`editor/auth.py`) before routing, so a route added later cannot skip it. `PUBLIC_PATHS` is the whole list of routes reachable without credentials: `/api/v1/auth/login` and `/api/v1/auth/callback`.
+All of this is enforced in `AuthMiddleware` (`editor/auth.py`) before routing, so a route added later cannot skip it. `PUBLIC_PATHS` is the whole list of routes reachable without credentials: sign-in (`/auth/login`, `/auth/callback`) and the device flow (`/auth/device`, `/auth/device/code`, `/auth/device/token`).
 
-## Data (migration 3)
+## API keys for agents (SPL-222)
 
-`split-video db migrate` adds `sv_accounts` (`id`, `issuer`, `subject`, unique together, `email`, `name`, `disabled`) and `sv_sessions` (`token_hash`, `account_id`, `csrf_token`, `expires_at`). Expired sessions are deleted whenever a new one is written. No public file format changed.
+An agent sends `Authorization: Bearer svk_...`. A key is made in the browser (a key cannot mint, list or revoke keys, so a leaked key cannot spread): `POST /api/v1/auth/keys` with `{name, scopes, expires_in_days}`, `GET /api/v1/auth/keys`, `DELETE /api/v1/auth/keys/{id}`. The secret is in the creation response only; the database keeps its SHA-256, the first 12 characters for display (`prefix`), the scopes, the expiry (always set, 1 to 365 days, default 90), `last_used_at` (written at most once a minute) and `revoked_at`. At most 50 active keys per account. Revoking, expiry and disabling the account take effect on the next request. A bearer header that is not a valid key is a plain 401: it never falls back to a cookie.
+
+| Scope | Lets the key |
+| --- | --- |
+| `read` | any `GET`, including the media bytes and the event stream |
+| `write` | any change except starting a render or an export |
+| `render` | start a render or an export (`POST /compose/export`, `/compose/render-queue`, `/compose/projects/{name}/render`, `/assets/{id}/split`, `/assets/{id}/highlights-video`) |
+
+The scopes do not include each other: a key that renders and edits has `write render`, one that only looks has `read`. The check is in `AuthMiddleware` (`required_scope`), by method and path, so it covers every route. A key may always revoke itself (`POST /auth/logout`). The same resolution, `IdentityService.principal_for_key(secret)`, is what the MCP server will call when its bearer wiring lands (SPL-224), so both doors give the same `Principal`.
+
+## `split-video login` (OAuth device flow, RFC 8628)
+
+```bash
+split-video login --server https://edit.example.com            # prints a URL and a code, opens the browser
+split-video logout --server https://edit.example.com           # revokes the key on the server, forgets it locally
+```
+
+`POST /api/v1/auth/device/code` (form fields `scope`, `client_name`) returns `device_code`, `user_code` (`BCDF-GHJK`, no vowels), `verification_uri`, `verification_uri_complete`, `expires_in` (600 s) and `interval` (5 s). The person opens `/api/v1/auth/device` (a small page: it needs a session, so it sends them through sign-in first) and approves or denies the code, with the usual CSRF token. The CLI polls `POST /api/v1/auth/device/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`: 400 `authorization_pending` while waiting, `slow_down` (5 s added) when it polls too fast, `access_denied`, `expired_token`, `invalid_grant`, and on approval 200 with the key as `access_token`, once (the code is spent atomically, so two pollers cannot both get one). The key belongs to whoever approved, has the requested scopes and a 90-day expiry. `login` stores it in `$SPLIT_VIDEO_CONFIG_DIR` (else `~/.config/split-video`) as `credentials.json`, mode 0600, and never prints it. The other CLI commands do not use it yet (the remote CLI is SPL-225).
+
+Device codes are secrets only the CLI holds; the user code is short because a person reads it, so it is only useful to someone who is signed in, and approving the wrong one is the phishing case RFC 8628 describes: the page shows the account and says to approve only a code your own terminal displays. Rate limits on the public device routes are a Cloudflare WAF rule and SPL-227.
+
+## Data (migrations 3 and 4)
+
+`split-video db migrate` adds `sv_accounts` (`id`, `issuer`, `subject`, unique together, `email`, `name`, `disabled`) and `sv_sessions` (`token_hash`, `account_id`, `csrf_token`, `expires_at`) in migration 3, then `sv_api_keys` and `sv_device_grants` in migration 4. Expired sessions and old device grants are deleted whenever a new one is written. No public file format changed.
 
 ## Not built here
 
-Per-user isolation of the stores (SPL-221), API keys and the device flow (SPL-222), MCP bearer wiring (SPL-224), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.
+MCP bearer wiring (SPL-224), the remote CLI (SPL-225), per-key rate limits (SPL-227), invitations (SPL-241), the admin CLI (suspend, purge: threat-model N5) and a sign-in screen in the frontend.

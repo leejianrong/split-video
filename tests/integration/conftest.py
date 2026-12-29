@@ -101,3 +101,48 @@ def two_songs_clip(tmp_path):
     path = tmp_path / "two_songs.mp4"
     _make_clip(path, [("tone", 4), ("silence", 3), ("tone", 4)])
     return path
+
+
+# --- hosted identity: a fake OIDC provider and an app that signs people in through it --------------------------------
+
+HOSTED_ORIGIN = "https://sv.test"
+
+
+@pytest.fixture
+def idp():
+    from fake_oidc import FakeProvider
+
+    return FakeProvider()
+
+
+@pytest.fixture
+def hosted(idp):
+    """`HostedAuth` over an in-memory identity store; ann, bob and cat@example.test may sign up, nobody else."""
+    from split_video.accounts import EmailAllowList, InMemoryIdentityStore
+    from split_video.editor.identity_auth import HostedAuth
+    from split_video.identity_service import IdentityService
+
+    gate = EmailAllowList(["ann@example.test", "bob@example.test", "cat@example.test"])
+    return HostedAuth(
+        IdentityService(InMemoryIdentityStore(), gate),
+        idp.client(),
+        b"x" * 32,
+        origin=HOSTED_ORIGIN,
+        default_return="/app/",
+    )
+
+
+def hosted_defaults():
+    from split_video.editor.schemas import StateParams
+
+    return StateParams(silence_threshold=-35.0, min_silence_duration=2.0, min_song_length=2.0, padding=0.15)
+
+
+@pytest.fixture
+def hosted_client(tmp_path, hosted):
+    from fastapi.testclient import TestClient
+
+    from split_video.editor.app import create_app
+
+    app = create_app(tmp_path, hosted_defaults(), identity=hosted)
+    return TestClient(app, base_url=HOSTED_ORIGIN, follow_redirects=False)

@@ -350,6 +350,27 @@ _register(
     "Use `GET /api/v1/auth/login` again to start a new sign-in.",
     status=400,
 )
+_register(
+    "auth.session_required",
+    "An API key was used for something only a signed-in browser session may do (managing keys): a key cannot mint, "
+    "list or revoke keys.",
+    "Sign in through the browser and use the keys page there, or send the request with the session cookie and its "
+    "`X-CSRF-Token`.",
+    status=403,
+)
+_register(
+    "auth.invalid_key",
+    "A key or device request is malformed: no name, an unknown scope, an expiry out of range, or too many active keys.",
+    "Send a name of 1 to 80 characters, `scopes` from `read`, `write`, `render`, and `expires_in_days` from 1 to 365; "
+    "revoke keys you no longer use if you are at the limit of 50.",
+    status=422,
+)
+_register(
+    "auth.key_not_found",
+    "No API key with this id belongs to the account (it never existed, or it is another account's).",
+    "Use `GET /api/v1/auth/keys` to list your keys and send one of their `id`s.",
+    status=404,
+)
 
 # --- storage ------------------------------------------------------------------------------------------------------
 

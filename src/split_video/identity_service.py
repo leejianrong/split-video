@@ -14,15 +14,25 @@ from collections.abc import Callable
 from split_video.accounts import (
     Account,
     ClosedSignup,
+    DeviceRecord,
     IdentityClaims,
     IdentityStore,
+    KeyRecord,
     SessionRecord,
     SignupGate,
     hash_secret,
 )
-from split_video.identity import Principal
+from split_video.identity import SCOPES, Principal
 
 SESSION_TTL_SECONDS = 14 * 24 * 3600
+KEY_PREFIX = "svk_"
+DEFAULT_KEY_DAYS = 90
+MAX_KEY_DAYS = 365
+MAX_ACTIVE_KEYS = 50
+KEY_TOUCH_SECONDS = 60.0  # `last_used_at` is written at most this often per key, so reads do not turn into writes
+DEVICE_TTL_SECONDS = 600
+DEVICE_INTERVAL_SECONDS = 5
+USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"  # no vowels (no words) and no look-alike digits
 
 
 class IdentityError(Exception):
@@ -43,9 +53,19 @@ class AccountDisabled(IdentityError):
         super().__init__("this account is disabled", "auth.account_disabled")
 
 
-def principal_of(account: Account, *, credential: str, scopes: frozenset[str] | None = None) -> Principal:
-    from split_video.identity import SCOPES
+class DeviceError(Exception):
+    """An RFC 8628 token-endpoint refusal; `error` is the standard name (authorization_pending, slow_down, ...)."""
 
+    def __init__(self, error: str) -> None:
+        super().__init__(error)
+        self.error = error
+
+
+def normalise_user_code(value: str) -> str:
+    return "".join(c for c in value.upper() if c.isalnum())
+
+
+def principal_of(account: Account, *, credential: str, scopes: frozenset[str] | None = None) -> Principal:
     return Principal(
         id=account.id,
         name=account.name or account.email,
@@ -128,3 +148,119 @@ class IdentityService:
 
     def end_session(self, token: str) -> None:
         self.store.delete_session(hash_secret(token))
+
+    # --- API keys -------------------------------------------------------------------
+
+    def create_key(
+        self, account: Account, name: str, scopes: list[str], days: int = DEFAULT_KEY_DAYS
+    ) -> tuple[KeyRecord, str]:
+        """A new key for `account`: its record and the secret, which is returned only here and never stored."""
+        name = name.strip()
+        chosen = tuple(sorted(set(scopes)))
+        if not name or len(name) > 80:
+            raise IdentityError("a key needs a name of 1 to 80 characters", "auth.invalid_key")
+        if not chosen or not set(chosen) <= set(SCOPES):
+            raise IdentityError(f"scopes must be a non-empty subset of {list(SCOPES)}", "auth.invalid_key")
+        if not 1 <= days <= MAX_KEY_DAYS:
+            raise IdentityError(f"a key lasts 1 to {MAX_KEY_DAYS} days", "auth.invalid_key")
+        now = self.clock()
+        if self.store.count_usable_keys(account.id, now) >= MAX_ACTIVE_KEYS:
+            raise IdentityError(f"at most {MAX_ACTIVE_KEYS} active keys per account", "auth.invalid_key")
+        secret = f"{KEY_PREFIX}{secrets.token_hex(4)}_{secrets.token_urlsafe(32)}"
+        record = KeyRecord(
+            id=uuid.uuid4().hex,
+            account_id=account.id,
+            name=name,
+            prefix=secret[:12],
+            key_hash=hash_secret(secret),
+            scopes=chosen,
+            created_at=now,
+            expires_at=now + days * 86400,
+        )
+        self.store.put_key(record)
+        return record, secret
+
+    def list_keys(self, account: Account) -> list[KeyRecord]:
+        return self.store.list_keys(account.id)
+
+    def revoke_key(self, account: Account, key_id: str) -> KeyRecord:
+        """Revoke one of the account's own keys; another account's key id is simply unknown (404 upstream)."""
+        record = self.store.revoke_key(account.id, key_id, self.clock())
+        if record is None:
+            raise IdentityError("unknown key", "auth.key_not_found")
+        return record
+
+    def resolve_key(self, secret: str) -> tuple[Account, KeyRecord] | None:
+        if not secret.startswith(KEY_PREFIX):
+            return None
+        record = self.store.get_key_by_hash(hash_secret(secret))
+        now = self.clock()
+        if record is None or not record.usable(now):
+            return None
+        account = self.account(record.account_id)
+        if account is None:
+            return None
+        if record.last_used_at is None or now - record.last_used_at >= KEY_TOUCH_SECONDS:
+            self.store.touch_key(record.id, now)
+        return account, record
+
+    def principal_for_key(self, secret: str) -> Principal | None:
+        """The principal a bearer API key stands for, or None. Shared by the HTTP API and (SPL-224) the MCP server."""
+        found = self.resolve_key(secret)
+        if found is None:
+            return None
+        account, record = found
+        return principal_of(account, credential="key", scopes=frozenset(record.scopes))
+
+    # --- device authorization (RFC 8628) -------------------------------------------
+
+    def start_device(self, name: str, scopes: list[str]) -> tuple[str, DeviceRecord]:
+        """Begin a device authorization for a CLI: the device code (secret, returned once) and the record to show
+        (`user_code` is what the person types or confirms in the browser)."""
+        chosen = tuple(sorted(set(scopes))) or tuple(sorted(SCOPES))
+        if not set(chosen) <= set(SCOPES):
+            raise IdentityError(f"scopes must be a subset of {list(SCOPES)}", "auth.invalid_key")
+        device_code = secrets.token_urlsafe(32)
+        now = self.clock()
+        record = DeviceRecord(
+            device_hash=hash_secret(device_code),
+            user_code="".join(secrets.choice(USER_CODE_ALPHABET) for _ in range(8)),
+            name=(name.strip() or "command line")[:80],
+            scopes=chosen,
+            status="pending",
+            created_at=now,
+            expires_at=now + DEVICE_TTL_SECONDS,
+            interval=DEVICE_INTERVAL_SECONDS,
+        )
+        self.store.put_device(record)
+        return device_code, record
+
+    def device_for_code(self, user_code: str) -> DeviceRecord | None:
+        return self.store.find_device(normalise_user_code(user_code), self.clock())
+
+    def decide_device(self, account: Account, user_code: str, approve: bool) -> bool:
+        return self.store.decide_device(normalise_user_code(user_code), account.id, approve, self.clock())
+
+    def poll_device(self, device_code: str) -> tuple[KeyRecord, str]:
+        """The CLI asks whether the person approved. Returns a freshly minted key, once; otherwise raises
+        `DeviceError` with the RFC 8628 error name."""
+        device_hash = hash_secret(device_code)
+        device = self.store.get_device(device_hash)
+        now = self.clock()
+        if device is None or device.status == "consumed":
+            raise DeviceError("invalid_grant")
+        if device.expires_at <= now:
+            raise DeviceError("expired_token")
+        if device.last_poll_at is not None and now - device.last_poll_at < device.interval:
+            self.store.record_poll(device_hash, now, device.interval + 5)  # polling too fast costs 5 more seconds
+            raise DeviceError("slow_down")
+        self.store.record_poll(device_hash, now, device.interval)
+        if device.status == "denied":
+            raise DeviceError("access_denied")
+        if device.status == "pending":
+            raise DeviceError("authorization_pending")
+        spent = self.store.consume_device(device_hash, now)
+        account = self.account(spent.account_id) if spent is not None and spent.account_id else None
+        if spent is None or account is None:
+            raise DeviceError("invalid_grant")
+        return self.create_key(account, f"CLI: {spent.name}", list(spent.scopes))

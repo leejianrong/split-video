@@ -46,7 +46,16 @@ CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # Reachable without credentials: starting and finishing a sign-in. Everything else under /api/ authenticates first.
-PUBLIC_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/auth/callback"})
+PUBLIC_PATHS = frozenset(
+    {
+        "/api/v1/auth/login",
+        "/api/v1/auth/callback",
+        # The device flow (RFC 8628): the CLI has no credential yet; the approval page signs the person in itself.
+        "/api/v1/auth/device",
+        "/api/v1/auth/device/code",
+        "/api/v1/auth/device/token",
+    }
+)
 
 # Starting one of these needs the `render` scope (they run ffmpeg to produce output files); any other change needs `write`.
 RENDER_PATHS = re.compile(
@@ -70,7 +79,7 @@ class Unauthorized(Exception):
 
 
 def required_scope(method: str, path: str) -> str:
-    if method.upper() in SAFE_METHODS:
+    if method.upper() in SAFE_METHODS or path == "/api/v1/auth/logout":  # a key may always revoke itself
         return "read"
     return "render" if RENDER_PATHS.match(path) else "write"
 
