@@ -38,7 +38,7 @@ def bearer(secret):
 
 
 @pytest.fixture
-def world(tmp_path, hosted, idp, pg_pool, monkeypatch):
+def world(tmp_path, hosted, idp, pg_pool, monkeypatch, exclusive_workers):
     # The API process has no model and must not need one: asking would fail the request, a worker does not ask.
     def refuse():
         raise transcribe.TranscriptionUnavailableError("the API process must not check")
