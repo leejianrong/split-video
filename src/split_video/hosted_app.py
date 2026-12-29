@@ -38,9 +38,11 @@ from split_video.postgres_jobs import PostgresJobQueue
 from split_video.postgres_lifecycle import PostgresBlocklist
 from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
 from split_video.postgres_safety import PostgresQuarantine, PostgresReportStore
+from split_video.postgres_shares import PostgresShareStore
 from split_video.quota import StorageQuota
 from split_video.reports import ReportService
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
+from split_video.shares import ShareService
 from split_video.store_provider import TenantStoreProvider
 from split_video.upload_guard import UploadGuard
 from split_video.usage import UsageMeter, settle_renders
@@ -75,12 +77,13 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     identity = HostedAuth.from_env(
         env, PostgresIdentityStore(pool), oidc, invites=PostgresInviteStore(pool), audit=PostgresAuditLog(pool)
     )
+    identity.shares = ShareService(PostgresShareStore(pool), identity.service)
     reports = ReportService(PostgresReportStore(pool), resumable_upload.hash_of, report_limit(limiter, limits))
     app = create_app(
         Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor, reports=reports
     )
     mount_mcp(
-        app, provider, jobs, identity.service, governor=governor, reports=reports
+        app, provider, jobs, identity.service, governor=governor, reports=reports, shares=identity.shares
     )  # agents: MCP over HTTP at /mcp, bearer key
     app.add_middleware(ObservabilityMiddleware, env=env)  # added last, so outermost
     _count_renders_and_flush(app, queue, meter)

@@ -25,6 +25,7 @@ from split_video.identity import Principal
 from split_video.identity_service import IdentityService, principal_of
 from split_video.invites import InviteGate, InviteStore
 from split_video.oidc import OidcClient, OidcConfig
+from split_video.shares import SHARE_PREFIX, ShareService
 
 SESSION_SECRET_ENV = "SPLIT_VIDEO_SESSION_SECRET"
 SIGNUP_EMAILS_ENV = "SPLIT_VIDEO_SIGNUP_EMAILS"
@@ -50,6 +51,7 @@ class HostedAuth:
     origin: str | None = None  # the deployment's own origin, from the OIDC redirect URI
     invites: InviteStore | None = None  # set when sign-up takes invites (the admin routes need it)
     audit: AuditLog | None = None
+    shares: ShareService | None = None  # set when the app takes share links (docs/hosted/sharing.md)
 
     @property
     def session_cookie(self) -> str:
@@ -100,6 +102,8 @@ class IdentityAuth:
     def authenticate(self, request: Request) -> Principal | None:
         service = self.hosted.service
         secret = bearer_token(request)
+        if secret is not None and secret.startswith(SHARE_PREFIX):  # a share link: no account behind the caller
+            return self.hosted.shares.principal_for(secret) if self.hosted.shares else None
         if secret is not None:
             key = service.resolve_key(secret)
             if key is None:
