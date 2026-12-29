@@ -125,8 +125,15 @@ def queue():
     import threading
 
     gate = threading.Event()
+    started = threading.Event()
+
+    def block(ctx):
+        started.set()
+        gate.wait(10)
+
     jobs = InProcessJobQueue(max_workers=1)
-    blocker = jobs.submit("analysis", lambda ctx: gate.wait(10))  # takes the only worker, so everything else waits
+    blocker = jobs.submit("analysis", block)  # takes the only worker, so everything else waits
+    assert started.wait(10)  # until it runs it still counts as queued
     yield jobs
     gate.set()
     jobs.wait(blocker, 10)
