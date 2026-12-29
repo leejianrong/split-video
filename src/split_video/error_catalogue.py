@@ -399,6 +399,14 @@ _register(
     status=503,
 )
 
+_register(
+    "capacity.full",
+    "The service's storage is above 85% full and takes no new uploads until space is freed.",
+    "Try again in `details.retry_after` seconds, or write to the operator if it stays full; uploads already started "
+    "can finish.",
+    status=503,
+)
+
 # --- sign-in (hosted mode) ----------------------------------------------------------------------------------------
 
 _register(

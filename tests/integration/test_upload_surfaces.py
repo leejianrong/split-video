@@ -8,6 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from mcp import Client
+from mcp_http import call_error, error_of
 from typer.testing import CliRunner
 
 from split_video import resumable_upload as ru
@@ -152,3 +153,46 @@ def test_cli_put_uploads_a_file_and_resumes_by_sending_nothing_twice(world, clip
         assert f.read() == clip.read_bytes()
     result, again = cli("upload", "put", clip, "--root", workspace)
     assert result.exit_code == 0 and again["deduplicated"] is True and again["media_id"] == "gig.mp4"
+
+
+class Full:
+    def __init__(self, fraction):
+        self.fraction = fraction
+
+    def used_fraction(self):
+        return self.fraction
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_a_full_service_is_503_with_retry_after_and_the_code_on_http_cli_and_mcp(world, clip, anyio_backend):
+    from split_video.admission import UploadAdmission
+    from split_video.upload_guard import UploadGuard
+
+    media, workspace = world
+    data = clip.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    media.upload_guard = UploadGuard(admission=UploadAdmission(Full(0.9)))
+    api = TestClient(create_app(workspace, DEFAULTS, store=InMemoryProjectStore(), media=media))
+    refused = api.post("/api/v1/uploads", json={"name": "gig.mp4", "size": len(data), "sha256": digest})
+    assert refused.status_code == 503 and refused.headers["retry-after"] == "300"
+    body = refused.json()
+    assert body["code"] == "capacity.full" and body["fix"] and body["details"]["threshold_percent"] == 85.0
+    async with Client(create_server(workspace, media=media)) as mcp:
+        text = await call_error(mcp, "start_upload", name="gig.mp4", size=len(data), sha256=digest)
+    assert error_of(text)["code"] == "capacity.full"
+    assert not media.exists("gig.mp4")  # nothing was started
+
+    # once there is room the same request goes through, and a deduplicated file never asked in the first place
+    media.upload_guard = UploadGuard(admission=UploadAdmission(Full(0.5)))
+    started = api.post("/api/v1/uploads", json={"name": "gig.mp4", "size": len(data), "sha256": digest})
+    assert started.status_code == 201
+    part = api.post(f"/api/v1/uploads/{started.json()['upload_id']}/parts", json={"part_numbers": [1]}).json()["parts"][
+        0
+    ]
+    async with httpx.AsyncClient(timeout=60) as sender:
+        assert (await sender.put(part["url"], content=data)).status_code == 200
+    assert api.post(f"/api/v1/uploads/{started.json()['upload_id']}/complete").json()["status"] == "complete"
+    media.upload_guard = UploadGuard(admission=UploadAdmission(Full(0.99)))
+    again = api.post("/api/v1/uploads", json={"name": "x.mp4", "size": len(data), "sha256": digest})
+    assert again.status_code == 201 and again.json()["deduplicated"] is True  # a file already stored takes no room

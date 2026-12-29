@@ -127,7 +127,7 @@ class LimitError(Exception):
 
     def status_for_code(self) -> int:
         """429 for a limit on the caller; 503 when the whole service is full (the caller did nothing wrong)."""
-        return 503 if self.error_code == "queue.full" else 429
+        return 503 if self.error_code in ("queue.full", "capacity.full") else 429
 
     @property
     def retry_after_header(self) -> str:

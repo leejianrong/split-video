@@ -176,6 +176,7 @@ def start(media: MediaStore, name: str, size: int, sha256: str, folder: str = ""
         return _out({**known, "status": "complete"}, deduplicated=True)
     if guard is not None:  # a deduplicated file stores nothing, so only a new one needs room
         guard.check_room(media, size)
+        guard.check_capacity()
 
     media_id = media_import.free_id(media, folder, clean)
     upload_id = secrets.token_urlsafe(18)

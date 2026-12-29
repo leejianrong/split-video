@@ -24,6 +24,7 @@ from split_video import (
     timeline_service,
 )
 from split_video import timeline_ops as ops
+from split_video.admission import CapacityFull
 from split_video.error_catalogue import REGISTRY, describe, error_dict
 from split_video.errors import RevisionConflictError
 from split_video.export_modes import ExportError
@@ -164,6 +165,7 @@ def _samples() -> dict[str, BaseException]:
         "render.use_queue": _upload_error("render.use_queue"),
         "rate.limited": LimitError("too many requests", "rate.limited", 2.0, scope="API key", limit=120),
         "queue.user_limit": LimitError("5 renders waiting", "queue.user_limit", 30.0, queued=5, limit=5),
+        "capacity.full": CapacityFull(91.0, 85.0),
         "queue.full": LimitError("the queue is full", "queue.full", 30.0, queued=20, limit=20),
         "auth.not_configured": _auth_error("auth.not_configured"),
         "auth.signup_closed": _auth_error("auth.signup_closed"),
