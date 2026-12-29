@@ -339,6 +339,12 @@ def test_a_presigned_get_reads_the_object_and_honours_ranges(s3):
     assert part.status_code == 206 and part.content == bytes(range(10, 20))
 
 
+def test_a_presigned_get_can_sign_the_response_type(s3):
+    s3.write_bytes("v/proxy", b"x" * 10)  # stored with no content type, as a derived file is
+    typed = httpx.get(s3.presign_get("v/proxy", content_type="video/mp4").url, timeout=30)
+    assert typed.status_code == 200 and typed.headers["content-type"] == "video/mp4"
+
+
 def test_a_presigned_put_uploads_one_object(s3):
     signed = s3.presign_put("up/new.mp4", content_type="video/mp4")
     assert signed.method == "PUT" and signed.headers == {"Content-Type": "video/mp4"}

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { playback } from '../state/playback.svelte';
   import { draftFor } from '../state/draft';
+  import { assets } from '../state/assets.svelte';
+  import { playbackUrls } from '../state/playbackUrls';
   import { project } from '../state/project.svelte';
+  import { session } from '../state/session.svelte';
   import { videoSlot } from '../state/videoSlot';
 
   // The three <video> elements playback drives, stacked over the still: two for the composite chunks (double buffer:
@@ -13,8 +16,14 @@
 
   $effect(() => {
     if (!a || !b || !draft) return;
+    // Hosted: the draft plays the 640 px proxy from object storage; local: the file through the editor.
+    const urlFor = (assetId: string) =>
+      playbackUrls.resolve(assetId, {
+        hosted: session.hosted,
+        hasProxy: assets.byId(assetId)?.proxy === true,
+      });
     playback.attach([videoSlot(a), videoSlot(b)], videoSlot(draft), (t) =>
-      draftFor(project.timeline, t),
+      draftFor(project.timeline, t, urlFor),
     );
     return () => playback.dispose();
   });

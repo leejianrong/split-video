@@ -96,6 +96,19 @@ def test_api_proxy_job_then_serve_with_ranges_and_thumbnails(workspace):
     assert again["result"]["made"] == []
 
 
+def test_playback_url_on_local_files_is_the_api_path_and_404_until_there_is_a_proxy(workspace):
+    media, asset = _gig(workspace)
+    client = TestClient(create_app(workspace, DEFAULTS))
+    base = f"/api/v1/assets/{asset.id}"
+    assert client.get(f"{base}/proxy/url").status_code == 404
+    _wait(client, client.post(f"{base}/proxy").json()["job_id"])
+    found = client.get(f"{base}/proxy/url")
+    assert found.status_code == 200
+    assert found.json() == {"url": f"{base}/proxy", "direct": False, "expires_in": None, "content_type": "video/mp4"}
+    assert client.get(found.json()["url"], headers={"Range": "bytes=0-9"}).status_code == 206  # local mode unchanged
+    assert client.get("/api/v1/assets/nope/proxy/url").status_code == 404
+
+
 def test_api_errors(workspace):
     media, asset = _gig(workspace)
     audio = assets.register_path(media, "song.mp3")

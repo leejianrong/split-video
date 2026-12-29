@@ -53,6 +53,9 @@ export interface VideoSlot {
   playbackRate: number;
 }
 
+/** Finds the draft for a timeline time; async because a hosted deployment looks up a presigned URL. */
+export type DraftFor = (time: number) => DraftSource | null | Promise<DraftSource | null>;
+
 /**
  * The main track's own file, for the draft shown while a chunk renders. `at` is the source time of the playhead and
  * `rate` the clip's playback speed (the file plays at that rate, so source time runs `rate` times as fast as the timeline).
@@ -131,7 +134,7 @@ export class PlaybackStore {
   #deps: PlaybackDeps;
   #slots: [VideoSlot, VideoSlot] | null = null;
   #draftSlot: VideoSlot | null = null;
-  #draftFor: (time: number) => DraftSource | null = () => null;
+  #draftFor: DraftFor = () => null;
 
   #path: string | null = null;
   #revision: number | null = null;
@@ -166,11 +169,7 @@ export class PlaybackStore {
   }
 
   /** Give the store the elements it drives (`draft` plays the main track's own file) and how to find the draft. */
-  attach(
-    slots: [VideoSlot, VideoSlot],
-    draft: VideoSlot | null,
-    draftFor: (time: number) => DraftSource | null,
-  ): void {
+  attach(slots: [VideoSlot, VideoSlot], draft: VideoSlot | null, draftFor: DraftFor): void {
     this.#slots = slots;
     this.#draftSlot = draft;
     this.#draftFor = draftFor;
@@ -619,10 +618,13 @@ export class PlaybackStore {
   async #startDraft(): Promise<void> {
     const slot = this.#draftSlot;
     const epoch = this.#epoch;
-    const source = slot ? this.#draftFor(this.#deps.getTime()) : null;
-    if (!slot || !source || this.#draftFailed.has(source.url)) return;
+    if (!slot) return;
     this.#drafting = true;
+    let source: DraftSource | null = null;
     try {
+      source = await this.#draftFor(this.#deps.getTime()); // hosted: asks for a presigned URL first
+      if (!source || epoch !== this.#epoch || !this.#wanted || this.#draftFailed.has(source.url))
+        return;
       await slot.load(source.url);
       if (epoch !== this.#epoch || !this.#wanted) return slot.clear();
       await slot.seek(source.at);
@@ -635,7 +637,7 @@ export class PlaybackStore {
       this.showing = 'draft';
       this.#startTick();
     } catch {
-      this.#draftFailed.add(source.url); // not playable here (mkv, HEVC, a token): keep the still
+      if (source) this.#draftFailed.add(source.url); // not playable here (mkv, HEVC, a token): keep the still
       slot.clear();
     } finally {
       this.#drafting = false;

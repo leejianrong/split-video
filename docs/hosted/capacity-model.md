@@ -47,7 +47,7 @@ Not verified: the Whisper numbers were not re-measured here (`faster-whisper` is
 | Preview streaming (proxy) | our uplink, per viewer | about 0.5 Mbps; 50 viewers fit in 25 Mbps |
 | Render download | our uplink is the limit | 1 GB at 50 Mbps up is 2.7 min; 3 concurrent downloads share it; 22 GB per hour at best |
 | Original playback or download | avoid: 8 Mbps per viewer, saturates the uplink at 6 viewers | serve proxies, not originals |
-| Tunnel body limit | Cloudflare proxies cap a request body (100 MB on Free and Pro, from memory, **not verified**) | upload in parts of at most 64 MB (S3 multipart); the object store's own hostname must also be under the limit, so "its own address" only helps if it is not proxied |
+| Tunnel body limit | Cloudflare proxies cap a request body (100 MB on Free and Pro, 200 MB Business; verified 2026-12-29 against Cloudflare's docs, see [upload path](upload-path.md#cloudflare-tunnel-request-body-limit-checked-2026-12-29)) | upload in parts of at most 64 MB (S3 multipart); the object store's own hostname must also be under the limit, so "its own address" only helps if it is not proxied |
 | ISP upload cap or CGNAT | unknown | Jian to check; a monthly cap would change the render-download quota |
 
 ## Recommended defaults (beta)

@@ -76,13 +76,14 @@ from typing import Any
 from split_video import assets
 from split_video.ffmpeg import ExtractError, _require_binary, run_cancellable, run_with_progress
 from split_video.jobs import CancelToken
-from split_video.media_store import MediaError, MediaStore
+from split_video.media_store import MediaError, MediaStore, PresigningMediaStore
 
 VERSION = 2  # 2: keyframes every 2 s of video, not every 30 frames
 
 PROXY_NAME = "proxy"  # cache name of the proxy's entry
 THUMBS_NAME = "thumbnails"
 PROXY_SUFFIX = "proxy.mp4"
+PROXY_CONTENT_TYPE = "video/mp4"
 THUMBS_SUFFIX = "thumbs.jpg"
 
 PROXY_MAX_WIDTH = 640
@@ -147,6 +148,25 @@ def thumbnails_info(media: MediaStore, asset: assets.Asset) -> dict[str, Any] | 
     """The strip's metadata (`tile_width`, `tile_height`, `columns`, `rows`, `count`, `interval`,
     `width`, `height`, `duration`) if a current one exists."""
     return _current(media, asset, THUMBS_NAME, thumbnails_id(media, asset.path))
+
+
+PLAYBACK_URL_SECONDS = 900
+
+
+def playback_url(media: MediaStore, asset: assets.Asset, api_path: str) -> dict[str, Any] | None:
+    """Where a browser plays the asset's proxy, or None when there is no current proxy (SPL-229).
+
+    On an object store (`PresigningMediaStore`) it is a presigned GET for that one key, valid 15 minutes: the browser's
+    `<video>` reads it with `Range` requests straight from the store, so seeking costs the API nothing. Everything else
+    plays through the API at `api_path` (the editor serves ranges itself). The presign is per store, so it is scoped to
+    the caller's own prefix; another user's asset id is never found, so it is a 404 before any URL exists.
+    """
+    if proxy_info(media, asset) is None:
+        return None
+    if isinstance(media, PresigningMediaStore):
+        signed = media.presign_get(proxy_id(media, asset.path), PLAYBACK_URL_SECONDS, content_type=PROXY_CONTENT_TYPE)
+        return {"url": signed.url, "direct": True, "expires_in": signed.expires_in, "content_type": PROXY_CONTENT_TYPE}
+    return {"url": api_path, "direct": False, "expires_in": None, "content_type": PROXY_CONTENT_TYPE}
 
 
 def flags(media: MediaStore, asset: assets.Asset) -> dict[str, bool]:

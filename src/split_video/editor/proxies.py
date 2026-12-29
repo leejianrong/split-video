@@ -13,7 +13,7 @@ report such an asset as a result with `skipped: "audio-only asset"` and a null `
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from split_video import assets, proxy
@@ -50,6 +50,16 @@ class ThumbnailsInfo(BaseModel):
     source: str  # "proxy" or "original": what the frames were taken from
     method: str  # "keyframes" (keyframes only, fast) or "seek" (one exact frame per tile)
     tolerance: float  # seconds a tile's frame may be from `index * interval`
+
+
+class PlaybackUrlOut(BaseModel):
+    url: str = Field(description="Play this in a `<video>`: it answers `Range` requests, so seeking works.")
+    direct: bool = Field(
+        description="True: a short-lived presigned URL on the object store, scoped to this one file. Request it with "
+        "no cookie and no API header. False: a path on this API, requested as any other call."
+    )
+    expires_in: int | None = Field(description="Seconds the URL stays valid (null for an API path): ask again before.")
+    content_type: str = "video/mp4"
 
 
 AUDIO_ONLY = "audio-only asset: no proxy or thumbnails"
@@ -94,6 +104,19 @@ def make_router(provider: StoreProvider, jobs: JobQueue) -> APIRouter:
         if proxy.proxy_info(ctx.media, asset) is None:
             raise HTTPException(status_code=404, detail="no proxy yet: POST this path to make one")
         return media_response(ctx.media, proxy.proxy_id(ctx.media, asset.path), request)
+
+    @router.get("/assets/{asset_id}/proxy/url", response_model=PlaybackUrlOut)
+    def get_proxy_url(asset_id: str, request: Request, ctx: RequestContext = ctx_dep) -> PlaybackUrlOut:
+        """Where to play the proxy. On an object store this is a presigned GET for the proxy file alone (15 minutes,
+        Range honoured), so the browser streams it from storage and the API carries no video bytes; on local files it
+        is the API's own `GET /assets/{id}/proxy`. 404 as that route, and for another user's asset."""
+        asset = asset_of(ctx, asset_id)
+        if not asset.has_video:
+            raise HTTPException(status_code=404, detail=AUDIO_ONLY)
+        found = proxy.playback_url(ctx.media, asset, request.app.url_path_for("get_proxy", asset_id=asset.id))
+        if found is None:
+            raise HTTPException(status_code=404, detail="no proxy yet: POST this path to make one")
+        return PlaybackUrlOut(**found)
 
     @router.get("/assets/{asset_id}/thumbnails")
     def get_thumbnails(asset_id: str, request: Request, ctx: RequestContext = ctx_dep) -> Response:

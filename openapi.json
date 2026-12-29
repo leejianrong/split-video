@@ -5365,6 +5365,44 @@
         "title": "PlanTrackOut",
         "type": "object"
       },
+      "PlaybackUrlOut": {
+        "properties": {
+          "content_type": {
+            "default": "video/mp4",
+            "title": "Content Type",
+            "type": "string"
+          },
+          "direct": {
+            "description": "True: a short-lived presigned URL on the object store, scoped to this one file. Request it with no cookie and no API header. False: a path on this API, requested as any other call.",
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "expires_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds the URL stays valid (null for an API path): ask again before.",
+            "title": "Expires In"
+          },
+          "url": {
+            "description": "Play this in a `<video>`: it answers `Range` requests, so seeking works.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "direct",
+          "expires_in"
+        ],
+        "title": "PlaybackUrlOut",
+        "type": "object"
+      },
       "PointOut": {
         "properties": {
           "activity": {
@@ -13149,6 +13187,76 @@
           }
         },
         "summary": "Make Proxy"
+      }
+    },
+    "/api/v1/assets/{asset_id}/proxy/url": {
+      "get": {
+        "description": "Where to play the proxy. On an object store this is a presigned GET for the proxy file alone (15 minutes,\nRange honoured), so the browser streams it from storage and the API carries no video bytes; on local files it\nis the API's own `GET /assets/{id}/proxy`. 404 as that route, and for another user's asset.",
+        "operationId": "get_proxy_url_api_v1_assets__asset_id__proxy_url_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackUrlOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedOut"
+                }
+              }
+            },
+            "description": "No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorOut"
+                }
+              }
+            },
+            "description": "The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next."
+          }
+        },
+        "summary": "Get Proxy Url"
       }
     },
     "/api/v1/assets/{asset_id}/publish-metadata": {
