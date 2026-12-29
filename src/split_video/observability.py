@@ -106,11 +106,13 @@ def watch_jobs(jobs: JobQueue) -> Callable[[], None]:
 
 
 # Signed URLs, tokens and keys must never reach a log line, including inside an exception message.
-_SECRET = re.compile(r"(?i)((?:x-amz-[a-z-]+|signature|sig|token|key|secret|password)=)[^&\s\"']+|(bearer\s+)\S+")
+_SECRET = re.compile(
+    r"(?i)((?:x-amz-[a-z-]+|signature|sig|token|key|secret|password)=)[^&\s\"']+|(bearer\s+)\S+|\bsv[ks]_\w+"
+)
 
 
 def scrub(text: str) -> str:
-    return _SECRET.sub(lambda m: f"{m.group(1) or m.group(2)}[redacted]", text)
+    return _SECRET.sub(lambda m: f"{m.group(1) or m.group(2) or ''}[redacted]", text)
 
 
 class JsonFormatter(logging.Formatter):

@@ -48,6 +48,6 @@ Migration 10 adds `sv_shares` (`id`, `token_hash` unique, `prefix`, `owner`, `pr
 
 ## Not built
 
-- Log scrubbing: the token is never in a URL, but it is in the `Authorization` header. The observability scrubber (PR #311) should redact `svs_` tokens as it does `svk_` keys; add the pattern once that PR is merged.
+- Log scrubbing: the token travels only in the `Authorization` header; the log scrubber redacts bearer values and any bare `svs_`/`svk_` string.
 - Sharing a recording's own timeline from the browser editor, and downloads of renders by link.
 - A sweep of expired link rows (they are small and refused on use).
