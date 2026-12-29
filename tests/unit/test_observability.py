@@ -99,3 +99,9 @@ def test_finished_jobs_and_queue_depth_are_exposed():
 def test_rate_limit_rejections_are_counted_by_scope():
     rate_limited("account", Decision(False, 1.0, 60))
     assert 'split_video_rate_limit_rejections_total{scope="account"}' in scrape()
+
+
+def test_bare_api_key_and_share_tokens_are_scrubbed():
+    from split_video.observability import scrub
+
+    assert scrub("bad key svk_abc123 and link svs_def456") == "bad key [redacted] and link [redacted]"
