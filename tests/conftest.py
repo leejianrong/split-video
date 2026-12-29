@@ -147,6 +147,21 @@ def s3_area(moto_s3_endpoint):
 # database but never a row, and its rows are deleted afterwards.
 
 
+@pytest.fixture
+def exclusive_workers(pg_pool):
+    """Tests that start a worker on a kind the others use too (render, proxy, transcription, library_scan) take turns,
+    across xdist processes: a worker claims any tenant's job of its kinds, so two such tests at once would run each
+    other's jobs with the wrong stores. A session advisory lock of the database, held for the whole test."""
+    conn = pg_pool.getconn()
+    try:
+        conn.execute("SELECT pg_advisory_lock(7218225)")
+        yield
+        conn.execute("SELECT pg_advisory_unlock(7218225)")
+        conn.commit()
+    finally:
+        pg_pool.putconn(conn)
+
+
 @pytest.fixture(scope="session")
 def pg_pool():
     url = os.environ.get("SPLIT_VIDEO_TEST_DATABASE_URL")
