@@ -532,7 +532,7 @@ _register(
 _register(
     "trash.name_taken",
     "A project with the name of the one you are restoring exists now.",
-    "Delete or rename the project that has the name (the trashed one keeps its seven days), then restore again.",
+    "Rename or delete the project that has the name (the trashed one keeps its seven days), then use restore again.",
     status=409,
 )
 _register(
