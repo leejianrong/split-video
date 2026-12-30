@@ -30,6 +30,7 @@ from split_video.jobs import PREVIEW_RANGE, RENDER, render_concurrency_from_env
 from split_video.limits import CLIENT_IP_HEADER_ENV, Governor, LimitedJobs, Limits, report_limit
 from split_video.mcp_hosted import mount_mcp
 from split_video.media_store import UploadedPart
+from split_video.observability import UPLOAD_BYTES, ObservabilityMiddleware, watch_jobs
 from split_video.oidc import OidcClient
 from split_video.postgres_identity import PostgresIdentityStore
 from split_video.postgres_invites import PostgresAuditLog, PostgresInviteStore
@@ -37,9 +38,11 @@ from split_video.postgres_jobs import PostgresJobQueue
 from split_video.postgres_lifecycle import PostgresBlocklist
 from split_video.postgres_limits import PostgresRateLimiter, PostgresUsageStore
 from split_video.postgres_safety import PostgresQuarantine, PostgresReportStore
+from split_video.postgres_shares import PostgresShareStore
 from split_video.quota import StorageQuota
 from split_video.reports import ReportService
 from split_video.s3_media_store import S3Config, S3MediaStore, tenant_prefix
+from split_video.shares import ShareService
 from split_video.store_provider import TenantStoreProvider
 from split_video.upload_guard import UploadGuard
 from split_video.usage import UsageMeter, settle_renders
@@ -74,13 +77,15 @@ def create_hosted_app(env: Mapping[str, str] | None = None, *, oidc: OidcClient 
     identity = HostedAuth.from_env(
         env, PostgresIdentityStore(pool), oidc, invites=PostgresInviteStore(pool), audit=PostgresAuditLog(pool)
     )
+    identity.shares = ShareService(PostgresShareStore(pool), identity.service)
     reports = ReportService(PostgresReportStore(pool), resumable_upload.hash_of, report_limit(limiter, limits))
     app = create_app(
         Path("."), DEFAULTS, provider=provider, jobs=jobs, identity=identity, governor=governor, reports=reports
     )
     mount_mcp(
-        app, provider, jobs, identity.service, governor=governor, reports=reports
+        app, provider, jobs, identity.service, governor=governor, reports=reports, shares=identity.shares
     )  # agents: MCP over HTTP at /mcp, bearer key
+    app.add_middleware(ObservabilityMiddleware, env=env)  # added last, so outermost
     _count_renders_and_flush(app, queue, meter)
     return app
 
@@ -97,6 +102,7 @@ class MeteredS3MediaStore(S3MediaStore):
     def multipart_complete(self, media_id: str, token: str, parts: list[UploadedPart]) -> None:
         super().multipart_complete(media_id, token, parts)
         who = acting_principal()
+        UPLOAD_BYTES.inc(sum(p.size for p in parts))
         if who is not None and who.key_id:
             self._meter.upload_completed(token, who.key_id, who.id, sum(p.size for p in parts))
 
@@ -108,10 +114,12 @@ def _count_renders_and_flush(app: FastAPI, queue: PostgresJobQueue, meter: Usage
     @contextlib.asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[Any]:
         stop = settle_renders(queue, meter)
+        unwatch = watch_jobs(queue)
         try:
             async with inner(application) as state:
                 yield state
         finally:
+            unwatch()
             stop()
             meter.flush()
 

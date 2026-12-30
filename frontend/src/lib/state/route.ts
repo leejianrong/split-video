@@ -6,6 +6,7 @@
 //   #/p/<project id>         the editor with that project open (the id is the video's path, percent-encoded)
 //   #/trash                  deleted projects and recordings, 7 days (hosted)
 //   #/settings               your account: export and delete (hosted)
+//   #/s/<token>              a shared project, opened by a link (no account; the token stays in the fragment)
 //   #/dev                    the components gallery (not linked)
 
 export type Route =
@@ -14,6 +15,7 @@ export type Route =
   | { view: 'editor'; id: string }
   | { view: 'trash' }
   | { view: 'settings' }
+  | { view: 'shared'; token: string }
   | { view: 'dev' };
 
 const decode = (text: string): string | null => {
@@ -37,6 +39,10 @@ export function parseHash(hash: string): Route {
     const dir = decode(path.slice('library/'.length));
     return dir === null ? { view: 'start' } : { view: 'library', dir };
   }
+  if (path.startsWith('s/')) {
+    const token = decode(path.slice('s/'.length));
+    return token ? { view: 'shared', token } : { view: 'start' };
+  }
   if (path.startsWith('p/')) {
     const id = decode(path.slice('p/'.length));
     return id ? { view: 'editor', id } : { view: 'start' };
@@ -56,6 +62,8 @@ export function formatHash(route: Route): string {
       return '#/trash';
     case 'settings':
       return '#/settings';
+    case 'shared':
+      return `#/s/${encodeURIComponent(route.token)}`;
     case 'dev':
       return '#/dev';
   }

@@ -51,10 +51,14 @@ ACCOUNT = {
 # Static or pure: no user data (schemas, presets, a computation on the request's own body, the server's default file).
 # `/queue` is counts per job kind for the whole service (an autoscaler's input): no ids, labels or owners.
 META = {"/caption-styles", "/presets", "/queue", "/schemas/edit-ops", "/schemas/edit-plan", "/segments", "/session"}
+# Share-link holders (SPL-223): a bearer `svs_` token, only ever on these paths; probed in test_share_links.py.
+SHARE = {"/share/ops", "/share/project", "/share/assets/{asset_id}/proxy/url"}
 # Server-sent events: owner-filtered by the bus (`test_sse_job_events_are_filtered_by_owner` in test_auth_api.py).
 STREAM = {"/events"}
 # Everything else reads or changes a user's projects, media, uploads or jobs.
 TENANT = {
+    "/compose/projects/{name}/shares",
+    "/compose/projects/{name}/shares/{share_id}",
     "/trash",
     "/trash/{item_id}",
     "/trash/{item_id}/restore",
@@ -256,6 +260,7 @@ def fill(template, w):
         "clip_id": "c" * 8,
         "track_id": "t" * 8,
         "key_id": "f" * 32,
+        "share_id": "s" * 32,
         "invite_id": "i" * 32,
         "item_id": "t_" + "a" * 16,
     }
@@ -305,7 +310,7 @@ def send(client, method, url, params, body, **kwargs):
 
 
 def test_every_route_is_classified(world):
-    classified = [PUBLIC, ADMIN, ACCOUNT, META, STREAM, TENANT]
+    classified = [PUBLIC, ADMIN, ACCOUNT, META, SHARE, STREAM, TENANT]
     assert sum(len(c) for c in classified) == len(set().union(*classified)), "a route is in two classes"
     actual = templates(world.app)
     known = set().union(*classified)
@@ -322,7 +327,7 @@ def test_every_route_is_classified(world):
 def test_nothing_but_the_public_routes_answers_without_credentials(world):
     stranger = TestClient(world.app, base_url=HOSTED_ORIGIN, follow_redirects=False)
     paths = world.app.openapi()["paths"]
-    for template in sorted(ADMIN | ACCOUNT | META | STREAM | TENANT):
+    for template in sorted(ADMIN | ACCOUNT | META | SHARE | STREAM | TENANT):
         for method in paths[API + template]:
             url = API + re.sub(r"\{\w+\}", "x", template)
             params = {"kind": "bogus"} if template == "/events" else None
@@ -337,7 +342,7 @@ def test_a_read_key_cannot_change_anything_on_any_route(world):
     holder.headers.update({"Authorization": f"Bearer {key}"})
     paths = world.app.openapi()["paths"]
     seen = 0
-    for template in sorted(ADMIN | ACCOUNT | META | STREAM | TENANT):
+    for template in sorted(ADMIN | ACCOUNT | META | SHARE | STREAM | TENANT):
         for method in paths[API + template]:
             if method.upper() in ("GET", "HEAD") or template == "/auth/logout":
                 continue

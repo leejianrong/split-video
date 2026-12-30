@@ -10,10 +10,13 @@
   import IconButton from '../ui/IconButton.svelte';
   import InfoTip from '../ui/InfoTip.svelte';
   import ServerStatus from './ServerStatus.svelte';
+  import ShareDialog from '../share/ShareDialog.svelte';
+  import { session } from '../state/session.svelte';
 
   // The top bar (docs/ux-spec.md#layout): logo, project name and length, save state, canvas ratio, server status,
   // help and Export. Everything it shows comes from the project store; nothing here edits.
   const saved = $derived(project.project?.resumed ? 'Saved' : 'No changes yet');
+  let shareOpen = $state(false);
 </script>
 
 <header class="bar" data-region="top-bar">
@@ -63,6 +66,9 @@
       action="help.toggle"
       onclick={() => (ui.helpOpen = true)}
     />
+    {#if session.hosted}
+      <Button onclick={() => (shareOpen = true)} data-testid="share-button">Share</Button>
+    {/if}
     <Button
       variant="primary"
       onclick={() => (ui.exportOpen = true)}
@@ -78,6 +84,10 @@
     </Button>
   </div>
 </header>
+
+{#if session.hosted}
+  <ShareDialog bind:open={shareOpen} />
+{/if}
 
 <style>
   .bar {

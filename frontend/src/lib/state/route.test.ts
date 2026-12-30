@@ -27,6 +27,12 @@ describe('parseHash', () => {
     expect(formatHash({ view: 'settings' })).toBe('#/settings');
   });
 
+  it('reads a share link and keeps its token out of the path', () => {
+    expect(parseHash('#/s/svs_abc-123')).toEqual({ view: 'shared', token: 'svs_abc-123' });
+    expect(formatHash({ view: 'shared', token: 'svs_abc-123' })).toBe('#/s/svs_abc-123');
+    expect(parseHash('#/s/')).toEqual({ view: 'start' });
+  });
+
   it('keeps the components gallery', () => {
     expect(parseHash('#/dev')).toEqual({ view: 'dev' });
   });

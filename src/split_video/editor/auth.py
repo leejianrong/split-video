@@ -28,6 +28,7 @@ import hmac
 import os
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Protocol, runtime_checkable
 
 from fastapi import Depends, Request
@@ -46,6 +47,7 @@ UNAUTHORIZED_ERROR = "unauthorized"
 FORBIDDEN_ERROR = "forbidden"
 CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+SHARE_PATH_PREFIX = "/api/v1/share/"
 
 # Reachable without credentials: starting and finishing a sign-in. Everything else under /api/ authenticates first.
 PUBLIC_PATHS = frozenset(
@@ -249,7 +251,9 @@ class AuthMiddleware:
                 await refusal(scope, receive, send)
                 return
             if self.governor is not None:  # rate limit (and count) the credential's request, after it proved itself
-                limited = await run_in_threadpool(self.governor.admit, principal)
+                # a link holder spends the link's budget, not the owner's
+                charged = replace(principal, id=f"share:{principal.share_id}") if principal.share_id else principal
+                limited = await run_in_threadpool(self.governor.admit, charged)
                 if limited is not None:
                     await limit_response(limited)(scope, receive, send)
                     return
@@ -260,6 +264,9 @@ class AuthMiddleware:
         await self.app(scope, receive, send)
 
     def _refusal(self, request: Request, principal: Principal) -> JSONResponse | None:
+        if (principal.credential == "share") != request.url.path.startswith(SHARE_PATH_PREFIX):
+            # a share link reaches the `/share/*` routes and nothing else; no other credential has any business there
+            return forbidden_response("A share link opens only its own project.", "share_scope")
         need = required_scope(request.method, request.url.path)
         if need not in principal.scopes:
             return forbidden_response(f"This credential does not have the `{need}` scope.", "insufficient_scope")

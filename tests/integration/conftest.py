@@ -123,17 +123,20 @@ def hosted(idp):
     from split_video.editor.identity_auth import HostedAuth
     from split_video.identity_service import IdentityService
     from split_video.invites import InMemoryInviteStore, InviteGate
+    from split_video.shares import InMemoryShareStore, ShareService
 
     invites = InMemoryInviteStore()
     gate = EmailAllowList(["ann@example.test", "bob@example.test", "cat@example.test"])
+    service = IdentityService(InMemoryIdentityStore(), InviteGate(gate, invites))
     return HostedAuth(
-        IdentityService(InMemoryIdentityStore(), InviteGate(gate, invites)),
+        service,
         idp.client(),
         b"x" * 32,
         origin=HOSTED_ORIGIN,
         default_return="/app/",
         invites=invites,
         audit=InMemoryAuditLog(),
+        shares=ShareService(InMemoryShareStore(), service),
     )
 
 

@@ -124,6 +124,7 @@ GUARDED = [
     "queue_depth.py",
     "editor/queue_depth.py",
     "transcription_worker.py",
+    "observability.py",
     "remote_client.py",  # the remote CLI is an HTTP client: it names no project file or store path
     "remote_cli.py",
     "upload_cli.py",  # reads the caller's own file (not workspace media), so it is not in ADAPTERS
@@ -221,6 +222,8 @@ ENGINE = [
     "postgres_identity.py",
     "postgres_invites.py",
     "invites.py",
+    "postgres_shares.py",
+    "shares.py",
     "audit.py",
     "admin.py",
     "quota.py",
@@ -235,12 +238,14 @@ ENGINE = [
 # Adapters may take a `Path` root at their entry point (and app.py serves the built app dir) but
 # must not do filesystem work or root-relative arithmetic on media themselves.
 ADAPTERS = [
+    "observability.py",
     "mcp_server.py",
     "mcp_hosted.py",
     "cli_errors.py",
     "editor/errors.py",
     "editor/app.py",
     "editor/auth_routes.py",
+    "editor/share_routes.py",
     "editor/identity_auth.py",
     "editor/media_response.py",
     "editor/library.py",

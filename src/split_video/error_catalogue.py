@@ -554,6 +554,24 @@ _register(
     status=501,
 )
 _register(
+    "share.invalid",
+    "A share link needs the role `view` or `edit`, a lifetime of 1 to 90 days, and at most 20 active links per project.",
+    "Use role `view` or `edit` and `expires_in_days` between 1 and 90, or revoke a link you no longer need.",
+    status=422,
+)
+_register(
+    "share.not_found",
+    "This project has no share link with that id, or the link does not open that recording.",
+    "List the project's links (MCP `list_shares`, CLI `share list`, or the project's `GET .../shares` route) and use an id from that list.",
+    status=404,
+)
+_register(
+    "share.op_not_allowed",
+    "A share link cannot use this edit op: `add_clip` would reach recordings the project does not already use.",
+    "Rearrange or trim the clips already in the project (`trim_clip`, `move_clip`); the owner adds recordings.",
+    status=403,
+)
+_register(
     "trash.not_found",
     "Nothing in the trash has this id (it was restored, emptied, or removed after its 7 days).",
     "List the trash (`GET /api/v1/trash`, MCP `list_trash`, CLI `trash list`) and use an id from that list.",

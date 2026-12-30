@@ -45,6 +45,7 @@ job_app = typer.Typer(help="Jobs on the server: status, cancel, wait.")
 upload_app = typer.Typer(help="Upload a file to the server, resumable, straight to the object store.")
 library_app = typer.Typer(help="The server's library of assets.")
 compose_app = typer.Typer(help="Timeline projects on the server.")
+share_app = typer.Typer(help="Share links: open one project to people without an account.")
 
 _Json = typer.Option(False, "--json", help="Accepted for symmetry with the local commands; the output is always JSON.")
 
@@ -333,6 +334,36 @@ def compose_render_cmd(
     wait_and_finish(c, started["job_id"], timeout) if wait else show(started)
 
 
+@share_app.command("create")
+@remote
+def share_create_cmd(
+    project: str = typer.Argument(...),
+    role: str = typer.Option("view", "--role", help="view or edit."),
+    days: int = typer.Option(7, "--days", help="How long the link works (1 to 90)."),
+    as_json: bool = _Json,
+) -> None:
+    """A link to PROJECT (`POST /api/v1/compose/projects/NAME/shares`). The token is printed once: open `/app/#/s/TOKEN`."""
+    show(
+        client().post(f"compose/projects/{urllib.parse.quote(project)}/shares", {"role": role, "expires_in_days": days})
+    )
+
+
+@share_app.command("list")
+@remote
+def share_list_cmd(project: str = typer.Argument(...), as_json: bool = _Json) -> None:
+    """The project's links, without tokens (`GET /api/v1/compose/projects/NAME/shares`)."""
+    show(client().get(f"compose/projects/{urllib.parse.quote(project)}/shares"))
+
+
+@share_app.command("revoke")
+@remote
+def share_revoke_cmd(
+    project: str = typer.Argument(...), share_id: str = typer.Argument(...), as_json: bool = _Json
+) -> None:
+    """Stop a link working now (`DELETE /api/v1/compose/projects/NAME/shares/ID`)."""
+    show(client().delete(f"compose/projects/{urllib.parse.quote(project)}/shares/{share_id}"))
+
+
 @remote_app.command("apply-ops")
 @remote
 def apply_ops_cmd(
@@ -499,6 +530,7 @@ remote_app.add_typer(job_app, name="job")
 remote_app.add_typer(upload_app, name="upload")
 remote_app.add_typer(library_app, name="library")
 remote_app.add_typer(compose_app, name="compose")
+remote_app.add_typer(share_app, name="share")
 
 
 # --- choosing the group ---------------------------------------------------------------------------------

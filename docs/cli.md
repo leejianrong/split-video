@@ -128,6 +128,8 @@ split-video upload abort UPLOAD_ID
 
 `split-video trash list|delete-project NAME|delete-asset ID|restore ITEM|purge ITEM --account ID` prints the JSON of the `/api/v1/trash` routes. Deletes wait 7 days in the trash; `admin sweep --trash-days N` removes older items (a dry run unless `--execute`). Details in [trash](hosted/trash.md).
 
+`split-video --server URL share create NAME [--role view|edit] [--days N]`, `share list NAME` and `share revoke NAME ID` make, list and stop share links for a project (the JSON of the `/api/v1/compose/projects/{name}/shares` routes; the token is printed once). See [sharing](hosted/sharing.md).
+
 ## Abuse reports and held uploads (hosted, run on the server)
 
 `split-video abuse-report create --account ID --reason copyright|illegal|abuse|other [--sha256 H | --media-id M] [--details T]` files a report as that account (the JSON of `POST /api/v1/reports`). The operator's side: `split-video admin report list|add|resolve` and `admin quarantine list|delete`. Details in [safety](hosted/safety.md).

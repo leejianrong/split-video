@@ -5589,6 +5589,135 @@ export type SessionResponse = {
 };
 
 /**
+ * ShareCreatedOut
+ */
+export type ShareCreatedOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the token, to tell links apart.
+     */
+    prefix: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Revoked At
+     */
+    revoked_at: number | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Status
+     *
+     * `active`, `expired` or `revoked`.
+     */
+    status: string;
+    /**
+     * Token
+     *
+     * Shown once. Give it to the person as `/app/#/s/<token>`.
+     */
+    token: string;
+};
+
+/**
+ * ShareIn
+ */
+export type ShareIn = {
+    /**
+     * Expires In Days
+     *
+     * 1 to 90.
+     */
+    expires_in_days?: number;
+    /**
+     * Role
+     *
+     * `view` (look only) or `edit` (the project's revisioned writes).
+     */
+    role?: string;
+};
+
+/**
+ * ShareListOut
+ */
+export type ShareListOut = {
+    /**
+     * Shares
+     */
+    shares: Array<ShareOut>;
+};
+
+/**
+ * ShareOut
+ */
+export type ShareOut = {
+    /**
+     * Created At
+     */
+    created_at: number;
+    /**
+     * Expires At
+     */
+    expires_at: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Prefix
+     *
+     * The first characters of the token, to tell links apart.
+     */
+    prefix: string;
+    /**
+     * Project
+     */
+    project: string;
+    /**
+     * Revoked At
+     */
+    revoked_at: number | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Status
+     *
+     * `active`, `expired` or `revoked`.
+     */
+    status: string;
+};
+
+/**
+ * SharedProjectOut
+ */
+export type SharedProjectOut = {
+    project: ProjectOut;
+    /**
+     * Role
+     */
+    role: string;
+};
+
+/**
  * SilenceIntervalOut
  */
 export type SilenceIntervalOut = {
@@ -12161,6 +12290,136 @@ export type StartRenderApiV1ComposeProjectsNameRenderPostResponses = {
 
 export type StartRenderApiV1ComposeProjectsNameRenderPostResponse = StartRenderApiV1ComposeProjectsNameRenderPostResponses[keyof StartRenderApiV1ComposeProjectsNameRenderPostResponses];
 
+export type ListSharesApiV1ComposeProjectsNameSharesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/compose/projects/{name}/shares';
+};
+
+export type ListSharesApiV1ComposeProjectsNameSharesGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type ListSharesApiV1ComposeProjectsNameSharesGetError = ListSharesApiV1ComposeProjectsNameSharesGetErrors[keyof ListSharesApiV1ComposeProjectsNameSharesGetErrors];
+
+export type ListSharesApiV1ComposeProjectsNameSharesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ShareListOut;
+};
+
+export type ListSharesApiV1ComposeProjectsNameSharesGetResponse = ListSharesApiV1ComposeProjectsNameSharesGetResponses[keyof ListSharesApiV1ComposeProjectsNameSharesGetResponses];
+
+export type CreateShareApiV1ComposeProjectsNameSharesPostData = {
+    body: ShareIn;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/compose/projects/{name}/shares';
+};
+
+export type CreateShareApiV1ComposeProjectsNameSharesPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type CreateShareApiV1ComposeProjectsNameSharesPostError = CreateShareApiV1ComposeProjectsNameSharesPostErrors[keyof CreateShareApiV1ComposeProjectsNameSharesPostErrors];
+
+export type CreateShareApiV1ComposeProjectsNameSharesPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ShareCreatedOut;
+};
+
+export type CreateShareApiV1ComposeProjectsNameSharesPostResponse = CreateShareApiV1ComposeProjectsNameSharesPostResponses[keyof CreateShareApiV1ComposeProjectsNameSharesPostResponses];
+
+export type RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/api/v1/compose/projects/{name}/shares/{share_id}';
+};
+
+export type RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteError = RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteErrors[keyof RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteErrors];
+
+export type RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ShareOut;
+};
+
+export type RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteResponse = RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteResponses[keyof RevokeShareApiV1ComposeProjectsNameSharesShareIdDeleteResponses];
+
 export type GetProjectThumbnailCandidatesApiV1ComposeProjectsNameThumbnailCandidatesGetData = {
     body?: never;
     path: {
@@ -14501,6 +14760,135 @@ export type GetSessionApiV1SessionGetResponses = {
 };
 
 export type GetSessionApiV1SessionGetResponse = GetSessionApiV1SessionGetResponses[keyof GetSessionApiV1SessionGetResponses];
+
+export type SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: never;
+    url: '/api/v1/share/assets/{asset_id}/proxy/url';
+};
+
+export type SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetError = SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetErrors[keyof SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetErrors];
+
+export type SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaybackUrlOut;
+};
+
+export type SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetResponse = SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetResponses[keyof SharedProxyUrlApiV1ShareAssetsAssetIdProxyUrlGetResponses];
+
+export type SharedOpsApiV1ShareOpsPostData = {
+    /**
+     * Ops
+     *
+     * An ops document, as `POST /compose/projects/{name}/ops`.
+     */
+    body: unknown;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The project revision this change is based on, as an integer, bare or quoted (`If-Match: "3"`). If the project has moved on, the request fails with 409 `revision_conflict` and nothing is written. Omit it to apply the change to the latest version.
+         */
+        'If-Match'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/share/ops';
+};
+
+export type SharedOpsApiV1ShareOpsPostErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * `If-Match` didn't match the project's current revision (`error` is `revision_conflict`). Other 409s on some routes (output file or project already exists) have only `detail`.
+     */
+    409: RevisionConflictOut;
+    /**
+     * The batch has problems; they are in `errors`. Nothing was written.
+     */
+    422: OpsInvalidOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type SharedOpsApiV1ShareOpsPostError = SharedOpsApiV1ShareOpsPostErrors[keyof SharedOpsApiV1ShareOpsPostErrors];
+
+export type SharedOpsApiV1ShareOpsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: OpsResultOut;
+};
+
+export type SharedOpsApiV1ShareOpsPostResponse = SharedOpsApiV1ShareOpsPostResponses[keyof SharedOpsApiV1ShareOpsPostResponses];
+
+export type SharedProjectApiV1ShareProjectGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/share/project';
+};
+
+export type SharedProjectApiV1ShareProjectGetErrors = {
+    /**
+     * No valid bearer token (only when the server is started with SPLIT_VIDEO_TOKEN).
+     */
+    401: UnauthorizedOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    404: ApiErrorOut;
+    /**
+     * The request failed; `code` is a stable code of the error catalogue (docs/errors.md) and `fix` says what to do next.
+     */
+    501: ApiErrorOut;
+};
+
+export type SharedProjectApiV1ShareProjectGetError = SharedProjectApiV1ShareProjectGetErrors[keyof SharedProjectApiV1ShareProjectGetErrors];
+
+export type SharedProjectApiV1ShareProjectGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedProjectOut;
+};
+
+export type SharedProjectApiV1ShareProjectGetResponse = SharedProjectApiV1ShareProjectGetResponses[keyof SharedProjectApiV1ShareProjectGetResponses];
 
 export type GetStateApiV1StateGetData = {
     body?: never;

@@ -44,7 +44,9 @@ class McpWorld:
             governor=governor,
             reports=reports,
         )
-        self.mcp = mount_mcp(self.app, self.provider, self.jobs, hosted.service, governor=governor, reports=reports)
+        self.mcp = mount_mcp(
+            self.app, self.provider, self.jobs, hosted.service, governor=governor, reports=reports, shares=hosted.shares
+        )
         self.hosted, self.idp = hosted, idp
         self.accounts: dict[str, TestClient] = {}
 

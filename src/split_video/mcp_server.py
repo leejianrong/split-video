@@ -121,6 +121,7 @@ from split_video.local_media_store import LocalMediaStore
 from split_video.local_store import LocalProjectStore
 from split_video.media_store import MediaNotFoundError, MediaOutsideRootError, MediaStore
 from split_video.reports import ReportService
+from split_video.shares import DEFAULT_SHARE_DAYS, ShareService
 from split_video.store import HistoryKind, ProjectStore
 from split_video.timeline import OutsideRootError, SourceNotFoundError, TimelineError
 
@@ -275,6 +276,7 @@ def create_server(
     caller: Callable[[], Principal] | None = None,
     usage: Callable[[int, str | None], dict[str, Any]] | None = None,
     reports: ReportService | None = None,
+    shares: ShareService | None = None,
     depth: Callable[[], dict[str, Any]] | None = None,
 ) -> MCPServer:
     """`store` and `media` default to local-disk stores under `root` (sidecar
@@ -284,7 +286,7 @@ def create_server(
     that answer for whoever is calling (`mcp_hosted.py`); `root` is then unused. `inline_render=False` (hosted: no ffmpeg
     inside the API process) makes `render_timeline` refuse and point at `queue_renders`, which runs on the job queue.
     `caller` answers who is calling (hosted); without it jobs have no owner and everything is the local user's. `usage`
-    (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files. `depth` builds
+    (hosted) builds the report `get_usage` returns; `reports` (hosted) takes what `report_content` files; `shares` (hosted) keeps the links `create_share` makes. `depth` builds
     the report `get_queue_depth` returns (default: this server's own `jobs`). With `inline_render=False` the heavy tools
     (transcribe_asset, analyze_audio, analyze_scenes, ocr_asset, describe_asset, prepare_asset) queue a job for a worker instead."""
     root = root.resolve()
@@ -652,6 +654,34 @@ def create_server(
         error trash.name_taken. Returns `item` and `restored` (`kind`, and `name` or `asset` and `media_id`). Same JSON
         as `POST /api/v1/trash/{id}/restore`. There is no tool to empty the trash: that is a person's decision."""
         return await run(trash_module.restore, store, media, item_id)
+
+    def share_service() -> ShareService:
+        if shares is None:
+            raise IdentityError("share links exist only on a hosted server", "auth.not_configured")
+        return shares
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def create_share(name: str, role: str = "view", expires_in_days: int = DEFAULT_SHARE_DAYS) -> dict[str, Any]:
+        """Make a link to the timeline project `name` for people without an account (hosted only). `role` is `view` or
+        `edit` (the project's revisioned writes, but not `add_clip`); `expires_in_days` is 1 to 90. The answer holds the
+        `token` once: tell the person to open `/app/#/s/<token>` on the server. Same JSON as
+        `POST /api/v1/compose/projects/{name}/shares`."""
+        service, who = share_service(), viewer()
+        return await run(lambda: service.create(who.id, store, name, role, expires_in_days))
+
+    @server.tool(annotations=_READ_ONLY)
+    async def list_shares(name: str) -> dict[str, Any]:
+        """The share links of project `name`, newest first (`id`, `role`, `status`, `expires_at`; never the token).
+        Same JSON as `GET /api/v1/compose/projects/{name}/shares`. Hosted only."""
+        service, who = share_service(), viewer()
+        return await run(lambda: service.list(who.id, store, name))
+
+    @server.tool(annotations=_EDITS_PROJECT)
+    async def revoke_share(name: str, share_id: str) -> dict[str, Any]:
+        """Stop a share link working now (an id from list_shares). Same JSON as
+        `DELETE /api/v1/compose/projects/{name}/shares/{share_id}`. Hosted only."""
+        service, who = share_service(), viewer()
+        return await run(lambda: service.revoke(who.id, store, name, share_id))
 
     @server.tool(annotations=_EDITS_PROJECT)
     async def create_timeline(name: str) -> dict[str, Any]:

@@ -265,6 +265,21 @@ CREATE INDEX sv_trash_tenant ON sv_trash (tenant, deleted_at DESC);
 CREATE INDEX sv_trash_deleted ON sv_trash (deleted_at);
 """
 
+SHARES_MIGRATION = """
+CREATE TABLE sv_shares (
+    id          text PRIMARY KEY,
+    token_hash  text NOT NULL UNIQUE,
+    prefix      text NOT NULL,
+    owner       text NOT NULL,
+    project     text NOT NULL,
+    role        text NOT NULL CHECK (role IN ('view', 'edit')),
+    created_at  double precision NOT NULL,
+    expires_at  double precision NOT NULL,
+    revoked_at  double precision
+);
+CREATE INDEX sv_shares_project ON sv_shares (owner, project, created_at DESC);
+"""
+
 # Schema migrations, applied in order and recorded in `sv_schema`. Append; never edit one that has shipped.
 MIGRATIONS = [
     """
@@ -287,6 +302,7 @@ MIGRATIONS = [
     LIFECYCLE_MIGRATION,
     SAFETY_MIGRATION,
     TRASH_MIGRATION,
+    SHARES_MIGRATION,
 ]
 
 
