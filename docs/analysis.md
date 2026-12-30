@@ -174,6 +174,8 @@ or `GET /api/v1/project/thumbnail-candidates?path=` (same query, plus `preset` a
 shape, each candidate with a `frame_url`, the existing `frame` or `preview-frame` route at that time, for its still.
 MCP has `suggest_thumbnails` (`asset`, `name` or `video`), which returns one image per candidate, best first, plus the JSON.
 
+See also [frame descriptions](describe.md) (`describe`, optional): a local vision-language model captions sampled frames.
+
 ## On-screen text (`ocr`, optional)
 
 A coding stream is about what is on the screen: file names, error messages, terminal output. This reads the screen

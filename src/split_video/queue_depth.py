@@ -22,6 +22,7 @@ from typing import Any
 
 from split_video.jobs import (
     ANALYSIS,
+    DESCRIBE,
     LIBRARY_SCAN,
     OCR,
     PREVIEW_RANGE,
@@ -37,7 +38,7 @@ from split_video.jobs import (
 # The worker pools: which job kinds one kind of worker process serves (`split-video worker --pool`).
 WORKER_POOLS: dict[str, tuple[str, ...]] = {
     "transcription": (TRANSCRIPTION,),
-    "analysis": (ANALYSIS, SCENE_ANALYSIS, OCR, SPLIT, WAVEFORM, LIBRARY_SCAN),
+    "analysis": (ANALYSIS, SCENE_ANALYSIS, OCR, DESCRIBE, SPLIT, WAVEFORM, LIBRARY_SCAN),
     "render": (RENDER, PROXY, PREVIEW_RANGE),
 }
 # The default cap on running jobs of a kind across all workers (capacity model: one transcription at a time).

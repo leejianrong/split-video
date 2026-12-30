@@ -70,19 +70,20 @@ In hosted mode the API process never transcribes, analyses or reads on-screen te
 | `analysis` | `analysis`, `report_prepare` | `{source, thresholds}` (YAMNet audio classes); `{asset_id}` (loudness, silence scan, classification) | the classification cache, report signals |
 | `scene_analysis` | `scene_analysis` | `{asset_id, threshold, min_gap, screen_threshold, force}` | scene changes and the activity curve |
 | `ocr` | `ocr` | `{asset_id, interval, max_frames, force}` | on-screen text |
+| `describe` | `describe` | `{asset_id, interval, max_frames, model, force}` | frame descriptions ([describe](../describe.md)) |
 | `split` | `split` | `{source, silence_threshold, ..., base_revision}` | the segments (a revision conflict fails the job) |
 | `waveform` | `waveform` | `{asset_id}` | peaks and loudness |
 | `library_scan` | `library_scan` | `{folder, proxies, owner}` | the asset table (and `proxy` jobs when asked) |
 
 Highlights (`suggest_highlights`, `highlights_video`'s planning) only read what these jobs stored and are not heavy, so they stay in the API process; `highlights_video` queues its renders like any export. `library_scan` is a worker job too (`analysis` pool kind `library_scan`; with `proxies` its handler queues the `proxy` jobs through `WorkerEnv.jobs`, the tenant's own queue); `preview_range` still holds a closure and is not accepted by the durable queue.
 
-The doors: `POST /assets/{id}/transcribe`, `/scenes`, `/ocr`, `/waveform`, `/report/prepare`, `/assets/{id}/split` and `/analyze` return `{job_id}` as before. The MCP tools `transcribe_asset`, `analyze_audio`, `analyze_scenes`, `ocr_asset` and `prepare_asset` do the same on a hosted server (they return `{job_id, kind, queued}`, or the stored result straight away when it is current: a reusable transcript, a cached analysis), so follow them with `get_job` (`wait_seconds`) and stop them with `cancel_job`. Progress, `events` and cancel are the cross-process paths above; a cancelled transcription stops within about a second (the model runs on a helper thread that is abandoned after its current chunk) and stores nothing.
+The doors: `POST /assets/{id}/transcribe`, `/scenes`, `/ocr`, `/waveform`, `/report/prepare`, `/assets/{id}/split` and `/analyze` return `{job_id}` as before. The MCP tools `transcribe_asset`, `analyze_audio`, `analyze_scenes`, `ocr_asset`, `describe_asset` and `prepare_asset` do the same on a hosted server (they return `{job_id, kind, queued}`, or the stored result straight away when it is current: a reusable transcript, a cached analysis), so follow them with `get_job` (`wait_seconds`) and stop them with `cancel_job`. Progress, `events` and cancel are the cross-process paths above; a cancelled transcription stops within about a second (the model runs on a helper thread that is abandoned after its current chunk) and stores nothing.
 
 ### Worker pools
 
 ```bash
 split-video worker --pool transcription --concurrency 1 --cpus 4          # base.en, one at a time
-split-video worker --pool analysis --concurrency 2 --cpus 4               # analysis, scenes, ocr, split, waveform
+split-video worker --pool analysis --concurrency 2 --cpus 4               # analysis, scenes, ocr, describe, split, waveform
 split-video worker --pool render --kind-limit render=2 --concurrency 1 --cpus 8   # render, proxy, preview_range
 ```
 
@@ -95,7 +96,7 @@ split-video worker --pool render --kind-limit render=2 --concurrency 1 --cpus 8 
 | `SPLIT_VIDEO_TRANSCRIPTION_ALLOW_DOWNLOAD=1` | let a job download a model it does not have (needs egress to the model host). Off by default: without it a missing model fails the job with `transcription.model_missing` (the message names the model and the folder; the fix is for the operator). A worker that lacks the optional package fails it with `extra.transcription_missing`. |
 | `--device cpu\|cuda` (`SPLIT_VIDEO_TRANSCRIPTION_DEVICE`) | passed to faster-whisper (`cuda` uses float16). CPU is the supported path; `cuda` has not been run: there is no GPU on the development machine. |
 
-The YAMNet model for `analysis` and the Tesseract program for `ocr` must be on the worker image; without them the job fails with `model.missing` or `extra.ocr_missing`, as locally. The API process needs none of these (its routes skip the "is it installed" check when the queue is durable).
+The YAMNet model for `analysis` and the Tesseract program for `ocr` and the `describe` extra with its weights (`SPLIT_VIDEO_DESCRIBE_ALLOW_DOWNLOAD=1` or a mounted model folder) must be on the worker image; without them the job fails with `model.missing`, `extra.ocr_missing`, `extra.describe_missing` or `describe.model_missing`, as locally. The API process needs none of these (its routes skip the "is it installed" check when the queue is durable).
 
 ### Queue depth for an autoscaler
 
@@ -114,7 +115,7 @@ Every kind is listed, with zeros when idle. Scale a pool on `queued` per pool (s
 | Limit | Default | Refusal |
 | --- | --- | --- |
 | queued transcriptions, all users | 5 (`SPLIT_VIDEO_LIMIT_QUEUED_TRANSCRIPTION`) | 503 `queue.full`, `details.kind`, `Retry-After: 60` |
-| queued jobs of one analysis kind (`analysis`, `scene_analysis`, `ocr`, `split`, `waveform`, `library_scan`) | 10 (`SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS`) | the same |
+| queued jobs of one analysis kind (`analysis`, `scene_analysis`, `ocr`, `describe`, `split`, `waveform`, `library_scan`) | 10 (`SPLIT_VIDEO_LIMIT_QUEUED_ANALYSIS`) | the same |
 | queued jobs overall | 20 | 503 `queue.full` (existing) |
 
 These are the same refusal as SPL-227's global cap ([limits](limits.md)): the whole service is full, the caller did nothing wrong, so 503, not 429. 0 turns a limit off.

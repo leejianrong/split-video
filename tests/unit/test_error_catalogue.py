@@ -25,6 +25,7 @@ from split_video import (
 )
 from split_video import timeline_ops as ops
 from split_video.admission import CapacityFull
+from split_video.describe import DescribeModelMissingError, DescribeNotFoundError, DescribeUnavailableError
 from split_video.error_catalogue import REGISTRY, describe, error_dict
 from split_video.errors import RevisionConflictError
 from split_video.export_modes import ExportError
@@ -234,6 +235,9 @@ def _samples() -> dict[str, BaseException]:
         "ffmpeg.failed": ExtractError("ffmpeg failed rendering 'x.mp4'"),
         "extra.transcription_missing": TranscriptionUnavailableError(),
         "extra.ocr_missing": OcrUnavailableError(),
+        "extra.describe_missing": DescribeUnavailableError(),
+        "describe.model_missing": DescribeModelMissingError("org/vlm"),
+        "describe.missing": DescribeNotFoundError("asset a_1 has no descriptions"),
         "model.missing": _model_missing(),
         "transcript.missing": TranscriptNotFoundError("asset a_1 has no transcript yet"),
         "ocr.missing": OcrNotFoundError("asset a_1 has no on-screen text"),

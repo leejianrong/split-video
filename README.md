@@ -64,6 +64,7 @@ claude mcp add split-video -- docker run -i --rm -v ~/recordings:/data \
 | [docs/library.md](docs/library.md) | Library scan, proxies, thumbnails |
 | [docs/recording-tips.md](docs/recording-tips.md) | Recording tips for OBS and similar tools, and the feature each one unlocks |
 | [docs/analysis.md](docs/analysis.md) | Transcription, scenes, frames, OCR, search, report, highlights |
+| [docs/describe.md](docs/describe.md) | Frame descriptions with a local vision-language model (optional) |
 | [docs/mcp.md](docs/mcp.md) | The MCP server |
 | [docs/api.md](docs/api.md) | HTTP API (`/api/v1`, [openapi.json](openapi.json)) and API token |
 | [docs/revisions.md](docs/revisions.md) | Editing one project from several places |

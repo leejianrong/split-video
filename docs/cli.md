@@ -118,7 +118,7 @@ split-video upload abort UPLOAD_ID
 | `compose list`, `compose new NAME`, `compose show NAME`, `compose delete NAME` | timeline projects (delete goes to the trash) |
 | `apply-ops DOC [--base-revision N] [--dry-run]` | an edit batch on the project the document names (`{"schema_version": 1, "project": "reel", "ops": [...]}`); a stale revision exits 3 |
 | `compose render NAME [--output F] [--preset P] [--captions S] [--wait]` | queues the render on a worker |
-| `analyze VIDEO`, `transcribe TARGET [--model M] [--vocab T] [--force]`, `highlights TARGET [--preset P] ...` | submit and, with `--wait [--timeout S]`, poll until done; `highlights` reads stored signals |
+| `analyze VIDEO`, `transcribe TARGET [--model M] [--vocab T] [--force]`, `describe TARGET [--interval S] [--max-frames N] [--model ID]`, `highlights TARGET [--preset P] ...` | submit and, with `--wait [--timeout S]`, poll until done; `highlights` reads stored signals |
 | `job status ID`, `job cancel ID`, `job wait ID [--timeout S]`* | jobs; a failed job exits non-zero with its error |
 | `download-url MEDIA_ID`, `download* MEDIA_ID [-o FILE]` | a presigned URL; `download` saves the file (`FILE.part`, then renamed) and prints `{path, size}` |
 

@@ -24,6 +24,7 @@ from split_video import (
     condensed_plan_cli,
     contact_sheet_cli,
     dead_stretches_cli,
+    describe_cli,
     download_cli,
     frames_cli,
     highlight_review_cli,
@@ -350,6 +351,7 @@ library_cli.register(app)
 transcribe_cli.register(app)
 app.command("scenes")(scenes_cli.scenes_cmd)
 ocr_cli.register(app)
+describe_cli.register(app)
 search_cli.register(app)
 time_index_cli.register(app)
 media_report_cli.register(app)

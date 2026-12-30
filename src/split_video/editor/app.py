@@ -44,6 +44,7 @@ from split_video.editor.condensed_plan import make_router as make_condensed_plan
 from split_video.editor.contact_sheet import make_router as make_contact_sheet_router
 from split_video.editor.context import RequestContext, make_context_dependency
 from split_video.editor.dead_stretches import make_router as make_dead_stretches_router
+from split_video.editor.describe import make_router as make_describe_router
 from split_video.editor.downloads import make_router as make_downloads_router
 from split_video.editor.errors import (
     ERROR_RESPONSE,
@@ -594,6 +595,7 @@ def create_app(
     app.include_router(make_transcripts_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_scenes_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_ocr_router(provider, jobs), prefix=API_PREFIX, **guard)
+    app.include_router(make_describe_router(provider, jobs), prefix=API_PREFIX, **guard)
     app.include_router(make_search_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_time_index_router(provider), prefix=API_PREFIX, **guard)
     app.include_router(make_media_report_router(provider, jobs), prefix=API_PREFIX, **guard)
